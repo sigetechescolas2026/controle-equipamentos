@@ -1867,13 +1867,59 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
 <script>
   (function () {
     const PREFIX = 'sige_foto_';
+    const LOGO_KEY = 'sige_school_logo_override';
     let targetRaForCardBtn = null;
+    let schoolLogoRemoved = false;
 
     const cardSingleInput = document.createElement('input');
     cardSingleInput.type = 'file';
     cardSingleInput.accept = 'image/*';
     cardSingleInput.style.display = 'none';
     document.body.appendChild(cardSingleInput);
+
+    // Intercepta uploadSchoolLogo para permitir remover o logo definitivamente
+    const originalUploadSchoolLogo = window.uploadSchoolLogo;
+    window.uploadSchoolLogo = function (event) {
+      schoolLogoRemoved = false;
+      const file = event && event.target && event.target.files && event.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try { localStorage.setItem(LOGO_KEY, e.target.result); } catch (_) {}
+        };
+        reader.readAsDataURL(file);
+      }
+      if (typeof originalUploadSchoolLogo === 'function') {
+        originalUploadSchoolLogo.apply(this, arguments);
+      }
+    };
+
+    function removeSchoolLogoCompletely() {
+      schoolLogoRemoved = true;
+      localStorage.removeItem(LOGO_KEY);
+
+      // Limpa qualquer outra chave de logo que o código original possa usar
+      Object.keys(localStorage).forEach((key) => {
+        if (/logo/i.test(key)) localStorage.removeItem(key);
+      });
+
+      const logoInput = document.getElementById('schoolLogoInput') || document.querySelector('#tabCards input[type="file"][onchange*="uploadSchoolLogo"]');
+      if (logoInput) logoInput.value = '';
+
+      // Remove qualquer imagem que não seja QR Code nem foto de aluno dentro das carteirinhas
+      document.querySelectorAll('#tabCards img').forEach((img) => {
+        if (img.classList.contains('sige-student-photo')) return;
+        const src = (img.getAttribute('src') || '').toLowerCase();
+        // Mantém apenas canvas/imagens de QR Code se houver
+        if (img.closest('[class*="qr" i], [id*="qr" i]')) return;
+        if (src.startsWith('data:image') || img.closest('div')?.style?.background?.includes('#')) {
+          img.remove();
+        }
+      });
+
+      const statusEl = document.getElementById('folderPhotosStatus');
+      if (statusEl) statusEl.textContent = '✔ Logo da escola removido!';
+    }
 
     function compressImage(file) {
       return new Promise((resolve) => {
@@ -1927,16 +1973,40 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
         const cardId = extractCardId(card, idx);
         const textUpper = (card.innerText || '').toUpperCase();
 
-        let photoUrl = localStorage.getItem(PREFIX + cardId);
-        if (!photoUrl) {
-          const matchedKey = savedKeys.find((k) => {
+        // Procura a foto do aluno (exata ou por substring de RA sem dígito verificador)
+        let matchedStorageKey = localStorage.getItem(PREFIX + cardId) ? (PREFIX + cardId) : null;
+        if (!matchedStorageKey) {
+          matchedStorageKey = savedKeys.find((k) => {
             const ra = k.slice(PREFIX.length).toUpperCase();
             return ra.length >= 4 && textUpper.includes(ra);
-          });
-          if (matchedKey) photoUrl = localStorage.getItem(matchedKey);
+          }) || null;
         }
+        const photoUrl = matchedStorageKey ? localStorage.getItem(matchedStorageKey) : null;
 
-        // Botão discreto direto em cada carteirinha (para escolher qualquer arquivo sem precisar renomear)
+        // Prepara o clique para remover o logo da escola se houver logo no cabeçalho
+        card.querySelectorAll('img').forEach((img) => {
+          if (img.classList.contains('sige-student-photo')) return;
+          if (img.closest('[class*="qr" i], [id*="qr" i]')) return;
+
+          if (schoolLogoRemoved) {
+            img.remove();
+            return;
+          }
+
+          if (!img.dataset.logoClickBound) {
+            img.dataset.logoClickBound = '1';
+            img.style.cursor = 'pointer';
+            img.title = 'Clique para remover o logo da escola';
+            img.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              if (confirm('Deseja remover o logo da escola das carteirinhas?')) {
+                removeSchoolLogoCompletely();
+              }
+            });
+          }
+        });
+
+        // Botão discreto no canto superior direito para adicionar/trocar foto (some na impressão)
         if (!card.querySelector('.sige-single-photo-btn')) {
           if (getComputedStyle(card).position === 'static') {
             card.style.position = 'relative';
@@ -1956,26 +2026,38 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
           card.appendChild(btn);
         }
 
-        if (!photoUrl) return;
-
-        const existingSlot = card.querySelector('.card-photo, .student-photo-box');
-        if (existingSlot) {
-          existingSlot.innerHTML = `<img class="sige-student-photo" src="${photoUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:4px;" />`;
+        // Se o aluno NÃO tem foto salva, remove qualquer <img> de foto que existia antes (sem deixar placeholder)
+        const existingPhoto = card.querySelector('img.sige-student-photo');
+        if (!photoUrl) {
+          if (existingPhoto) existingPhoto.remove();
           return;
         }
 
-        let imgEl = card.querySelector('img.sige-student-photo');
+        // Encontra o corpo branco do cartão (onde ficam Nome, Turma, RA e QR Code)
+        // Estrutura típica do cartão: [0] cabeçalho azul, [1] corpo branco, [2] rodapé CIE
+        const directDivs = Array.from(card.children).filter((el) => el.tagName === 'DIV');
+        const whiteBody = directDivs.length >= 2 ? directDivs[1] : card;
+
+        let imgEl = existingPhoto;
         if (!imgEl) {
           imgEl = document.createElement('img');
           imgEl.className = 'sige-student-photo';
-          imgEl.style.cssText = 'width:20mm;height:25mm;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;flex-shrink:0;';
-          const bodyRow = card.querySelector('div:nth-child(2)') || card;
-          bodyRow.style.display = 'flex';
-          bodyRow.style.gap = '6px';
-          bodyRow.style.alignItems = 'center';
-          bodyRow.insertBefore(imgEl, bodyRow.firstChild);
+          imgEl.style.cssText = 'width:19mm;height:24mm;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;flex-shrink:0;cursor:pointer;';
+          imgEl.title = 'Clique na foto para remover';
+          whiteBody.insertBefore(imgEl, whiteBody.firstChild);
         }
+
         imgEl.src = photoUrl;
+        imgEl.onclick = (ev) => {
+          ev.stopPropagation();
+          if (confirm('Deseja remover a foto deste aluno?')) {
+            if (matchedStorageKey) localStorage.removeItem(matchedStorageKey);
+            localStorage.removeItem(PREFIX + cardId);
+            imgEl.remove();
+            const statusEl = document.getElementById('folderPhotosStatus');
+            if (statusEl) statusEl.textContent = '✔ Foto do aluno removida!';
+          }
+        };
       });
     }
 
@@ -2008,7 +2090,6 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       applySavedPhotosToCards();
     }
 
-    // Abre seletor direto tanto para pasta quanto para arquivo(s) individual(is)
     document.addEventListener('change', async (e) => {
       if (e.target && (e.target.id === 'folderPhotosInput' || e.target.id === 'singlePhotoInput')) {
         await processPhotoFiles(e.target.files);
@@ -2016,7 +2097,6 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       }
     });
 
-    // Quando clica em "📷 Foto" direto no cartão do aluno (vincula mesmo sem RA no nome do arquivo)
     cardSingleInput.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file || !targetRaForCardBtn) return;
@@ -2026,7 +2106,7 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
         try {
           localStorage.setItem(PREFIX + targetRaForCardBtn, compressed);
           const statusEl = document.getElementById('folderPhotosStatus');
-          if (statusEl) statusEl.textContent = `✔ Foto salva na carteirinha!`;
+          if (statusEl) statusEl.textContent = '✔ Foto salva na carteirinha!';
           applySavedPhotosToCards();
         } catch (err) {
           alert('Limite de armazenamento do navegador atingido.');
@@ -2034,39 +2114,14 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       }
     });
 
-    // Remove o logo da escola carregado nas carteirinhas
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('#btnRemoveSchoolLogo')) return;
-
-      const logoInput = document.getElementById('schoolLogoInput') || document.querySelector('#tabCards input[type="file"][onchange*="uploadSchoolLogo"]');
-      if (logoInput) logoInput.value = '';
-
-      Object.keys(localStorage).forEach((key) => {
-        if ((/logo/i.test(key) && key.toLowerCase().includes('school')) || /sige.*logo/i.test(key)) {
-          localStorage.removeItem(key);
-        }
-      });
-
-      document.querySelectorAll('#tabCards img[id*="logo" i], #tabCards img[class*="logo" i], .card-logo, .school-logo').forEach((el) => {
-        if (el.tagName === 'IMG') {
-          el.removeAttribute('src');
-          el.style.display = 'none';
-        } else {
-          el.innerHTML = '';
-        }
-      });
-
-      const statusEl = document.getElementById('folderPhotosStatus');
-      if (statusEl) statusEl.textContent = '✔ Logo da escola removido!';
-
-      if (typeof window.renderStudentCards === 'function') {
-        try { window.renderStudentCards(); } catch (_) {}
+      if (e.target.closest('#btnRemoveSchoolLogo')) {
+        removeSchoolLogoCompletely();
       }
     });
 
-    setInterval(applySavedPhotosToCards, 1200);
+    setInterval(applySavedPhotosToCards, 800);
   })();
   </script>
 </body>
 </html>
-<</html>
