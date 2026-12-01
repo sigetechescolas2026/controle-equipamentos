@@ -100,7 +100,7 @@
     .label-qr svg { width: 100%; height: 100%; display: block; }
 
     .cards-grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 6mm; justify-content: center; margin-top: 14px; }
-    .student-id-card { width: 85.6mm; height: 54mm; border: 1.5px solid #0f3d68; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; background: #fff; page-break-inside: avoid; }
+    .student-id-card { width: 85.6mm; height: 54mm; border: 1.5px solid #0f3d68; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; background: #fff; page-break-inside: avoid; position: relative; }
     .id-card-header { background: linear-gradient(135deg, #071e46, #0f3d68); color: #fff; padding: 2.2mm 3mm; display: flex; align-items: center; justify-content: space-between; height: 12mm; }
     .id-card-header img { max-height: 8.5mm; max-width: 28mm; object-fit: contain; }
     .id-card-school { font-size: 6.8pt; font-weight: 800; text-transform: uppercase; line-height: 1.15; color: #fbbf24; }
@@ -113,13 +113,6 @@
     .id-card-footer { background: #f1f5f9; border-top: 1px solid #cbd5e1; font-size: 5.8pt; color: #475569; text-align: center; padding: 1mm; font-weight: 600; }
 
     @media (max-width: 768px) {
-      .labels-grid, .cards-grid { grid-template-columns: 1fr !important; justify-items: center; }
-      header { padding: 10px 14px; }
-      .container { padding: 0 10px; margin: 12px auto; }
-      .card { padding: 14px; }
-    }
-
-@media screen and (max-width: 768px) {
       .labels-grid, .cards-grid { grid-template-columns: 1fr !important; justify-items: center; }
       header { padding: 10px 14px; }
       .container { padding: 0 10px; margin: 12px auto; }
@@ -141,7 +134,6 @@
       .print-header { display: block !important; margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 6px; }
       body.print-monthly-pdf #tabReports > *:not(#monthlyPdfPrintSection) { display: none !important; }
       body.print-monthly-pdf #monthlyPdfPrintSection { display: block !important; }
-    }
     }
     .print-header { display: none; }
   </style>
@@ -448,58 +440,43 @@
           <div id="labelsContainer" class="labels-grid tpl-pimaco21"></div>
         </div>
       </section>
-<section id="tabCards" class="hidden">
-  <div class="card no-print">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-      <h2 style="margin:0;">🪪 Carteirinha de Estudante com QR Code (Opcional)</h2>
-      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
-        <label style="display:inline-flex; align-items:center; gap:6px; background:#0284c7; color:#fff; padding:8px 14px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer;">
-          📁 Carregar Pasta de Fotos (por RA)
-          <input type="file" id="folderPhotosInput" webkitdirectory directory multiple accept="image/*" style="display:none;" />
-        </label>
-        <label style="display:inline-flex; align-items:center; gap:6px; background:#0f172a; color:#fff; padding:8px 14px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer;">
-          📷 Foto Individual (por RA)
-          <input type="file" id="singlePhotoInput" accept="image/*" multiple style="display:none;" />
-        </label>
-        <span id="folderPhotosStatus" style="font-size:0.8rem; color:#475569; font-weight:600;"></span>
-        <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Carteirinhas</button>
-      </div>
-    </div>
-    <div class="grid-4" style="margin-top:14px;">
-      <div><label>Turma</label><select id="cardClassSelect" onchange="renderStudentCards()"></select></div>
-      <div><label>Filtrar Aluno</label><input type="text" id="cardStudentSearch" placeholder="Nome ou RA..." oninput="renderStudentCards()" /></div>
-      <div><label>Ano Letivo</label><input type="text" id="cardSchoolYear" value="2026" oninput="renderStudentCards()" /></div>
-      <div>
-        <label>Logo da Escola</label>
-        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-          <input type="file" id="schoolLogoInput" accept="image/*" onchange="uploadSchoolLogo(event)" />
-          <button type="button" id="btnRemoveSchoolLogo" style="background:#dc2626; color:#fff; border:none; border-radius:6px; padding:5px 10px; font-size:0.78rem; font-weight:600; cursor:pointer;">
-            🗑️ Remover Logo
-          </button>
-        </div>
-       </div>
-    <div class="grid-4" style="margin-top:14px;">
-      <div><label>Turma</label><select id="cardClassSelect" onchange="renderStudentCards()"></select></div>
-      <div><label>Filtrar Aluno</label><input type="text" id="cardStudentSearch" placeholder="Nome ou RA..." oninput="renderStudentCards()" /></div>
-      <div><label>Ano Letivo</label><input type="text" id="cardSchoolYear" value="2026" oninput="renderStudentCards()" /></div>
-      <div><label>Logo da Escola</label><input type="file" accept="image/*" onchange="uploadSchoolLogo(event)" /></div>
-    </div>
-  </div>
-    <div class="grid-4" style="margin-top:14px;">
-      <div><label>Turma</label><select id="cardClassSelect" onchange="renderStudentCards()"></select></div>
-      <div><label>Filtrar Aluno</label><input type="text" id="cardStudentSearch" placeholder="Nome ou RA..." oninput="renderStudentCards()" /></div>
-      <div><label>Ano Letivo</label><input type="text" id="cardSchoolYear" value="2026" oninput="renderStudentCards()" /></div>
-      <div><label>Logo da Escola</label><input type="file" accept="image/*" onchange="uploadSchoolLogo(event)" /></div>
-    </div>
-  </div>
+
+      <section id="tabCards" class="hidden">
+        <div class="card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <h2 style="margin:0;">🪪 Carteirinha de Estudante com QR Code (Opcional)</h2>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+              <label style="display:inline-flex; align-items:center; gap:6px; background:#0284c7; color:#fff; padding:8px 14px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; margin:0;">
+                📁 Carregar Pasta de Fotos (por RA)
+                <input type="file" id="folderPhotosInput" webkitdirectory directory multiple accept="image/*" style="display:none;" />
+              </label>
+              <label style="display:inline-flex; align-items:center; gap:6px; background:#0f172a; color:#fff; padding:8px 14px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; margin:0;">
+                📷 Foto Individual (por RA)
+                <input type="file" id="singlePhotoInput" accept="image/*" multiple style="display:none;" />
+              </label>
+              <span id="folderPhotosStatus" style="font-size:0.8rem; color:#475569; font-weight:600;"></span>
+              <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Carteirinhas</button>
+            </div>
+          </div>
           <div class="grid-4" style="margin-top:14px;">
             <div><label>Turma</label><select id="cardClassSelect" onchange="renderStudentCards()"></select></div>
             <div><label>Filtrar Aluno</label><input type="text" id="cardStudentSearch" placeholder="Nome ou RA..." oninput="renderStudentCards()" /></div>
             <div><label>Ano Letivo</label><input type="text" id="cardSchoolYear" value="2026" oninput="renderStudentCards()" /></div>
-            <div><label>Logo da Escola</label><input type="file" accept="image/*" onchange="uploadSchoolLogo(event)" /></div>
+            <div>
+              <label>Logo da Escola</label>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <input type="file" id="schoolLogoInput" accept="image/*" onchange="uploadSchoolLogo(event)" />
+                <button type="button" id="btnRemoveSchoolLogo" style="background:#dc2626; color:#fff; border:none; border-radius:6px; padding:5px 10px; font-size:0.78rem; font-weight:600; cursor:pointer;">
+                  🗑️ Remover Logo
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-        <div class="card"><div id="cardsCountInfo" class="no-print" style="font-size:0.85rem; font-weight:600; color:var(--muted);"></div><div id="cardsContainer" class="cards-grid"></div></div>
+        <div class="card">
+          <div id="cardsCountInfo" class="no-print" style="font-size:0.85rem; font-weight:600; color:var(--muted);"></div>
+          <div id="cardsContainer" class="cards-grid"></div>
+        </div>
       </section>
 
       <section id="tabLogs" class="hidden">
@@ -630,10 +607,10 @@
       </section>
     </div>
   </div>
-<script>
-    /* ==================== CONFIGURAÇÃO PADRÃO SUPABASE (OPCIONAL PREENCHER DIRETO AQUI) ==================== */
+
+  <script>
     const DEFAULT_SUPABASE_URL = 'https://dzkosudyzwogrtfrumxh.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLYy';
+    const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLYy';
 
     function notify(msg, type = 'info') {
       const c = document.getElementById('toastContainer');
@@ -679,7 +656,6 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
     let monthlyPage = 1;
     const MONTHLY_GROUPS_PER_PAGE = 25;
 
-    /* ==================== CLIENTE REST SUPABASE (ZERO DEPENDÊNCIAS EXTERNAS) ==================== */
     function hasSupabase() {
       return Boolean(state.sbUrl && state.sbKey && state.sbUrl.startsWith('http'));
     }
@@ -775,7 +751,6 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
             }))
           };
 
-          // Atualiza lista de escolas no seletor mantendo metadados
           state.schools = schoolsRows.map(sr => {
             if (sr.id === hydratedSchool.id) return hydratedSchool;
             const existing = state.schools.find(x => x.id === sr.id);
@@ -1395,7 +1370,6 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       document.getElementById('qrCameraModal').classList.add('hidden');
     }
 
-    /* ==================== RELATÓRIOS & BACKUP MENSAL EM PDF ==================== */
     function onMonthPickerChange() { monthlyPage = 1; renderReports(); }
     function getFilteredMonthlyLoans() {
       const school = getSchool();
@@ -1482,7 +1456,6 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       el.innerHTML = entries.map(([l, v]) => `<div class="bar-row"><div class="bar-head"><span>${l}</span><span>${v}</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.round((v/max)*100)}%; background:${color};"></div></div></div>`).join('');
     }
 
-    /* ==================== CODIFICADOR REAL DE QR CODE (ISO 18004) ==================== */
     const QR_CORE = (() => {
       const EXP = new Uint8Array(512), LOG = new Uint8Array(256); let x = 1;
       for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
@@ -1571,6 +1544,20 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       r.readAsDataURL(f);
     }
 
+    async function removeSchoolLogo() {
+      const s = getSchool();
+      s.logoDataUrl = '';
+      saveStateLocalOnly();
+      const inp = document.getElementById('schoolLogoInput');
+      if (inp) inp.value = '';
+      if (activeTabName === 'labels') renderLabels();
+      if (activeTabName === 'cards') renderStudentCards();
+      await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: s.de, logo_data_url: '' }]);
+      const statusEl = document.getElementById('folderPhotosStatus');
+      if (statusEl) statusEl.textContent = '✔ Logo da escola removido!';
+      notify('Logo da escola removido!', 'success');
+    }
+
     function initLabelsTab() {
       const school = getSchool();
       document.getElementById('lblBrandFilter').innerHTML = `<option value="ALL">Todas as Marcas / Equipamentos</option>` + getUniqueBrands(school, false).map(b => `<option value="${b}">${b}</option>`).join('');
@@ -1627,16 +1614,110 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       const yr = document.getElementById('cardSchoolYear').value.trim() || '2026', cls = school.classes.find(c => c.id === cid) || school.classes[0]; if (!cls) return;
       const filtered = cls.students.filter(st => !q || st.name.toLowerCase().includes(q) || st.ra.includes(q));
       document.getElementById('cardsCountInfo').textContent = `Exibindo ${filtered.length} carteirinha(s) (${Math.ceil(filtered.length / 8)} folha(s) A4).`;
-      const logoImg = school.logoDataUrl ? `<img src="${school.logoDataUrl}" alt="Logo" />` : '';
-      document.getElementById('cardsContainer').innerHTML = filtered.map((st, idx) => `
+      const logoImg = school.logoDataUrl
+        ? `<img src="${school.logoDataUrl}" alt="Logo" title="Clique no logo para remover" style="cursor:pointer;" onclick="if(confirm('Deseja remover o logo da escola das carteirinhas?')) removeSchoolLogo();" />`
+        : '';
+
+      document.getElementById('cardsContainer').innerHTML = filtered.map((st, idx) => {
+        const raClean = String(st.ra || '').replace(/^0+/, '').toUpperCase();
+        const savedPhoto = localStorage.getItem('sige_foto_' + raClean) || localStorage.getItem('sige_foto_' + String(st.ra || '').toUpperCase()) || '';
+        const photoHtml = savedPhoto
+          ? `<img src="${savedPhoto}" class="sige-student-photo" title="Clique na foto para remover" style="width:18mm; height:23mm; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1; flex-shrink:0; cursor:pointer;" onclick="if(confirm('Deseja remover a foto deste aluno?')) removeStudentCardPhoto('${raClean}', '${String(st.ra || '').toUpperCase()}');" />`
+          : '';
+
+        return `
         <div class="student-id-card">
+          <button type="button" class="no-print" title="Escolher foto individual para este aluno" onclick="pickSingleStudentPhoto('${raClean}')" style="position:absolute; top:4px; left:52%; transform:translateX(-50%); z-index:10; background:#0f172a; color:#fff; border:1px solid rgba(255,255,255,0.3); border-radius:5px; padding:1px 6px; font-size:0.65rem; font-weight:600; cursor:pointer; opacity:0.9;">📷 Foto</button>
           <div class="id-card-header"><div><div class="id-card-school">${school.name}</div><div class="id-card-subtitle">IDENTIFICAÇÃO ESTUDANTIL • ${yr}</div></div>${logoImg}</div>
           <div class="id-card-body">
+            ${photoHtml}
             <div class="id-card-details"><div class="id-card-name">${st.name}</div><div><strong>Turma:</strong> ${cls.name} • <strong>Nº:</strong> ${st.callNum || (idx + 1)}</div><div><strong>RA:</strong> ${st.ra}-${st.dg} / ${st.uf || 'SP'}</div></div>
             <div class="id-card-qr">${generateRealQrSvg(`ALUNO|${school.cie}|${st.ra}`)}</div>
           </div>
           <div class="id-card-footer">CIE: ${school.cie} • Uso Opcional (SIGE-Tech SEDUC)</div>
-        </div>`).join('');
+        </div>`;
+      }).join('');
+    }
+
+    function removeStudentCardPhoto(raClean, raRaw) {
+      if (raClean) localStorage.removeItem('sige_foto_' + raClean);
+      if (raRaw) localStorage.removeItem('sige_foto_' + raRaw);
+      renderStudentCards();
+      const statusEl = document.getElementById('folderPhotosStatus');
+      if (statusEl) statusEl.textContent = '✔ Foto do aluno removida!';
+    }
+
+    let pendingSingleCardRa = null;
+    const directCardPhotoPicker = document.createElement('input');
+    directCardPhotoPicker.type = 'file';
+    directCardPhotoPicker.accept = 'image/*';
+    directCardPhotoPicker.style.display = 'none';
+    document.body.appendChild(directCardPhotoPicker);
+
+    function pickSingleStudentPhoto(ra) {
+      pendingSingleCardRa = ra;
+      directCardPhotoPicker.value = '';
+      directCardPhotoPicker.click();
+    }
+
+    function compressStudentPhotoFile(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxW = 180, maxH = 220;
+            const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+            canvas.width = Math.round(img.width * ratio);
+            canvas.height = Math.round(img.height * ratio);
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL('image/jpeg', 0.75));
+          };
+          img.onerror = () => resolve(null);
+          img.src = e.target.result;
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    directCardPhotoPicker.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !pendingSingleCardRa) return;
+      const compressed = await compressStudentPhotoFile(file);
+      if (compressed) {
+        try {
+          localStorage.setItem('sige_foto_' + pendingSingleCardRa, compressed);
+          renderStudentCards();
+          const statusEl = document.getElementById('folderPhotosStatus');
+          if (statusEl) statusEl.textContent = '✔ Foto salva na carteirinha!';
+        } catch (_) {
+          notify('Limite de armazenamento do navegador atingido.', 'error');
+        }
+      }
+    });
+
+    async function handleBatchOrSingleRaPhotos(fileList) {
+      const files = Array.from(fileList || []).filter(f => f.type.startsWith('image/'));
+      const statusEl = document.getElementById('folderPhotosStatus');
+      if (!files.length) return;
+      if (statusEl) statusEl.textContent = `Processando ${files.length} foto(s)...`;
+      let count = 0;
+      for (const file of files) {
+        const rawName = file.name.replace(/\.[^/.]+$/, '').trim();
+        const ra = rawName.split(/[\s_-]+/)[0].replace(/^0+/, '').toUpperCase();
+        if (!ra) continue;
+        const compressed = await compressStudentPhotoFile(file);
+        if (compressed) {
+          try {
+            localStorage.setItem('sige_foto_' + ra, compressed);
+            count++;
+          } catch (_) { break; }
+        }
+      }
+      if (statusEl) statusEl.textContent = `✔ ${count} foto(s) vinculada(s) por RA!`;
+      renderStudentCards();
     }
 
     function renderLogs() {
@@ -1859,291 +1940,24 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
     function importBackupJSON(ev) { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = e => { try { const p = JSON.parse(e.target.result); if (p.schools) { state = p; pruneOldRecords12Months(); saveStateLocalOnly(); renderSchoolSelector(); notify('Backup restaurado!', 'success'); } } catch (err) {} }; r.readAsText(f); }
     function downloadCSV(fn, h, rows) { const esc = v => `"${String(v).replace(/"/g, '""')}"`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [h.map(esc).join(';'), ...rows.map(r => r.map(esc).join(';'))].join('\n')], { type: 'text/csv;charset=utf-8;' })); a.download = fn; a.click(); }
 
-    window.addEventListener('DOMContentLoaded', async () => {
-      loadState();
-      renderSchoolSelector();
-      if (hasSupabase()) await syncFromSupabase(false);
-   });
-<script>
-  (function () {
-    const PREFIX = 'sige_foto_';
-    let targetRaForCardBtn = null;
-    let logoDeletedByUser = false;
-
-    const cardSingleInput = document.createElement('input');
-    cardSingleInput.type = 'file';
-    cardSingleInput.accept = 'image/*';
-    cardSingleInput.style.display = 'none';
-    document.body.appendChild(cardSingleInput);
-
-    // Intercepta uploadSchoolLogo para permitir reativar o logo se o usuário carregar outro depois
-    const origUploadLogo = window.uploadSchoolLogo;
-    window.uploadSchoolLogo = function (event) {
-      logoDeletedByUser = false;
-      if (typeof origUploadLogo === 'function') {
-        origUploadLogo.apply(this, arguments);
-      }
-      setTimeout(syncCardsUI, 150);
-    };
-
-    // Intercepta renderStudentCards para manter fotos e remoção de logo sincronizados sem precisar de loop agressivo
-    const origRenderCards = window.renderStudentCards;
-    window.renderStudentCards = function () {
-      if (typeof origRenderCards === 'function') {
-        origRenderCards.apply(this, arguments);
-      }
-      setTimeout(syncCardsUI, 50);
-    };
-
-    function deleteSchoolLogo() {
-      logoDeletedByUser = true;
-
-      // Limpa qualquer chave de logo salva no localStorage
-      Object.keys(localStorage).forEach((k) => {
-        if (/logo/i.test(k)) localStorage.removeItem(k);
-      });
-
-      // Limpa o input de arquivo do Logo da Escola
-      const logoInput = document.getElementById('schoolLogoInput') || document.querySelector('#tabCards input[type="file"][onchange*="uploadSchoolLogo"]');
-      if (logoInput) logoInput.value = '';
-
-      // Remove qualquer imagem de logo dentro das carteirinhas (preservando QR Code e foto do aluno)
-      document.querySelectorAll('#tabCards img').forEach((img) => {
-        if (img.classList.contains('sige-student-photo')) return;
-        if (img.closest('[class*="qr" i], [id*="qr" i]')) return;
-        img.remove();
-      });
-
-      const statusEl = document.getElementById('folderPhotosStatus');
-      if (statusEl) statusEl.textContent = '✔ Logo da escola removido!';
-    }
-
-    function compressImage(file) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const maxW = 180, maxH = 220;
-            let w = img.width, h = img.height;
-            const ratio = Math.min(maxW / w, maxH / h, 1);
-            w = Math.round(w * ratio);
-            h = Math.round(h * ratio);
-            canvas.width = w;
-            canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', 0.75));
-          };
-          img.onerror = () => resolve(null);
-          img.src = e.target.result;
-        };
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(file);
-      });
-    }
-
-    function extractCardId(card, index) {
-      const text = (card.innerText || '').toUpperCase();
-      const raMatch = text.match(/RA[:\s-]*([0-9A-Z]{4,20})/);
-      if (raMatch && raMatch[1]) return raMatch[1];
-
-      const numMatch = text.match(/\b\d{6,15}[0-9X]?\b/);
-      if (numMatch) return numMatch[0];
-
-      const firstLine = text.split('\n').map(s => s.trim()).find(s => s.length > 3);
-      return firstLine ? firstLine.replace(/[^A-Z0-9]/g, '').slice(0, 20) : 'ALUNO_' + index;
-    }
-
-    function getCardsContainer() {
-      return document.querySelector('#tabCards .cards-grid, #studentCardsGrid, #cardsContainer, #tabCards [class*="grid"]:not(.grid-4)');
-    }
-
-    // Encontra exatamente a linha do corpo branco onde estão Nome, Turma e RA (nunca o cabeçalho azul)
-    function findStudentInfoContainer(card) {
-      const divs = Array.from(card.querySelectorAll('div'));
-      // Procura o bloco menor que contém "Turma:" e "RA:" mas NÃO contém "IDENTIFICAÇÃO ESTUDANTIL"
-      const infoBox = divs.find((d) => {
-        const t = d.innerText || '';
-        return t.includes('Turma:') && t.includes('RA:') && !t.includes('IDENTIFICAÇÃO ESTUDANTIL');
-      });
-      if (infoBox && infoBox.parentElement && !infoBox.parentElement.innerText.includes('IDENTIFICAÇÃO ESTUDANTIL')) {
-        return infoBox.parentElement;
-      }
-      return infoBox || card;
-    }
-
-    function syncCardsUI() {
-      const grid = getCardsContainer();
-      if (!grid) return;
-
-      const savedKeys = Object.keys(localStorage).filter((k) => k.startsWith(PREFIX));
-
-      Array.from(grid.children).forEach((card, idx) => {
-        const cardId = extractCardId(card, idx);
-        const textUpper = (card.innerText || '').toUpperCase();
-
-        // 1. Gerencia o Logo da Escola no cabeçalho (clique direto na imagem para remover)
-        card.querySelectorAll('img').forEach((img) => {
-          if (img.classList.contains('sige-student-photo')) return;
-          if (img.closest('[class*="qr" i], [id*="qr" i]')) return;
-
-          if (logoDeletedByUser) {
-            img.remove();
-            return;
-          }
-
-          img.style.cursor = 'pointer';
-          img.style.position = 'relative';
-          img.style.zIndex = '15';
-          img.title = 'Clique no logo para remover';
-          img.onclick = function (ev) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            if (confirm('Deseja remover o logo da escola das carteirinhas?')) {
-              deleteSchoolLogo();
-            }
-          };
-        });
-
-        // 2. Botão "📷 Foto" posicionado no centro superior para NÃO cobrir o logo à direita
-        if (!card.querySelector('.sige-single-photo-btn')) {
-          if (getComputedStyle(card).position === 'static') {
-            card.style.position = 'relative';
-          }
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'sige-single-photo-btn no-print';
-          btn.textContent = '📷 Foto';
-          btn.title = 'Adicionar ou trocar foto deste aluno';
-          btn.style.cssText = 'position:absolute; top:6px; left:52%; transform:translateX(-50%); z-index:12; background:#0f172a; color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:6px; padding:2px 8px; font-size:0.68rem; font-weight:600; cursor:pointer; opacity:0.9;';
-          btn.onclick = function (ev) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            targetRaForCardBtn = cardId;
-            cardSingleInput.value = '';
-            cardSingleInput.click();
-          };
-          card.appendChild(btn);
-        }
-
-        // 3. Busca foto salva para este aluno
-        let matchedKey = localStorage.getItem(PREFIX + cardId) ? (PREFIX + cardId) : null;
-        if (!matchedKey) {
-          matchedKey = savedKeys.find((k) => {
-            const ra = k.slice(PREFIX.length).toUpperCase();
-            return ra.length >= 4 && textUpper.includes(ra);
-          }) || null;
-        }
-        const photoUrl = matchedKey ? localStorage.getItem(matchedKey) : null;
-
-        // Remove qualquer foto existente se não houver imagem salva (garante impressão limpa sem placeholder)
-        const existingPhoto = card.querySelector('img.sige-student-photo');
-        if (!photoUrl) {
-          if (existingPhoto) existingPhoto.remove();
-          return;
-        }
-
-        // 4. Insere a foto no CORPO BRANCO ao lado dos dados do aluno
-        const bodyContainer = findStudentInfoContainer(card);
-        let imgEl = existingPhoto;
-
-        if (!imgEl || imgEl.parentElement !== bodyContainer) {
-          if (imgEl) imgEl.remove();
-          imgEl = document.createElement('img');
-          imgEl.className = 'sige-student-photo';
-          imgEl.style.cssText = 'width:19mm;height:24mm;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;flex-shrink:0;cursor:pointer;margin-right:8px;';
-          imgEl.title = 'Clique na foto para remover';
-
-          if (getComputedStyle(bodyContainer).display !== 'flex') {
-            bodyContainer.style.display = 'flex';
-            bodyContainer.style.alignItems = 'center';
-          }
-          bodyContainer.insertBefore(imgEl, bodyContainer.firstChild);
-        }
-
-        imgEl.src = photoUrl;
-        imgEl.onclick = function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          if (confirm('Deseja remover a foto deste aluno?')) {
-            if (matchedKey) localStorage.removeItem(matchedKey);
-            localStorage.removeItem(PREFIX + cardId);
-            imgEl.remove();
-            const statusEl = document.getElementById('folderPhotosStatus');
-            if (statusEl) statusEl.textContent = '✔ Foto do aluno removida!';
-          }
-        };
-      });
-    }
-
-    async function processPhotoFiles(fileList) {
-      const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
-      const statusEl = document.getElementById('folderPhotosStatus');
-      if (!files.length) return;
-
-      if (statusEl) statusEl.textContent = `Processando ${files.length} foto(s)...`;
-      let count = 0;
-
-      for (const file of files) {
-        const rawName = file.name.replace(/\.[^/.]+$/, '').trim();
-        const ra = rawName.split(/[\s_-]+/)[0].toUpperCase();
-        if (!ra) continue;
-
-        const compressed = await compressImage(file);
-        if (compressed) {
-          try {
-            localStorage.setItem(PREFIX + ra, compressed);
-            count++;
-          } catch (err) {
-            console.warn('Limite de armazenamento atingido:', err);
-            break;
-          }
-        }
-      }
-
-      if (statusEl) statusEl.textContent = `✔ ${count} foto(s) vinculada(s)!`;
-      syncCardsUI();
-    }
-
     document.addEventListener('change', async (e) => {
       if (e.target && (e.target.id === 'folderPhotosInput' || e.target.id === 'singlePhotoInput')) {
-        await processPhotoFiles(e.target.files);
+        await handleBatchOrSingleRaPhotos(e.target.files);
         e.target.value = '';
       }
     });
 
-    cardSingleInput.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file || !targetRaForCardBtn) return;
-
-      const compressed = await compressImage(file);
-      if (compressed) {
-        try {
-          localStorage.setItem(PREFIX + targetRaForCardBtn, compressed);
-          const statusEl = document.getElementById('folderPhotosStatus');
-          if (statusEl) statusEl.textContent = '✔ Foto salva na carteirinha!';
-          syncCardsUI();
-        } catch (err) {
-          alert('Limite de armazenamento do navegador atingido.');
-        }
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.closest('#btnRemoveSchoolLogo')) {
+        removeSchoolLogo();
       }
     });
 
-    document.addEventListener('click', (e) => {
-      if (e.target.closest('#btnRemoveSchoolLogo')) {
-        deleteSchoolLogo();
-      }
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadState();
+      renderSchoolSelector();
+      if (hasSupabase()) await syncFromSupabase(false);
     });
-
-    // Sincroniza ao carregar e ao alternar abas
-    window.addEventListener('DOMContentLoaded', () => setTimeout(syncCardsUI, 300));
-    document.addEventListener('click', (e) => {
-      if (e.target.closest('#tabBtnCards')) setTimeout(syncCardsUI, 150);
-    });
-    setTimeout(syncCardsUI, 500);
-  })();
   </script>
 </body>
 </html>
