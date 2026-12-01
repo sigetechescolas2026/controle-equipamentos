@@ -1949,6 +1949,184 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       applySavedPhotosToCards();
     });
   })();
+<script>
+  (function () {
+    const PREFIX = 'sige_foto_';
+    let targetRaForSinglePhoto = null;
+
+    // Input oculto reutilizado para escolher foto individual de qualquer carteirinha
+    const singleInput = document.createElement('input');
+    singleInput.type = 'file';
+    singleInput.accept = 'image/*';
+    singleInput.style.display = 'none';
+    document.body.appendChild(singleInput);
+
+    // Redimensiona cada foto para caber centenas de alunos sem lotar o navegador
+    function compressImage(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxW = 180, maxH = 220;
+            let w = img.width, h = img.height;
+            const ratio = Math.min(maxW / w, maxH / h, 1);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.75));
+          };
+          img.onerror = () => resolve(null);
+          img.src = e.target.result;
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Extrai o RA ou identificador único do texto da carteirinha
+    function extractCardId(card, index) {
+      const text = (card.innerText || '').toUpperCase();
+      // Procura por "RA: 123456" ou sequências numéricas/alfanuméricas típicas de RA
+      const raMatch = text.match(/RA[:\s-]*([0-9A-Z]{4,20})/);
+      if (raMatch && raMatch[1]) return raMatch[1];
+
+      const numMatch = text.match(/\b\d{6,15}[0-9X]?\b/);
+      if (numMatch) return numMatch[0];
+
+      // Fallback pelo nome do aluno caso não tenha RA visível
+      const firstLine = text.split('\n').map(s => s.trim()).find(s => s.length > 3);
+      return firstLine ? firstLine.replace(/[^A-Z0-9]/g, '').slice(0, 20) : 'ALUNO_' + index;
+    }
+
+    // Renderiza a foto e o botão individual "📷 Foto" em cada carteirinha
+    function applySavedPhotosToCards() {
+      const grid = document.querySelector('.cards-grid');
+      if (!grid) return;
+
+      const savedKeys = Object.keys(localStorage).filter((k) => k.startsWith(PREFIX));
+
+      Array.from(grid.children).forEach((card, idx) => {
+        const cardId = extractCardId(card, idx);
+        const textUpper = (card.innerText || '').toUpperCase();
+
+        // Procura foto vinculada diretamente ao cardId ou por correspondência de RA salvo
+        let photoUrl = localStorage.getItem(PREFIX + cardId);
+        if (!photoUrl) {
+          const matchedKey = savedKeys.find((k) => {
+            const ra = k.slice(PREFIX.length).toUpperCase();
+            return ra.length >= 4 && textUpper.includes(ra);
+          });
+          if (matchedKey) photoUrl = localStorage.getItem(matchedKey);
+        }
+
+        // Adiciona o botão discreto "📷 Foto" (oculto na impressão via classe no-print)
+        if (!card.querySelector('.sige-single-photo-btn')) {
+          if (getComputedStyle(card).position === 'static') {
+            card.style.position = 'relative';
+          }
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sige-single-photo-btn no-print';
+          btn.textContent = '📷 Foto';
+          btn.title = 'Escolher foto individual para este aluno';
+          btn.style.cssText = 'position:absolute; top:6px; right:6px; z-index:10; background:#0f172a; color:#fff; border:none; border-radius:6px; padding:3px 7px; font-size:0.7rem; font-weight:600; cursor:pointer; opacity:0.85;';
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            targetRaForSinglePhoto = cardId;
+            singleInput.value = '';
+            singleInput.click();
+          });
+          card.appendChild(btn);
+        }
+
+        if (!photoUrl) return;
+
+        // Se o cartão já tiver um quadro de foto (.card-photo), preenche ele
+        const existingSlot = card.querySelector('.card-photo, .student-photo-box');
+        if (existingSlot) {
+          existingSlot.innerHTML = `<img class="sige-student-photo" src="${photoUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:4px;" />`;
+          return;
+        }
+
+        // Caso contrário, cria/atualiza o quadro 3x4 na lateral esquerda do cartão
+        let imgEl = card.querySelector('img.sige-student-photo');
+        if (!imgEl) {
+          imgEl = document.createElement('img');
+          imgEl.className = 'sige-student-photo';
+          imgEl.style.cssText = 'width:20mm;height:25mm;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;flex-shrink:0;';
+          const bodyRow = card.querySelector('div:nth-child(2)') || card;
+          bodyRow.style.display = 'flex';
+          bodyRow.style.gap = '6px';
+          bodyRow.style.alignItems = 'center';
+          bodyRow.insertBefore(imgEl, bodyRow.firstChild);
+        }
+        imgEl.src = photoUrl;
+      });
+    }
+
+    // Salva foto individual escolhida no cartão
+    singleInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !targetRaForSinglePhoto) return;
+
+      const compressed = await compressImage(file);
+      if (compressed) {
+        try {
+          localStorage.setItem(PREFIX + targetRaForSinglePhoto, compressed);
+          const statusEl = document.getElementById('folderPhotosStatus');
+          if (statusEl) statusEl.textContent = `✔ Foto individual salva (${targetRaForSinglePhoto})!`;
+          applySavedPhotosToCards();
+        } catch (err) {
+          alert('Limite de armazenamento do navegador atingido.');
+        }
+      }
+    });
+
+    // Salva lote de fotos da pasta selecionada (nomeadas pelo RA)
+    document.addEventListener('change', async (e) => {
+      if (e.target && e.target.id === 'folderPhotosInput') {
+        const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+        const statusEl = document.getElementById('folderPhotosStatus');
+        if (!files.length) return;
+
+        if (statusEl) statusEl.textContent = `Processando ${files.length} fotos...`;
+        let count = 0;
+
+        for (const file of files) {
+          const rawName = file.name.replace(/\.[^/.]+$/, '').trim();
+          const ra = rawName.split(/[\s_-]+/)[0].toUpperCase();
+          if (!ra) continue;
+
+          const compressed = await compressImage(file);
+          if (compressed) {
+            try {
+              localStorage.setItem(PREFIX + ra, compressed);
+              count++;
+            } catch (err) {
+              console.warn('Limite de armazenamento atingido:', err);
+              break;
+            }
+          }
+        }
+
+        if (statusEl) statusEl.textContent = `✔ ${count} foto(s) vinculada(s) por RA!`;
+        applySavedPhotosToCards();
+      }
+    });
+
+    // Observa mudanças de filtro/turma na grade de carteirinhas
+    const observer = new MutationObserver(() => applySavedPhotosToCards());
+    window.addEventListener('DOMContentLoaded', () => {
+      const grid = document.querySelector('.cards-grid');
+      if (grid) observer.observe(grid, { childList: true, subtree: true });
+      applySavedPhotosToCards();
+    });
+  })();
   </script>
 </body>
 </html>
