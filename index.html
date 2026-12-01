@@ -112,6 +112,10 @@
     .id-card-qr svg { width: 100%; height: 100%; display: block; }
     .id-card-footer { background: #f1f5f9; border-top: 1px solid #cbd5e1; font-size: 5.8pt; color: #475569; text-align: center; padding: 1mm; font-weight: 600; }
 
+    .class-chip-box { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .class-chip { display: inline-flex; align-items: center; gap: 5px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 9px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin: 0; user-select: none; }
+    .class-chip input { width: auto; margin: 0; }
+
     @media (max-width: 768px) {
       .labels-grid, .cards-grid { grid-template-columns: 1fr !important; justify-items: center; }
       header { padding: 10px 14px; }
@@ -491,7 +495,7 @@
 
       <section id="tabAdmin" class="hidden">
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Usuários (CSV / Planilha)</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Professores & Usuários (CSV)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('equipments')">📱 Equipamentos (CSV / 1-1000)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('classes')">🎓 Turmas & Alunos (CSV SED)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('sync')">🗄️ Banco Supabase & Backup</button>
@@ -499,16 +503,23 @@
 
         <div id="adminSubUsers" class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <h3 style="margin:0;">Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
+            <h3 style="margin:0;">Professores & Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
             <button type="button" class="btn btn-outline btn-sm" onclick="downloadUsersTemplateCSV()">⬇️ Modelo CSV</button>
           </div>
           <div class="grid-4" style="margin:12px 0;">
-            <div><label>Nome</label><input type="text" id="usrName" /></div>
-            <div><label>E-mail SEDUC</label><input type="email" id="usrEmail" /></div>
-            <div><label>Função</label><select id="usrRole"><option value="professor">Professor (@prof)</option><option value="administrativo">Administrativo (@educacao)</option><option value="gestao">Gestão</option><option value="proati">PROATI (Admin)</option></select></div>
+            <div><label>Nome Completo *</label><input type="text" id="usrName" placeholder="Ex: Prof. Maria Oliveira" /></div>
+            <div><label>E-mail SEDUC *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
+            <div><label>Função</label><select id="usrRole" onchange="toggleNewUserClassPicker()"><option value="professor">Professor (@prof)</option><option value="administrativo">Administrativo (@educacao)</option><option value="gestao">Gestão</option><option value="proati">PROATI (Admin)</option></select></div>
             <div><label>Senha 1º Acesso</label><input type="text" id="usrTempPwd" value="Seduc@2026" /></div>
           </div>
-          <button type="button" class="btn btn-primary" onclick="addUser()">+ Cadastrar Usuário</button>
+
+          <div id="newUserClassesWrap" style="margin-bottom:12px; padding:10px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
+            <label style="margin-bottom:6px; color:var(--primary);">🎓 Turmas autorizadas para este professor (visualizará apenas estas turmas):</label>
+            <div id="newUserClassesCheckboxes" class="class-chip-box"></div>
+          </div>
+
+          <button type="button" class="btn btn-primary" onclick="addUser()">+ Incluir Professor / Usuário</button>
+
           <div class="import-box">
             <h4>📥 Importar CSV ou Planilha Google (Professores e Administrativo)</h4>
             <div class="grid-2">
@@ -524,7 +535,13 @@
               </div>
             </div>
           </div>
-          <div class="table-wrap" style="margin-top:16px;"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Função</th><th>Status</th><th>1º Acesso</th><th>Ações</th></tr></thead><tbody id="usersTbody"></tbody></table></div>
+
+          <div class="table-wrap" style="margin-top:16px;">
+            <table>
+              <thead><tr><th>Nome e Turmas Vinculadas</th><th>E-mail</th><th>Função</th><th>Situação / Acesso</th><th>1º Acesso</th><th>Ações (Bloquear Férias/Licença • Excluir)</th></tr></thead>
+              <tbody id="usersTbody"></tbody>
+            </table>
+          </div>
         </div>
 
         <div id="adminSubEquipments" class="card hidden">
@@ -656,6 +673,28 @@
     let monthlyPage = 1;
     const MONTHLY_GROUPS_PER_PAGE = 25;
 
+    /* Codifica e decodifica turmas do professor na coluna role do Supabase sem alterar o schema */
+    function encodeUserRoleForDb(u) {
+      if (u.role === 'professor' && Array.isArray(u.allowedClassIds) && u.allowedClassIds.length > 0) {
+        return `professor|${u.allowedClassIds.join(',')}`;
+      }
+      return u.role;
+    }
+
+    function decodeUserFromDb(u) {
+      const [baseRole, clsPart] = String(u.role || 'professor').split('|');
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: baseRole,
+        allowedClassIds: clsPart ? clsPart.split(',').filter(Boolean) : [],
+        password: u.password,
+        active: u.active !== false,
+        mustChangePwd: Boolean(u.must_change_pwd)
+      };
+    }
+
     function hasSupabase() {
       return Boolean(state.sbUrl && state.sbKey && state.sbUrl.startsWith('http'));
     }
@@ -730,9 +769,7 @@
             cie: targetSchoolMeta.cie,
             de: targetSchoolMeta.de,
             logoDataUrl: targetSchoolMeta.logo_data_url || '',
-            users: (usersRows || []).map(u => ({
-              id: u.id, name: u.name, email: u.email, role: u.role, password: u.password, active: u.active, mustChangePwd: u.must_change_pwd
-            })),
+            users: (usersRows || []).map(decodeUserFromDb),
             classes: mappedClasses,
             equipments: (equipsRows || []).map(e => ({
               id: e.code, num: e.num, category: e.category, brand: e.brand, patrimonio: e.patrimonio,
@@ -757,6 +794,22 @@
             return existing || { id: sr.id, name: sr.name, cie: sr.cie, de: sr.de, logoDataUrl: sr.logo_data_url || '', users: [], classes: [], equipments: [], loans: [], logs: [] };
           });
 
+          // Atualiza dados do usuário logado em tempo real (caso seja bloqueado ou tenha turmas alteradas)
+          if (state.currentUser) {
+            const freshUser = hydratedSchool.users.find(u => u.id === state.currentUser.id);
+            if (!freshUser || !freshUser.active) {
+              logout();
+              notify('Seu acesso foi suspenso (Férias / Licença / Afastamento) pelo PROATI.', 'warning');
+              return;
+            }
+            state.currentUser = freshUser;
+            const prevCls = document.getElementById('clsSelect')?.value;
+            populateClassSelect();
+            if (prevCls && Array.from(document.getElementById('clsSelect').options).some(o => o.value === prevCls)) {
+              document.getElementById('clsSelect').value = prevCls;
+            }
+          }
+
           saveStateLocalOnly();
           renderSchoolSelector();
           if (state.currentUser) refreshCurrentView();
@@ -776,7 +829,7 @@
       try {
         await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: s.de, logo_data_url: s.logoDataUrl || '' }]);
         await sbUpsert('users', s.users.map(u => ({
-          id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role, password: u.password, active: u.active, must_change_pwd: u.mustChangePwd
+          id: u.id, school_id: s.id, name: u.name, email: u.email, role: encodeUserRoleForDb(u), password: u.password, active: u.active, must_change_pwd: u.mustChangePwd
         })));
         await sbUpsert('classes', s.classes.map(c => ({ id: c.id, school_id: s.id, name: c.name })));
         const allStudents = [];
@@ -851,9 +904,9 @@
       const defaultSchool = {
         id: 'esc-modelo-01', name: 'Unidade Escolar Modelo SEDUC-SP', cie: '000123', de: 'Diretoria Regional', logoDataUrl: '',
         users: [
-          { id: 'u1', name: 'PROATI Escolar', email: 'proati.escola@prof.educacao.sp.gov.br', role: 'proati', password: 'Admin@123', active: true, mustChangePwd: false },
-          { id: 'u2', name: 'Secretaria / Administrativo', email: 'administrativo.escola@educacao.sp.gov.br', role: 'administrativo', password: 'Gestao@123', active: true, mustChangePwd: false },
-          { id: 'u3', name: 'Prof. Carlos Silva', email: 'carlos.silva@prof.educacao.sp.gov.br', role: 'professor', password: 'Prof@123', active: true, mustChangePwd: false }
+          { id: 'u1', name: 'PROATI Escolar', email: 'proati.escola@prof.educacao.sp.gov.br', role: 'proati', allowedClassIds: [], password: 'Admin@123', active: true, mustChangePwd: false },
+          { id: 'u2', name: 'Secretaria / Administrativo', email: 'administrativo.escola@educacao.sp.gov.br', role: 'administrativo', allowedClassIds: [], password: 'Gestao@123', active: true, mustChangePwd: false },
+          { id: 'u3', name: 'Prof. Carlos Silva', email: 'carlos.silva@prof.educacao.sp.gov.br', role: 'professor', allowedClassIds: ['c-6a'], password: 'Prof@123', active: true, mustChangePwd: false }
         ],
         classes: [{ id: 'c-6a', name: '6ºA Manhã', students: DEFAULT_STUDENTS_6A }],
         equipments: buildInitialEquipments(), loans: [], logs: []
@@ -926,6 +979,7 @@
       if (activeTabName === 'inventory') renderGeneralInventory();
       if (activeTabName === 'reports') renderReports();
       if (activeTabName === 'logs') renderLogs();
+      if (activeTabName === 'admin') renderAdminAll();
     }
 
     function renderSchoolSelector() {
@@ -956,7 +1010,7 @@
       if (!isValidSeducDomain(email)) { errEl.textContent = 'Use e-mail @prof.educacao.sp.gov.br ou @educacao.sp.gov.br.'; return; }
       const user = school.users.find(u => u.email.toLowerCase() === email && u.password === pwd);
       if (!user) { errEl.textContent = 'E-mail ou senha inválidos para a escola selecionada.'; return; }
-      if (!user.active) { errEl.textContent = 'Usuário desativado pelo PROATI.'; return; }
+      if (!user.active) { errEl.textContent = '🔒 Acesso bloqueado temporariamente (Férias / Licença Médica / Afastamento). Procure o PROATI.'; return; }
       if (user.role === 'professor' && !email.endsWith(DOMAIN_PROF)) { errEl.textContent = 'E-mails @educacao.sp.gov.br são exclusivos para Administrativo / Gestão.'; return; }
 
       errEl.textContent = '';
@@ -989,7 +1043,7 @@
       user.password = document.getElementById('newPwdInput').value; user.mustChangePwd = false; state.pendingPwdUserId = null;
       document.getElementById('forcePwdModal').classList.add('hidden');
       saveStateLocalOnly();
-      await sbUpsert('users', [{ id: user.id, school_id: s.id, name: user.name, email: user.email, role: user.role, password: user.password, active: user.active, must_change_pwd: false }]);
+      await sbUpsert('users', [{ id: user.id, school_id: s.id, name: user.name, email: user.email, role: encodeUserRoleForDb(user), password: user.password, active: user.active, must_change_pwd: false }]);
       completeLogin(user);
     }
 
@@ -1033,7 +1087,7 @@
       const errEl = document.getElementById('nsErrorMsg');
       if (!name || !cie || !isValidSeducDomain(proatiEmail)) { errEl.textContent = 'Preencha Nome, CIE e um e-mail institucional SEDUC válido.'; return; }
       const schoolId = 'esc-' + Date.now();
-      const proatiUser = { id: 'u-' + Date.now(), name: 'PROATI ' + name, email: proatiEmail, role: 'proati', password: 'Seduc@2026', active: true, mustChangePwd: true };
+      const proatiUser = { id: 'u-' + Date.now(), name: 'PROATI ' + name, email: proatiEmail, role: 'proati', allowedClassIds: [], password: 'Seduc@2026', active: true, mustChangePwd: true };
       const newSchool = {
         id: schoolId, name, cie, de: de || 'SEDUC-SP', logoDataUrl: '',
         users: [proatiUser],
@@ -1064,10 +1118,25 @@
 
     function printSimpleView() { document.body.classList.remove('print-monthly-pdf'); window.print(); }
 
+    /* Filtra turmas visíveis: professor vê apenas as turmas atribuídas a ele */
+    function getVisibleClassesForCurrentUser() {
+      const school = getSchool();
+      const user = state.currentUser;
+      if (!user || user.role !== 'professor') return school.classes;
+      const allowed = Array.isArray(user.allowedClassIds) ? user.allowedClassIds : [];
+      return school.classes.filter(c => allowed.includes(c.id));
+    }
+
     function populateClassSelect() {
       const sel = document.getElementById('clsSelect');
-      sel.innerHTML = getSchool().classes.map(c => `<option value="${c.id}">${c.name} (${c.students.length} alunos)</option>`).join('');
+      const visibleClasses = getVisibleClassesForCurrentUser();
+      if (!visibleClasses.length) {
+        sel.innerHTML = `<option value="">Nenhuma turma atribuída a este professor</option>`;
+        return;
+      }
+      sel.innerHTML = visibleClasses.map(c => `<option value="${c.id}">${c.name} (${c.students.length} alunos)</option>`).join('');
     }
+
     function getUniqueBrands(school, onlyClassroom = false) {
       const list = onlyClassroom ? school.equipments.filter(e => e.classroomUse !== false) : school.equipments;
       return [...new Set(list.map(e => e.brand))];
@@ -1076,7 +1145,18 @@
     function renderClassroom() {
       const school = getSchool(), classId = document.getElementById('clsSelect').value, date = document.getElementById('clsDate').value;
       const period = document.getElementById('clsPeriod').value, filter = document.getElementById('studentFilter').value.trim().toLowerCase();
-      const cls = school.classes.find(c => c.id === classId) || school.classes[0]; if (!cls) return;
+      const visibleClasses = getVisibleClassesForCurrentUser();
+
+      if (!visibleClasses.length) {
+        document.getElementById('classroomTbody').innerHTML = `<tr><td colspan="7" style="text-align:center; padding:18px; color:var(--warning); font-weight:600;">⚠️ Nenhuma turma está vinculada ao seu cadastro no momento. Solicite ao PROATI na aba Administração → Professores & Usuários.</td></tr>`;
+        document.getElementById('kpiTotalStudents').textContent = '0';
+        document.getElementById('kpiInUse').textContent = '0';
+        document.getElementById('kpiReturned').textContent = '0';
+        return;
+      }
+
+      const cls = visibleClasses.find(c => c.id === classId) || visibleClasses[0];
+      if (!cls) return;
 
       document.getElementById('printSchoolTitle').textContent = `${school.name} (CIE: ${school.cie})`;
       document.getElementById('printMetaLine').textContent = `Turma: ${cls.name} | Data: ${date.split('-').reverse().join('/')} | ${period} | Prof: ${state.currentUser.name}`;
@@ -1131,6 +1211,7 @@
     async function assignEquipmentToStudent(ra, eqCode) {
       if (!eqCode) return;
       const school = getSchool(), classId = document.getElementById('clsSelect').value, cls = school.classes.find(c => c.id === classId);
+      if (!cls) return;
       const student = cls.students.find(s => s.ra === ra), eq = school.equipments.find(e => e.id === eqCode);
       const date = document.getElementById('clsDate').value, period = document.getElementById('clsPeriod').value;
       if (!student || !eq || eq.classroomUse === false || eq.status !== 'disponivel' || getGlobalActiveLoans(school).some(l => l.eqCode === eq.id)) {
@@ -1299,6 +1380,7 @@
       const school = getSchool(), rawEq = document.getElementById('quickEqCode').value.trim().toUpperCase(), rawSt = document.getElementById('quickStudentInput').value.trim();
       const classId = document.getElementById('clsSelect').value, date = document.getElementById('clsDate').value, period = document.getElementById('clsPeriod').value;
       const cls = school.classes.find(c => c.id === classId);
+      if (!cls) { notify('Selecione uma turma válida.', 'warning'); return; }
       const parts = rawEq.split('|');
       const key1 = parts.length >= 2 ? parts[1] : rawEq;
       const key2 = parts.length >= 3 ? parts[2] : rawEq;
@@ -1737,12 +1819,40 @@
     }
     function renderAdminAll() { renderUsersAdmin(); renderInventoryAdmin(); renderClassesAdmin(); }
 
+    function toggleNewUserClassPicker() {
+      const role = document.getElementById('usrRole').value;
+      const wrap = document.getElementById('newUserClassesWrap');
+      if (wrap) wrap.classList.toggle('hidden', role !== 'professor');
+    }
+
+    function renderNewUserClassCheckboxes() {
+      const box = document.getElementById('newUserClassesCheckboxes');
+      if (!box) return;
+      const classes = getSchool().classes;
+      box.innerHTML = classes.length
+        ? classes.map(c => `<label class="class-chip"><input type="checkbox" name="newUsrClass" value="${c.id}" /> ${c.name}</label>`).join('')
+        : '<span style="font-size:0.8rem; color:var(--muted);">Nenhuma turma cadastrada ainda.</span>';
+      toggleNewUserClassPicker();
+    }
+
     async function addUser() {
       const s = getSchool(), name = document.getElementById('usrName').value.trim(), email = document.getElementById('usrEmail').value.trim().toLowerCase(), role = document.getElementById('usrRole').value, pwd = document.getElementById('usrTempPwd').value.trim() || 'Seduc@2026';
-      if (!name || !isValidSeducDomain(email)) { notify('Dados inválidos.', 'error'); return; }
-      const uObj = { id: 'u-' + Date.now(), name, email, role, password: pwd, active: true, mustChangePwd: true };
-      s.users.push(uObj); saveStateLocalOnly(); renderUsersAdmin(); notify('Usuário cadastrado!', 'success');
-      await sbUpsert('users', [{ id: uObj.id, school_id: s.id, name, email, role, password: pwd, active: true, must_change_pwd: true }]);
+      if (!name || !isValidSeducDomain(email)) { notify('Preencha Nome e E-mail institucional SEDUC válido.', 'error'); return; }
+      if (role === 'professor' && !email.endsWith(DOMAIN_PROF)) { notify('Professor deve usar e-mail @prof.educacao.sp.gov.br.', 'error'); return; }
+      if (s.users.some(u => u.email.toLowerCase() === email)) { notify('Este e-mail já está cadastrado nesta escola.', 'warning'); return; }
+
+      const selectedClasses = role === 'professor'
+        ? Array.from(document.querySelectorAll('input[name="newUsrClass"]:checked')).map(cb => cb.value)
+        : [];
+
+      const uObj = { id: 'u-' + Date.now(), name, email, role, allowedClassIds: selectedClasses, password: pwd, active: true, mustChangePwd: true };
+      s.users.push(uObj);
+      saveStateLocalOnly();
+      renderUsersAdmin();
+      document.getElementById('usrName').value = '';
+      document.getElementById('usrEmail').value = '';
+      notify('Professor / usuário incluído com sucesso!', 'success');
+      await sbUpsert('users', [{ id: uObj.id, school_id: s.id, name, email, role: encodeUserRoleForDb(uObj), password: pwd, active: true, must_change_pwd: true }]);
     }
 
     async function processUsersRows(rows) {
@@ -1755,9 +1865,9 @@
         const rRaw = (cols[2] || '').toLowerCase();
         const role = rRaw.includes('proati') ? 'proati' : rRaw.includes('gest') ? 'gestao' : (rRaw.includes('adm') || email.endsWith(DOMAIN_ADM)) ? 'administrativo' : 'professor';
         if (!s.users.some(u => u.email.toLowerCase() === email)) {
-          const uObj = { id: 'u-' + Date.now() + Math.random().toString(36).slice(2, 5), name, email, role, password: (cols[3] || 'Seduc@2026').trim(), active: true, mustChangePwd: true };
+          const uObj = { id: 'u-' + Date.now() + Math.random().toString(36).slice(2, 5), name, email, role, allowedClassIds: [], password: (cols[3] || 'Seduc@2026').trim(), active: true, mustChangePwd: true };
           s.users.push(uObj);
-          toSync.push({ id: uObj.id, school_id: s.id, name, email, role, password: uObj.password, active: true, must_change_pwd: true });
+          toSync.push({ id: uObj.id, school_id: s.id, name, email, role: encodeUserRoleForDb(uObj), password: uObj.password, active: true, must_change_pwd: true });
         }
       });
       saveStateLocalOnly(); renderUsersAdmin();
@@ -1769,19 +1879,80 @@
     async function importUsersFromGoogleUrl() { try { const res = await fetch(document.getElementById('googleSheetUsersUrl').value.trim()); processUsersRows(parseDelimitedText(await res.text())); } catch (e) { notify('Erro ao ler link CSV.', 'error'); } }
     function downloadUsersTemplateCSV() { downloadCSV('modelo_usuarios.csv', ['Nome', 'Email_SEDUC', 'Funcao', 'Senha'], [['Prof. Exemplo', 'exemplo@prof.educacao.sp.gov.br', 'professor', 'Seduc@2026']]); }
 
-    function renderUsersAdmin() {
-      document.getElementById('usersTbody').innerHTML = getSchool().users.map(u => `<tr><td><strong>${u.name}</strong></td><td>${u.email}</td><td>${u.role}</td><td>${u.active ? 'Ativo' : 'Desativado'}</td><td>${u.mustChangePwd ? 'Pendente' : 'OK'}</td><td><button type="button" class="btn btn-outline btn-sm" onclick="toggleUserActive('${u.id}')">Ativar/Desativar</button> <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">Excluir</button></td></tr>`).join('');
+    async function toggleProfessorClass(userId, classId, checked) {
+      const s = getSchool();
+      const u = s.users.find(x => x.id === userId);
+      if (!u) return;
+      const set = new Set(Array.isArray(u.allowedClassIds) ? u.allowedClassIds : []);
+      if (checked) set.add(classId); else set.delete(classId);
+      u.allowedClassIds = [...set];
+      saveStateLocalOnly();
+      await sbUpsert('users', [{
+        id: u.id, school_id: s.id, name: u.name, email: u.email,
+        role: encodeUserRoleForDb(u), password: u.password, active: u.active, must_change_pwd: u.mustChangePwd
+      }]);
+      notify(`Turmas de ${u.name} atualizadas!`, 'success');
     }
+
+    function renderUsersAdmin() {
+      renderNewUserClassCheckboxes();
+      const s = getSchool();
+      document.getElementById('usersTbody').innerHTML = s.users.map(u => {
+        const allowed = Array.isArray(u.allowedClassIds) ? u.allowedClassIds : [];
+        const classesHtml = u.role === 'professor'
+          ? `<div class="class-chip-box">${s.classes.map(c => `
+              <label class="class-chip">
+                <input type="checkbox" ${allowed.includes(c.id) ? 'checked' : ''} onchange="toggleProfessorClass('${u.id}', '${c.id}', this.checked)" />
+                ${c.name}
+              </label>`).join('')}</div>`
+          : `<div style="font-size:0.76rem; color:var(--muted); margin-top:3px;">Visualiza todas as turmas da escola</div>`;
+
+        const statusBadge = u.active
+          ? `<span class="badge b-green">🟢 Ativo</span>`
+          : `<span class="badge b-red">🔒 Bloqueado (Férias/Licença)</span>`;
+
+        const blockBtnLabel = u.active ? '🔒 Bloquear (Férias/Licença)' : '🔓 Desbloquear';
+        const blockBtnClass = u.active ? 'btn-warning' : 'btn-success';
+
+        return `<tr>
+          <td><strong>${u.name}</strong>${classesHtml}</td>
+          <td>${u.email}</td>
+          <td>${u.role}</td>
+          <td>${statusBadge}</td>
+          <td>${u.mustChangePwd ? 'Pendente' : 'OK'}</td>
+          <td style="white-space:nowrap;">
+            ${u.id !== state.currentUser.id ? `
+              <button type="button" class="btn ${blockBtnClass} btn-sm" onclick="toggleUserActive('${u.id}')">${blockBtnLabel}</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">🗑️ Excluir</button>
+            ` : '<span class="badge b-gray">Usuário Atual</span>'}
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
     async function toggleUserActive(id) {
       const s = getSchool(), u = s.users.find(x => x.id === id);
       if (u && u.id !== state.currentUser.id) {
-        u.active = !u.active; saveStateLocalOnly(); renderUsersAdmin();
-        await sbUpsert('users', [{ id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role, password: u.password, active: u.active, must_change_pwd: u.mustChangePwd }]);
+        u.active = !u.active;
+        saveStateLocalOnly();
+        renderUsersAdmin();
+        addAuditLog(u.active ? 'DESBLOQUEIO USUÁRIO' : 'BLOQUEIO FÉRIAS/LICENÇA', '-', u.name, '-', u.email);
+        await sbUpsert('users', [{ id: u.id, school_id: s.id, name: u.name, email: u.email, role: encodeUserRoleForDb(u), password: u.password, active: u.active, must_change_pwd: u.mustChangePwd }]);
+        notify(u.active ? `${u.name} desbloqueado(a) para acesso!` : `${u.name} bloqueado(a) (Férias / Licença).`, u.active ? 'success' : 'warning');
       }
     }
+
     async function deleteUser(id) {
       const s = getSchool();
-      if (id !== state.currentUser.id) { s.users = s.users.filter(u => u.id !== id); saveStateLocalOnly(); renderUsersAdmin(); await sbDelete('users', `id=eq.${encodeURIComponent(id)}`); }
+      const target = s.users.find(u => u.id === id);
+      if (!target || id === state.currentUser.id) return;
+      if (!confirm(`Deseja realmente excluir o cadastro de ${target.name} (${target.email})?`)) return;
+      s.users = s.users.filter(u => u.id !== id);
+      saveStateLocalOnly();
+      renderUsersAdmin();
+      addAuditLog('EXCLUSÃO USUÁRIO', '-', target.name, '-', target.email);
+      await sbDelete('users', `id=eq.${encodeURIComponent(id)}`);
+      notify('Usuário excluído com sucesso!', 'success');
     }
 
     function mapCsvStatusToSystem(raw) {
@@ -1915,7 +2086,7 @@
           id: `${clsObj.id}_${st.ra}`, school_id: s.id, class_id: clsObj.id, call_num: st.callNum || (idx + 1), name: st.name, ra: st.ra, dg: st.dg || '0', uf: st.uf || 'SP'
         })));
       }
-      saveStateLocalOnly(); populateClassSelect(); renderClassesAdmin(); notify(`${tot} alunos ativos importados! (${ign} inativos ignorados)`, 'success');
+      saveStateLocalOnly(); populateClassSelect(); renderClassesAdmin(); renderUsersAdmin(); notify(`${tot} alunos ativos importados! (${ign} inativos ignorados)`, 'success');
     }
 
     function handleStudentsCsvUpload(ev) { const f = ev.target.files[0]; if (!f) return; const def = document.getElementById('csvDefaultClassName').value.trim() || f.name.replace(/\.[^/.]+$/, ''); const r = new FileReader(); r.onload = e => { processStudentsRows(parseDelimitedText(e.target.result), def); ev.target.value = ''; }; r.readAsText(f, 'UTF-8'); }
@@ -1925,7 +2096,7 @@
     function renderClassesAdmin() { document.getElementById('adminClassesList').innerHTML = getSchool().classes.map(c => `<div style="display:flex; justify-content:space-between; padding:6px; border-bottom:1px solid #e2e8f0;"><span><strong>${c.name}</strong> (${c.students.length})</span><button type="button" class="btn btn-danger btn-sm" onclick="deleteClass('${c.id}')">Excluir</button></div>`).join(''); }
     async function deleteClass(id) {
       const s = getSchool();
-      if (s.classes.length > 1) { s.classes = s.classes.filter(c => c.id !== id); saveStateLocalOnly(); populateClassSelect(); renderClassesAdmin(); await sbDelete('classes', `id=eq.${encodeURIComponent(id)}`); }
+      if (s.classes.length > 1) { s.classes = s.classes.filter(c => c.id !== id); saveStateLocalOnly(); populateClassSelect(); renderClassesAdmin(); renderUsersAdmin(); await sbDelete('classes', `id=eq.${encodeURIComponent(id)}`); }
     }
 
     async function saveSupabaseConfig() {
