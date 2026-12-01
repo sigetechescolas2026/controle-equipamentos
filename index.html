@@ -453,7 +453,14 @@
         <div class="card no-print">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <h2 style="margin:0;">🪪 Carteirinha de Estudante com QR Code (Opcional)</h2>
-            <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Carteirinhas</button>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+              <label style="display:inline-flex; align-items:center; gap:6px; background:#0284c7; color:#fff; padding:8px 14px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer;">
+                📁 Carregar Pasta de Fotos (por RA)
+                <input type="file" id="folderPhotosInput" webkitdirectory directory multiple accept="image/*" style="display:none;" />
+              </label>
+              <span id="folderPhotosStatus" style="font-size:0.8rem; color:#475569; font-weight:600;"></span>
+              <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Carteirinhas</button>
+            </div>
           </div>
           <div class="grid-4" style="margin-top:14px;">
             <div><label>Turma</label><select id="cardClassSelect" onchange="renderStudentCards()"></select></div>
@@ -1826,7 +1833,122 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       loadState();
       renderSchoolSelector();
       if (hasSupabase()) await syncFromSupabase(false);
+   });
+  </script>
+
+  <script>
+  (function () {
+    const PREFIX = 'sige_foto_';
+
+    // Redimensiona cada foto para caber centenas de alunos sem lotar o navegador
+    function compressImage(file) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxW = 180, maxH = 220;
+            let w = img.width, h = img.height;
+            const ratio = Math.min(maxW / w, maxH / h, 1);
+            w = Math.round(w * ratio);
+            h = Math.round(h * ratio);
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', 0.75));
+          };
+          img.onerror = () => resolve(null);
+          img.src = e.target.result;
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Aplica as fotos salvas em todas as carteirinhas exibidas na tela
+    function applySavedPhotosToCards() {
+      const grid = document.querySelector('.cards-grid');
+      if (!grid) return;
+
+      const savedKeys = Object.keys(localStorage).filter((k) => k.startsWith(PREFIX));
+      if (!savedKeys.length) return;
+
+      Array.from(grid.children).forEach((card) => {
+        const text = (card.innerText || '').toUpperCase();
+        const matchedKey = savedKeys.find((k) => {
+          const ra = k.slice(PREFIX.length).toUpperCase();
+          return ra.length >= 4 && text.includes(ra);
+        });
+        if (!matchedKey) return;
+
+        const photoUrl = localStorage.getItem(matchedKey);
+        let imgEl = card.querySelector('img.sige-student-photo');
+
+        // Se o cartão já tiver um quadro de foto (.card-photo), preenche ele
+        const existingSlot = card.querySelector('.card-photo, .student-photo-box');
+        if (existingSlot) {
+          existingSlot.innerHTML = `<img class="sige-student-photo" src="${photoUrl}" style="width:100%;height:100%;object-fit:cover;border-radius:4px;" />`;
+          return;
+        }
+
+        // Caso contrário, cria o quadro 3x4 na lateral esquerda do cartão
+        if (!imgEl) {
+          imgEl = document.createElement('img');
+          imgEl.className = 'sige-student-photo';
+          imgEl.style.cssText = 'width:20mm;height:25mm;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;flex-shrink:0;';
+          const bodyRow = card.querySelector('div:nth-child(2)') || card;
+          bodyRow.style.display = 'flex';
+          bodyRow.style.gap = '6px';
+          bodyRow.style.alignItems = 'center';
+          bodyRow.insertBefore(imgEl, bodyRow.firstChild);
+        }
+        imgEl.src = photoUrl;
+      });
+    }
+
+    // Lê todos os arquivos da pasta selecionada
+    document.addEventListener('change', async (e) => {
+      if (e.target && e.target.id === 'folderPhotosInput') {
+        const files = Array.from(e.target.files || []).filter((f) => f.type.startsWith('image/'));
+        const statusEl = document.getElementById('folderPhotosStatus');
+        if (!files.length) return;
+
+        if (statusEl) statusEl.textContent = `Processando ${files.length} fotos...`;
+        let count = 0;
+
+        for (const file of files) {
+          // Extrai o RA do nome do arquivo (ex: "1234567890.jpg" -> "1234567890")
+          const rawName = file.name.replace(/\.[^/.]+$/, '').trim();
+          const ra = rawName.split(/[\s_-]+/)[0].toUpperCase();
+          if (!ra) continue;
+
+          const compressed = await compressImage(file);
+          if (compressed) {
+            try {
+              localStorage.setItem(PREFIX + ra, compressed);
+              count++;
+            } catch (err) {
+              console.warn('Limite de armazenamento atingido:', err);
+              break;
+            }
+          }
+        }
+
+        if (statusEl) statusEl.textContent = `✔ ${count} foto(s) vinculada(s) por RA!`;
+        applySavedPhotosToCards();
+      }
     });
+
+    // Observa mudanças de filtro/turma na grade de carteirinhas para manter as fotos visíveis
+    const observer = new MutationObserver(() => applySavedPhotosToCards());
+    window.addEventListener('DOMContentLoaded', () => {
+      const grid = document.querySelector('.cards-grid');
+      if (grid) observer.observe(grid, { childList: true, subtree: true });
+      applySavedPhotosToCards();
+    });
+  })();
   </script>
 </body>
 </html>
