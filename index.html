@@ -1867,9 +1867,8 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
 <script>
   (function () {
     const PREFIX = 'sige_foto_';
-    const LOGO_KEY = 'sige_school_logo_override';
     let targetRaForCardBtn = null;
-    let schoolLogoRemoved = false;
+    let logoDeletedByUser = false;
 
     const cardSingleInput = document.createElement('input');
     cardSingleInput.type = 'file';
@@ -1877,44 +1876,42 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
     cardSingleInput.style.display = 'none';
     document.body.appendChild(cardSingleInput);
 
-    // Intercepta uploadSchoolLogo para permitir remover o logo definitivamente
-    const originalUploadSchoolLogo = window.uploadSchoolLogo;
+    // Intercepta uploadSchoolLogo para permitir reativar o logo se o usuário carregar outro depois
+    const origUploadLogo = window.uploadSchoolLogo;
     window.uploadSchoolLogo = function (event) {
-      schoolLogoRemoved = false;
-      const file = event && event.target && event.target.files && event.target.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          try { localStorage.setItem(LOGO_KEY, e.target.result); } catch (_) {}
-        };
-        reader.readAsDataURL(file);
+      logoDeletedByUser = false;
+      if (typeof origUploadLogo === 'function') {
+        origUploadLogo.apply(this, arguments);
       }
-      if (typeof originalUploadSchoolLogo === 'function') {
-        originalUploadSchoolLogo.apply(this, arguments);
-      }
+      setTimeout(syncCardsUI, 150);
     };
 
-    function removeSchoolLogoCompletely() {
-      schoolLogoRemoved = true;
-      localStorage.removeItem(LOGO_KEY);
+    // Intercepta renderStudentCards para manter fotos e remoção de logo sincronizados sem precisar de loop agressivo
+    const origRenderCards = window.renderStudentCards;
+    window.renderStudentCards = function () {
+      if (typeof origRenderCards === 'function') {
+        origRenderCards.apply(this, arguments);
+      }
+      setTimeout(syncCardsUI, 50);
+    };
 
-      // Limpa qualquer outra chave de logo que o código original possa usar
-      Object.keys(localStorage).forEach((key) => {
-        if (/logo/i.test(key)) localStorage.removeItem(key);
+    function deleteSchoolLogo() {
+      logoDeletedByUser = true;
+
+      // Limpa qualquer chave de logo salva no localStorage
+      Object.keys(localStorage).forEach((k) => {
+        if (/logo/i.test(k)) localStorage.removeItem(k);
       });
 
+      // Limpa o input de arquivo do Logo da Escola
       const logoInput = document.getElementById('schoolLogoInput') || document.querySelector('#tabCards input[type="file"][onchange*="uploadSchoolLogo"]');
       if (logoInput) logoInput.value = '';
 
-      // Remove qualquer imagem que não seja QR Code nem foto de aluno dentro das carteirinhas
+      // Remove qualquer imagem de logo dentro das carteirinhas (preservando QR Code e foto do aluno)
       document.querySelectorAll('#tabCards img').forEach((img) => {
         if (img.classList.contains('sige-student-photo')) return;
-        const src = (img.getAttribute('src') || '').toLowerCase();
-        // Mantém apenas canvas/imagens de QR Code se houver
         if (img.closest('[class*="qr" i], [id*="qr" i]')) return;
-        if (src.startsWith('data:image') || img.closest('div')?.style?.background?.includes('#')) {
-          img.remove();
-        }
+        img.remove();
       });
 
       const statusEl = document.getElementById('folderPhotosStatus');
@@ -1963,7 +1960,21 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       return document.querySelector('#tabCards .cards-grid, #studentCardsGrid, #cardsContainer, #tabCards [class*="grid"]:not(.grid-4)');
     }
 
-    function applySavedPhotosToCards() {
+    // Encontra exatamente a linha do corpo branco onde estão Nome, Turma e RA (nunca o cabeçalho azul)
+    function findStudentInfoContainer(card) {
+      const divs = Array.from(card.querySelectorAll('div'));
+      // Procura o bloco menor que contém "Turma:" e "RA:" mas NÃO contém "IDENTIFICAÇÃO ESTUDANTIL"
+      const infoBox = divs.find((d) => {
+        const t = d.innerText || '';
+        return t.includes('Turma:') && t.includes('RA:') && !t.includes('IDENTIFICAÇÃO ESTUDANTIL');
+      });
+      if (infoBox && infoBox.parentElement && !infoBox.parentElement.innerText.includes('IDENTIFICAÇÃO ESTUDANTIL')) {
+        return infoBox.parentElement;
+      }
+      return infoBox || card;
+    }
+
+    function syncCardsUI() {
       const grid = getCardsContainer();
       if (!grid) return;
 
@@ -1973,40 +1984,30 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
         const cardId = extractCardId(card, idx);
         const textUpper = (card.innerText || '').toUpperCase();
 
-        // Procura a foto do aluno (exata ou por substring de RA sem dígito verificador)
-        let matchedStorageKey = localStorage.getItem(PREFIX + cardId) ? (PREFIX + cardId) : null;
-        if (!matchedStorageKey) {
-          matchedStorageKey = savedKeys.find((k) => {
-            const ra = k.slice(PREFIX.length).toUpperCase();
-            return ra.length >= 4 && textUpper.includes(ra);
-          }) || null;
-        }
-        const photoUrl = matchedStorageKey ? localStorage.getItem(matchedStorageKey) : null;
-
-        // Prepara o clique para remover o logo da escola se houver logo no cabeçalho
+        // 1. Gerencia o Logo da Escola no cabeçalho (clique direto na imagem para remover)
         card.querySelectorAll('img').forEach((img) => {
           if (img.classList.contains('sige-student-photo')) return;
           if (img.closest('[class*="qr" i], [id*="qr" i]')) return;
 
-          if (schoolLogoRemoved) {
+          if (logoDeletedByUser) {
             img.remove();
             return;
           }
 
-          if (!img.dataset.logoClickBound) {
-            img.dataset.logoClickBound = '1';
-            img.style.cursor = 'pointer';
-            img.title = 'Clique para remover o logo da escola';
-            img.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              if (confirm('Deseja remover o logo da escola das carteirinhas?')) {
-                removeSchoolLogoCompletely();
-              }
-            });
-          }
+          img.style.cursor = 'pointer';
+          img.style.position = 'relative';
+          img.style.zIndex = '15';
+          img.title = 'Clique no logo para remover';
+          img.onclick = function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (confirm('Deseja remover o logo da escola das carteirinhas?')) {
+              deleteSchoolLogo();
+            }
+          };
         });
 
-        // Botão discreto no canto superior direito para adicionar/trocar foto (some na impressão)
+        // 2. Botão "📷 Foto" posicionado no centro superior para NÃO cobrir o logo à direita
         if (!card.querySelector('.sige-single-photo-btn')) {
           if (getComputedStyle(card).position === 'static') {
             card.style.position = 'relative';
@@ -2015,43 +2016,59 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
           btn.type = 'button';
           btn.className = 'sige-single-photo-btn no-print';
           btn.textContent = '📷 Foto';
-          btn.title = 'Escolher foto para este aluno';
-          btn.style.cssText = 'position:absolute; top:6px; right:6px; z-index:10; background:#0f172a; color:#fff; border:none; border-radius:6px; padding:3px 7px; font-size:0.7rem; font-weight:600; cursor:pointer; opacity:0.85;';
-          btn.addEventListener('click', (ev) => {
+          btn.title = 'Adicionar ou trocar foto deste aluno';
+          btn.style.cssText = 'position:absolute; top:6px; left:52%; transform:translateX(-50%); z-index:12; background:#0f172a; color:#fff; border:1px solid rgba(255,255,255,0.25); border-radius:6px; padding:2px 8px; font-size:0.68rem; font-weight:600; cursor:pointer; opacity:0.9;';
+          btn.onclick = function (ev) {
+            ev.preventDefault();
             ev.stopPropagation();
             targetRaForCardBtn = cardId;
             cardSingleInput.value = '';
             cardSingleInput.click();
-          });
+          };
           card.appendChild(btn);
         }
 
-        // Se o aluno NÃO tem foto salva, remove qualquer <img> de foto que existia antes (sem deixar placeholder)
+        // 3. Busca foto salva para este aluno
+        let matchedKey = localStorage.getItem(PREFIX + cardId) ? (PREFIX + cardId) : null;
+        if (!matchedKey) {
+          matchedKey = savedKeys.find((k) => {
+            const ra = k.slice(PREFIX.length).toUpperCase();
+            return ra.length >= 4 && textUpper.includes(ra);
+          }) || null;
+        }
+        const photoUrl = matchedKey ? localStorage.getItem(matchedKey) : null;
+
+        // Remove qualquer foto existente se não houver imagem salva (garante impressão limpa sem placeholder)
         const existingPhoto = card.querySelector('img.sige-student-photo');
         if (!photoUrl) {
           if (existingPhoto) existingPhoto.remove();
           return;
         }
 
-        // Encontra o corpo branco do cartão (onde ficam Nome, Turma, RA e QR Code)
-        // Estrutura típica do cartão: [0] cabeçalho azul, [1] corpo branco, [2] rodapé CIE
-        const directDivs = Array.from(card.children).filter((el) => el.tagName === 'DIV');
-        const whiteBody = directDivs.length >= 2 ? directDivs[1] : card;
-
+        // 4. Insere a foto no CORPO BRANCO ao lado dos dados do aluno
+        const bodyContainer = findStudentInfoContainer(card);
         let imgEl = existingPhoto;
-        if (!imgEl) {
+
+        if (!imgEl || imgEl.parentElement !== bodyContainer) {
+          if (imgEl) imgEl.remove();
           imgEl = document.createElement('img');
           imgEl.className = 'sige-student-photo';
-          imgEl.style.cssText = 'width:19mm;height:24mm;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;flex-shrink:0;cursor:pointer;';
+          imgEl.style.cssText = 'width:19mm;height:24mm;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;flex-shrink:0;cursor:pointer;margin-right:8px;';
           imgEl.title = 'Clique na foto para remover';
-          whiteBody.insertBefore(imgEl, whiteBody.firstChild);
+
+          if (getComputedStyle(bodyContainer).display !== 'flex') {
+            bodyContainer.style.display = 'flex';
+            bodyContainer.style.alignItems = 'center';
+          }
+          bodyContainer.insertBefore(imgEl, bodyContainer.firstChild);
         }
 
         imgEl.src = photoUrl;
-        imgEl.onclick = (ev) => {
+        imgEl.onclick = function (ev) {
+          ev.preventDefault();
           ev.stopPropagation();
           if (confirm('Deseja remover a foto deste aluno?')) {
-            if (matchedStorageKey) localStorage.removeItem(matchedStorageKey);
+            if (matchedKey) localStorage.removeItem(matchedKey);
             localStorage.removeItem(PREFIX + cardId);
             imgEl.remove();
             const statusEl = document.getElementById('folderPhotosStatus');
@@ -2087,7 +2104,7 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
       }
 
       if (statusEl) statusEl.textContent = `✔ ${count} foto(s) vinculada(s)!`;
-      applySavedPhotosToCards();
+      syncCardsUI();
     }
 
     document.addEventListener('change', async (e) => {
@@ -2107,7 +2124,7 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
           localStorage.setItem(PREFIX + targetRaForCardBtn, compressed);
           const statusEl = document.getElementById('folderPhotosStatus');
           if (statusEl) statusEl.textContent = '✔ Foto salva na carteirinha!';
-          applySavedPhotosToCards();
+          syncCardsUI();
         } catch (err) {
           alert('Limite de armazenamento do navegador atingido.');
         }
@@ -2116,11 +2133,16 @@ const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLY
 
     document.addEventListener('click', (e) => {
       if (e.target.closest('#btnRemoveSchoolLogo')) {
-        removeSchoolLogoCompletely();
+        deleteSchoolLogo();
       }
     });
 
-    setInterval(applySavedPhotosToCards, 800);
+    // Sincroniza ao carregar e ao alternar abas
+    window.addEventListener('DOMContentLoaded', () => setTimeout(syncCardsUI, 300));
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('#tabBtnCards')) setTimeout(syncCardsUI, 150);
+    });
+    setTimeout(syncCardsUI, 500);
   })();
   </script>
 </body>
