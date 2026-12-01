@@ -1,0 +1,1832 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIGE-Tech SEDUC | Banco Relacional Supabase + Tempo Real</title>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f3d68; --primary-light: #1e5b94; --accent: #0284c7;
+      --bg: #f1f5f9; --card: #ffffff; --text: #0f172a; --muted: #64748b; --border: #cbd5e1;
+      --success: #16a34a; --success-bg: #dcfce7; --warning: #d97706; --warning-bg: #fef3c7;
+      --danger: #dc2626; --danger-bg: #fee2e2; --purple: #7c3aed; --purple-bg: #ede9fe; --dark: #1e293b;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .hidden { display: none !important; }
+    #toastContainer { position: fixed; top: 16px; right: 16px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; max-width: 390px; }
+    .toast { background: #0f172a; color: #fff; padding: 12px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.25); border-left: 5px solid var(--accent); }
+    .toast.success { border-left-color: var(--success); background: #064e3b; }
+    .toast.error { border-left-color: var(--danger); background: #7f1d1d; }
+    .toast.warning { border-left-color: var(--warning); background: #78350f; }
+    header { background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: #fff; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-badge { background: rgba(255,255,255,0.16); padding: 8px 12px; border-radius: 8px; font-weight: 800; }
+    .header-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-pill { padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
+    .status-online { background: #dcfce7; color: #166534; }
+    .status-offline { background: #fef3c7; color: #92400e; }
+    nav { background: #fff; border-bottom: 1px solid var(--border); padding: 0 20px; display: flex; gap: 6px; overflow-x: auto; }
+    nav button { background: none; border: none; border-bottom: 3px solid transparent; padding: 13px 16px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+    nav button.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .container { max-width: 1400px; margin: 20px auto; padding: 0 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
+    .card h2, .card h3, .card h4 { margin-top: 0; color: var(--primary); }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .grid-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+    .kpi { background: #fff; border: 1px solid var(--border); border-left: 5px solid var(--primary); border-radius: 10px; padding: 14px 16px; }
+    .kpi.green { border-left-color: var(--success); } .kpi.amber { border-left-color: var(--warning); }
+    .kpi.red { border-left-color: var(--danger); } .kpi.purple { border-left-color: var(--purple); } .kpi.dark { border-left-color: var(--dark); }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .kpi-val { font-size: 1.7rem; font-weight: 800; margin-top: 4px; }
+    label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 4px; color: #334155; }
+    input, select, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.92rem; background: #fff; }
+    .btn { padding: 9px 15px; border: none; border-radius: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn-primary { background: var(--primary); color: #fff; } .btn-accent { background: var(--accent); color: #fff; }
+    .btn-success { background: var(--success); color: #fff; } .btn-warning { background: var(--warning); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; } .btn-dark { background: var(--dark); color: #fff; }
+    .btn-purple { background: var(--purple); color: #fff; } .btn-outline { background: #fff; border: 1px solid var(--border); color: #0f172a; }
+    .btn-sm { padding: 5px 9px; font-size: 0.78rem; }
+    .import-box { background: #f8fafc; border: 1.5px dashed #94a3b8; border-radius: 10px; padding: 14px; margin-top: 12px; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: #334155; font-weight: 700; }
+    .badge { padding: 3px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; display: inline-block; }
+    .b-green { background: var(--success-bg); color: #166534; } .b-amber { background: var(--warning-bg); color: #92400e; }
+    .b-red { background: var(--danger-bg); color: #991b1b; } .b-purple { background: var(--purple-bg); color: #5b21b6; }
+    .b-dark { background: #1e293b; color: #fff; } .b-gray { background: #e2e8f0; color: #334155; }
+    .live-banner { background: #fffbeb; border: 1px solid #fcd34d; border-left: 5px solid var(--warning); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+    .auth-wrapper { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(135deg, #0f3d68 0%, #1e40af 100%); }
+    .auth-box { background: #fff; width: 100%; max-width: 490px; border-radius: 16px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
+    .modal-box { background: #fff; width: 100%; max-width: 540px; border-radius: 14px; padding: 22px; max-height: 90vh; overflow-y: auto; }
+    .pwd-rules { font-size: 0.8rem; margin: 8px 0 14px; padding-left: 18px; }
+    .pwd-rules li.ok { color: var(--success); font-weight: 600; } .pwd-rules li.no { color: var(--danger); }
+    .bar-row { margin-bottom: 10px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 600; margin-bottom: 4px; }
+    .bar-track { background: #e2e8f0; height: 12px; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: var(--primary); border-radius: 999px; }
+
+    .monthly-group-block { border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 14px; overflow: hidden; page-break-inside: avoid; }
+    .monthly-group-head { background: #0f3d68; color: #fff; padding: 8px 12px; font-size: 0.86rem; font-weight: 700; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+    .monthly-group-table th { background: #f1f5f9; font-size: 0.78rem; padding: 6px 8px; }
+    .monthly-group-table td { font-size: 0.8rem; padding: 6px 8px; }
+
+    .labels-grid { display: grid; justify-content: center; margin-top: 14px; }
+    .labels-grid.tpl-pimaco21 { grid-template-columns: repeat(3, 63.5mm); column-gap: 2.5mm; row-gap: 0mm; }
+    .labels-grid.tpl-pimaco21 .label-item { width: 63.5mm; height: 38.1mm; }
+    .labels-grid.tpl-pimaco30 { grid-template-columns: repeat(3, 66.7mm); column-gap: 2.5mm; row-gap: 0mm; }
+    .labels-grid.tpl-pimaco30 .label-item { width: 66.7mm; height: 25.4mm; padding: 1mm 1.8mm; }
+    .labels-grid.tpl-pimaco30 .label-top-logo { height: 6mm; }
+    .labels-grid.tpl-pimaco30 .label-body { height: 16.5mm; }
+    .labels-grid.tpl-pimaco30 .label-qr { width: 15.5mm; height: 15.5mm; }
+    .labels-grid.tpl-pimaco14 { grid-template-columns: repeat(2, 99.1mm); column-gap: 4mm; row-gap: 0mm; }
+    .labels-grid.tpl-pimaco14 .label-item { width: 99.1mm; height: 38.1mm; }
+    .labels-grid.tpl-thermal { grid-template-columns: repeat(3, 60mm); gap: 4mm; }
+    .labels-grid.tpl-thermal .label-item { width: 60mm; height: 40mm; }
+
+    .label-item { border: 1px dashed #94a3b8; border-radius: 3px; padding: 1.8mm 2.2mm; display: flex; flex-direction: column; justify-content: space-between; background: #fff; overflow: hidden; page-break-inside: avoid; }
+    .label-top-logo { width: 100%; height: 10.5mm; background: #071e46; display: flex; align-items: center; justify-content: center; border-radius: 2px; overflow: hidden; }
+    .label-top-logo img { max-height: 9.8mm; max-width: 96%; object-fit: contain; }
+    .label-top-logo span { color: #fbbf24; font-weight: 800; font-size: 7.5pt; }
+    .label-body { display: flex; align-items: center; justify-content: space-between; gap: 2mm; height: 23mm; }
+    .label-info { font-size: 6.8pt; line-height: 1.24; color: #000; flex: 1; overflow: hidden; white-space: nowrap; }
+    .label-info div { text-overflow: ellipsis; overflow: hidden; }
+    .label-num { font-weight: 900; font-size: 8.6pt; margin-top: 1px; }
+    .label-qr { width: 21mm; height: 21mm; padding: 1mm; background: #fff; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .label-qr svg { width: 100%; height: 100%; display: block; }
+
+    .cards-grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 6mm; justify-content: center; margin-top: 14px; }
+    .student-id-card { width: 85.6mm; height: 54mm; border: 1.5px solid #0f3d68; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; background: #fff; page-break-inside: avoid; }
+    .id-card-header { background: linear-gradient(135deg, #071e46, #0f3d68); color: #fff; padding: 2.2mm 3mm; display: flex; align-items: center; justify-content: space-between; height: 12mm; }
+    .id-card-header img { max-height: 8.5mm; max-width: 28mm; object-fit: contain; }
+    .id-card-school { font-size: 6.8pt; font-weight: 800; text-transform: uppercase; line-height: 1.15; color: #fbbf24; }
+    .id-card-subtitle { font-size: 5.8pt; color: #e2e8f0; }
+    .id-card-body { flex: 1; padding: 2.5mm 3mm; display: flex; align-items: center; justify-content: space-between; gap: 2.5mm; }
+    .id-card-details { flex: 1; overflow: hidden; font-size: 7.4pt; line-height: 1.32; color: #0f172a; }
+    .id-card-name { font-weight: 800; font-size: 8pt; color: #0f3d68; margin-bottom: 2px; }
+    .id-card-qr { width: 24mm; height: 24mm; flex-shrink: 0; border: 1px solid #cbd5e1; padding: 1.2mm; border-radius: 4px; background: #fff; display: flex; align-items: center; justify-content: center; }
+    .id-card-qr svg { width: 100%; height: 100%; display: block; }
+    .id-card-footer { background: #f1f5f9; border-top: 1px solid #cbd5e1; font-size: 5.8pt; color: #475569; text-align: center; padding: 1mm; font-weight: 600; }
+
+    @media (max-width: 768px) {
+      .labels-grid, .cards-grid { grid-template-columns: 1fr !important; justify-items: center; }
+      header { padding: 10px 14px; }
+      .container { padding: 0 10px; margin: 12px auto; }
+      .card { padding: 14px; }
+    }
+
+@media screen and (max-width: 768px) {
+      .labels-grid, .cards-grid { grid-template-columns: 1fr !important; justify-items: center; }
+      header { padding: 10px 14px; }
+      .container { padding: 0 10px; margin: 12px auto; }
+      .card { padding: 14px; }
+    }
+
+    @media print {
+      @page { size: A4 portrait; margin: 12mm 7.2mm; }
+      body { background: #fff; margin: 0; }
+      header, nav, .no-print, #toastContainer { display: none !important; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .card { border: none; padding: 0; margin: 0 0 10px 0; }
+      .labels-grid { display: grid !important; margin-top: 0; }
+      .labels-grid.tpl-pimaco21 { grid-template-columns: repeat(3, 63.5mm) !important; column-gap: 2.5mm !important; }
+      .labels-grid.tpl-pimaco30 { grid-template-columns: repeat(3, 66.7mm) !important; column-gap: 2.5mm !important; }
+      .labels-grid.tpl-pimaco14 { grid-template-columns: repeat(2, 99.1mm) !important; column-gap: 4mm !important; }
+      .cards-grid { display: grid !important; grid-template-columns: repeat(2, 85.6mm) !important; margin-top: 0; }
+      .label-item { border: none; }
+      .print-header { display: block !important; margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 6px; }
+      body.print-monthly-pdf #tabReports > *:not(#monthlyPdfPrintSection) { display: none !important; }
+      body.print-monthly-pdf #monthlyPdfPrintSection { display: block !important; }
+    }
+    }
+    .print-header { display: none; }
+  </style>
+</head>
+<body>
+  <div id="toastContainer"></div>
+
+  <div id="authScreen" class="auth-wrapper">
+    <div class="auth-box">
+      <div style="text-align:center; margin-bottom:18px;">
+        <span class="badge b-purple" style="margin-bottom:6px;">REDE ESTADUAL SEDUC-SP • SUPABASE POSTGRESQL</span>
+        <h2 style="margin:4px 0; color:var(--primary);">Controle de Equipamentos</h2>
+        <p style="margin:0; font-size:0.84rem; color:var(--muted);">
+          Docentes / PROATI: <strong>@prof.educacao.sp.gov.br</strong><br/>
+          Administrativo / Gestão: <strong>@educacao.sp.gov.br</strong>
+        </p>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label>Unidade Escolar</label>
+        <div style="display:flex; gap:6px;">
+          <select id="loginSchoolSelect"></select>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openNewSchoolModal()">+ Escola</button>
+        </div>
+      </div>
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div style="margin-bottom:12px;">
+          <label>E-mail Institucional SEDUC</label>
+          <input type="email" id="loginEmail" placeholder="nome@prof.educacao.sp.gov.br ou @educacao.sp.gov.br" required />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label>Senha</label>
+          <input type="password" id="loginPassword" placeholder="Digite sua senha" required />
+        </div>
+        <div id="loginError" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:10px;"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Entrar no Sistema</button>
+      </form>
+      <div style="margin-top:16px; padding-top:14px; border-top:1px solid #e2e8f0; font-size:0.78rem; color:var(--muted);">
+        <strong>Acessos Iniciais (Escola Modelo):</strong><br/>
+        • <b>PROATI (Admin):</b> <code>proati.escola@prof.educacao.sp.gov.br</code> | Senha: <code>Admin@123</code><br/>
+        • <b>Administrativo:</b> <code>administrativo.escola@educacao.sp.gov.br</code> | Senha: <code>Gestao@123</code><br/>
+        • <b>Professor:</b> <code>carlos.silva@prof.educacao.sp.gov.br</code> | Senha: <code>Prof@123</code>
+      </div>
+    </div>
+  </div>
+
+  <div id="forcePwdModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 style="margin-top:0; color:var(--primary);">🔒 Primeiro Acesso: Defina sua Nova Senha</h3>
+      <div style="margin-bottom:10px;"><label>Nova Senha</label><input type="password" id="newPwdInput" oninput="validatePwdUI()" /></div>
+      <div style="margin-bottom:10px;"><label>Confirmar Nova Senha</label><input type="password" id="confirmPwdInput" oninput="validatePwdUI()" /></div>
+      <ul class="pwd-rules">
+        <li id="ruleLen" class="no">Mínimo de 8 caracteres</li>
+        <li id="ruleCase" class="no">Letras maiúsculas e minúsculas</li>
+        <li id="ruleNum" class="no">Pelo menos 1 número (0-9)</li>
+        <li id="ruleSpec" class="no">Pelo menos 1 caractere especial (!@#$%&*)</li>
+        <li id="ruleMatch" class="no">As senhas coincidem</li>
+      </ul>
+      <button type="button" id="saveNewPwdBtn" class="btn btn-success" style="width:100%;" disabled onclick="confirmNewPassword()">Salvar Senha e Acessar</button>
+    </div>
+  </div>
+
+  <div id="newSchoolModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3>Cadastrar Nova Unidade Escolar</h3>
+      <div style="margin-bottom:10px;"><label>Nome Oficial da Escola *</label><input type="text" id="nsName" placeholder="Ex: E.E. Prof. João da Silva" /></div>
+      <div class="grid-2">
+        <div><label>Código CIE *</label><input type="text" id="nsCie" placeholder="Ex: 012345" /></div>
+        <div><label>Diretoria de Ensino</label><input type="text" id="nsDe" placeholder="Ex: Taboão da Serra" /></div>
+      </div>
+      <div style="margin:12px 0;"><label>E-mail do PROATI / Administrador *</label><input type="email" id="nsAdminEmail" placeholder="proati.nome@prof.educacao.sp.gov.br" /></div>
+      <div id="nsErrorMsg" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:8px;"></div>
+      <p style="font-size:0.8rem; color:var(--muted);">Senha inicial: <code>Seduc@2026</code> (troca obrigatória no 1º acesso).</p>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('newSchoolModal')">Cancelar</button>
+        <button type="button" class="btn btn-primary" onclick="createSchool()">Criar Escola</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="incidentModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 id="incidentModalTitle" style="margin-top:0;">Registrar Ocorrência</h3>
+      <p id="incidentModalDesc" style="font-size:0.85rem; color:var(--muted);"></p>
+      <div style="margin-bottom:12px;"><label>Descrição / Observação *</label><input type="text" id="incidentNoteInput" /></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('incidentModal')">Cancelar</button>
+        <button type="button" class="btn btn-danger" onclick="confirmIncidentModal()">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="qrCameraModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="text-align:center;">
+      <h3 id="qrCameraTitle">📷 Leitor de QR Code</h3>
+      <video id="qrVideo" autoplay playsinline muted style="width:100%; max-height:280px; background:#000; border-radius:10px;"></video>
+      <canvas id="qrCanvas" class="hidden"></canvas>
+      <div id="qrScanStatus" style="margin:10px 0; font-weight:700; color:var(--primary);">Aguardando leitura...</div>
+      <button type="button" class="btn btn-danger" onclick="stopQrCamera()">Fechar Câmera</button>
+    </div>
+  </div>
+
+  <div id="appShell" class="hidden">
+    <header>
+      <div class="brand">
+        <div class="brand-badge">SIGE-TECH</div>
+        <div>
+          <div id="hdrSchoolName" style="font-weight:800; font-size:1.05rem;">Unidade Escolar</div>
+          <div id="hdrUserInfo" style="font-size:0.8rem; opacity:0.9;">Usuário • Função</div>
+        </div>
+      </div>
+      <div class="header-meta">
+        <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.18); color:#fff;" onclick="syncFromSupabase(true)">🔄 Sincronizar Banco</button>
+        <span id="connStatus" class="status-pill status-online">● Conectado</span>
+        <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.25); color:#fff;" onclick="logout()">Sair</button>
+      </div>
+    </header>
+
+    <nav id="mainNav">
+      <button type="button" id="tabBtnClassroom" class="active" onclick="switchTab('classroom')">📋 Controle em Sala</button>
+      <button type="button" id="tabBtnLive" onclick="switchTab('live')">📡 Posse Atual (Tempo Real)</button>
+      <button type="button" id="tabBtnInventory" class="hidden" onclick="switchTab('inventory')">📦 Inventário Geral</button>
+      <button type="button" id="tabBtnReports" class="hidden" onclick="switchTab('reports')">📊 Relatórios & Backup PDF</button>
+      <button type="button" id="tabBtnLabels" class="hidden" onclick="switchTab('labels')">🏷️ Etiquetas & QR Code</button>
+      <button type="button" id="tabBtnCards" class="hidden" onclick="switchTab('cards')">🪪 Carteirinhas (Opcional)</button>
+      <button type="button" id="tabBtnLogs" class="hidden" onclick="switchTab('logs')">🛡️ Log de Auditoria (12m)</button>
+      <button type="button" id="tabBtnAdmin" class="hidden" onclick="switchTab('admin')">⚙️ Administração (PROATI)</button>
+    </nav>
+
+    <div class="container">
+      <section id="tabClassroom">
+        <div class="print-header"><strong id="printSchoolTitle">ESCOLA</strong><br/><span id="printMetaLine"></span></div>
+        <div id="otherTeachersAlert" class="live-banner hidden no-print"></div>
+        <div class="card no-print">
+          <div class="grid-4">
+            <div><label>Turma</label><select id="clsSelect" onchange="renderClassroom()"></select></div>
+            <div><label>Data da Aula</label><input type="date" id="clsDate" onchange="renderClassroom()" /></div>
+            <div><label>Aula</label>
+              <select id="clsPeriod" onchange="renderClassroom()">
+                <option value="1ª Aula">1ª Aula</option><option value="2ª Aula">2ª Aula</option>
+                <option value="3ª Aula">3ª Aula</option><option value="4ª Aula">4ª Aula</option>
+                <option value="5ª Aula">5ª Aula</option><option value="6ª Aula">6ª Aula</option><option value="7ª Aula">7ª Aula</option>
+              </select>
+            </div>
+            <div><label>Responsável</label><input type="text" id="clsTeacherDisplay" readonly style="background:#f8fafc; font-weight:600;" /></div>
+          </div>
+          <div style="margin-top:14px; padding-top:14px; border-top:1px dashed var(--border); display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+            <div style="flex:1; min-width:200px;">
+              <label>1. QR Code / Código / Nº Série do Equipamento</label>
+              <div style="display:flex; gap:5px;">
+                <input type="text" id="quickEqCode" placeholder="Bipe o QR ou digite Código / Série" onkeydown="if(event.key==='Enter') handleQuickScan()" />
+                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('equip')">📷</button>
+              </div>
+            </div>
+            <div style="flex:1; min-width:220px;">
+              <label>2. Carteirinha QR (Opcional) ou Nº Chamada / RA</label>
+              <div style="display:flex; gap:5px;">
+                <input type="text" id="quickStudentInput" placeholder="Bipe carteirinha OU digite Nº / RA" onkeydown="if(event.key==='Enter') handleQuickScan()" />
+                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('student')">🪪📷</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-accent" onclick="handleQuickScan()">⚡ Registrar / Devolver</button>
+            <button type="button" class="btn btn-success" onclick="returnAllPending()">✔ Devolver Todos</button>
+            <button type="button" class="btn btn-outline" onclick="printSimpleView()">🖨️ Imprimir</button>
+          </div>
+        </div>
+        <div class="grid-4" style="margin-bottom:16px;">
+          <div class="kpi"><div class="kpi-label">Alunos na Turma</div><div class="kpi-val" id="kpiTotalStudents">0</div></div>
+          <div class="kpi amber"><div class="kpi-label">Em Uso Nesta Aula</div><div class="kpi-val" id="kpiInUse">0</div></div>
+          <div class="kpi green"><div class="kpi-label">Devolvidos OK</div><div class="kpi-val" id="kpiReturned">0</div></div>
+          <div class="kpi red"><div class="kpi-label">Indisponíveis (Sala)</div><div class="kpi-val" id="kpiUnavailableGlobal">0</div></div>
+        </div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h3 style="margin:0;">Mapa de Equipamentos da Turma</h3>
+            <input type="text" id="studentFilter" placeholder="Filtrar aluno..." style="max-width:260px;" oninput="renderClassroom()" class="no-print" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th style="width:45px;">Nº</th><th>Aluno</th><th>RA</th><th>Marca / Modelo</th><th>Equipamento Livre</th><th>Status</th><th class="no-print">Ações</th></tr></thead>
+              <tbody id="classroomTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="tabLive" class="hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <h2 style="margin:0;">📡 Posse Atual de Equipamentos (Tempo Real)</h2>
+            <div style="display:flex; gap:8px;"><select id="liveBrandFilter" onchange="renderLivePosse()" style="width:240px;"></select><button type="button" class="btn btn-primary" onclick="syncFromSupabase(true)">🔄 Sincronizar</button></div>
+          </div>
+          <div class="grid-2" style="margin-bottom:18px;">
+            <div class="card" style="margin:0; background:#f8fafc;"><h3 style="font-size:1rem;">Professores em Sala Agora</h3><div id="liveByTeacherSummary"></div></div>
+            <div class="card" style="margin:0; background:#f8fafc;"><h3 style="font-size:1rem;">Saldo Livre (Equipamentos de Sala)</h3><div id="liveAvailabilitySummary"></div></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Marca / Modelo</th><th>Nº</th><th>Código</th><th>Professor</th><th>Turma</th><th>Aula</th><th>Data</th><th>Aluno</th><th>Situação</th></tr></thead>
+              <tbody id="livePosseTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="tabInventory" class="hidden">
+        <div class="card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <h2 style="margin:0;">📦 Inventário Geral (5 Situações Patrimoniais)</h2>
+            <div style="display:flex; gap:8px;"><button type="button" class="btn btn-success" onclick="exportInventoryCSV()">📥 CSV</button><button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ PDF</button></div>
+          </div>
+          <div class="grid-4" style="margin-top:12px;">
+            <div><label>Situação</label><select id="invStatusFilter" onchange="renderGeneralInventory()"><option value="ALL">Todas</option><option value="disponivel">🟢 Disponível</option><option value="em_uso">🟡 Em Uso</option><option value="manutencao">🟣 Manutenção</option><option value="danificado">🔴 Danificado</option><option value="desaparecido">⚫ Desaparecido</option></select></div>
+            <div><label>Destino</label><select id="invUsageFilter" onchange="renderGeneralInventory()"><option value="ALL">Todos</option><option value="CLASSROOM">Somente Sala de Aula</option><option value="FIXED">Somente Fixos / Adm</option></select></div>
+            <div><label>Marca / Modelo</label><select id="invBrandFilter" onchange="renderGeneralInventory()"></select></div>
+            <div><label>Buscar</label><input type="text" id="invGeneralSearch" placeholder="Código, série, depto..." oninput="renderGeneralInventory()" /></div>
+          </div>
+        </div>
+        <div class="grid-5" style="margin-bottom:16px;">
+          <div class="kpi green"><div class="kpi-label">Disponíveis</div><div class="kpi-val" id="cntInvAvail">0</div></div>
+          <div class="kpi amber"><div class="kpi-label">Em Uso</div><div class="kpi-val" id="cntInvInUse">0</div></div>
+          <div class="kpi purple"><div class="kpi-label">Manutenção</div><div class="kpi-val" id="cntInvMaint">0</div></div>
+          <div class="kpi red"><div class="kpi-label">Danificados</div><div class="kpi-val" id="cntInvDamaged">0</div></div>
+          <div class="kpi dark"><div class="kpi-label">Desaparecidos</div><div class="kpi-val" id="cntInvMissing">0</div></div>
+        </div>
+        <div class="card"><div class="table-wrap"><table><thead><tr><th>Código</th><th>Nº</th><th>Equipamento</th><th>Depto</th><th>Patrimônio / Série</th><th>Situação</th><th>Observação / Portador</th><th class="no-print">Alterar</th></tr></thead><tbody id="invGeneralTbody"></tbody></table></div></div>
+      </section>
+
+      <section id="tabReports" class="hidden">
+        <div class="card no-print" style="border-left: 5px solid var(--purple); background: #faf5ff;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 style="margin:0; color:var(--purple);">📑 Backup Mensal em PDF — Utilização por Turma, Aula, Professor e Aluno</h2>
+              <p style="margin:4px 0 0; font-size:0.84rem; color:#475569;">
+                Histórico armazenado por <strong>12 meses</strong> (<span id="retentionStatsBadge">0 registros ativos</span>).
+              </p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-purple" onclick="generateMonthlyPdfBackup()">📄 Gerar Backup Mensal em PDF</button>
+              <button type="button" class="btn btn-success" onclick="exportMonthlyCSV()">📥 Exportar Mês (.CSV)</button>
+            </div>
+          </div>
+          <div class="grid-4" style="margin-top:12px;">
+            <div><label>Mês / Ano</label><input type="month" id="repMonthPicker" onchange="onMonthPickerChange()" /></div>
+            <div><label>Turma</label><select id="repClassFilter" onchange="renderReports()"><option value="ALL">Todas</option></select></div>
+            <div><label>Professor</label><select id="repTeacherFilter" onchange="renderReports()"><option value="ALL">Todos</option></select></div>
+            <div><label>Marca</label><select id="repBrandFilter" onchange="renderReports()"><option value="ALL">Todas</option></select></div>
+          </div>
+        </div>
+
+        <div class="grid-4 no-print" style="margin-bottom:16px;">
+          <div class="kpi"><div class="kpi-label">Retiradas no Mês</div><div class="kpi-val" id="repTotalLoans">0</div></div>
+          <div class="kpi purple"><div class="kpi-label">Mais Utilizado</div><div class="kpi-val" id="repTopBrand" style="font-size:1.15rem;">-</div></div>
+          <div class="kpi green"><div class="kpi-label">Taxa Devolução OK</div><div class="kpi-val" id="repOkRate">100%</div></div>
+          <div class="kpi amber"><div class="kpi-label">Aulas Atendidas</div><div class="kpi-val" id="repTotalSessions">0</div></div>
+        </div>
+
+        <div class="grid-2 no-print">
+          <div class="card"><h3>Uso por Marca / Modelo no Mês</h3><div id="chartBrands"></div></div>
+          <div class="card"><h3>Uso por Professor no Mês</h3><div id="chartTeachers"></div></div>
+        </div>
+
+        <div id="monthlyPdfPrintSection" class="card">
+          <div id="monthlyPdfHeader" style="border-bottom:2px solid #0f3d68; padding-bottom:10px; margin-bottom:14px;">
+            <strong style="font-size:1.05rem; color:#0f3d68;" id="monthlyPdfSchoolTitle">UNIDADE ESCOLAR</strong><br/>
+            <span style="font-size:0.86rem; color:#334155;" id="monthlyPdfSubtitle">Relatório Mensal de Utilização de Equipamentos</span>
+          </div>
+          <div id="monthlyGroupedContainer"></div>
+          <div id="monthlyPaginationBar" class="no-print" style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;"></div>
+        </div>
+      </section>
+
+      <section id="tabLabels" class="hidden">
+        <div class="card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 style="margin:0;">🏷️ Gerador de Etiquetas Patrimoniais com Nº de Série e QR Code</h2>
+              <p style="margin:4px 0 0; font-size:0.84rem; color:var(--muted);">QR Code com Código + Número de Série.</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Etiquetas</button>
+          </div>
+          <div class="grid-4" style="margin-top:14px;">
+            <div>
+              <label>Modelo de Folha</label>
+              <select id="lblTemplateSelect" onchange="renderLabels()">
+                <option value="pimaco21">Pimaco 21/folha (3×7 • 63,5×38,1mm)</option>
+                <option value="pimaco30">Pimaco 30/folha (3×10 • 66,7×25,4mm)</option>
+                <option value="pimaco14">Pimaco 14/folha Larga (2×7 • 99,1×38,1mm)</option>
+                <option value="thermal">Etiqueta Térmica / Individual (60×40mm)</option>
+              </select>
+            </div>
+            <div><label>Marca / Equipamento</label><select id="lblBrandFilter" onchange="renderLabels()"></select></div>
+            <div><label>Departamento / Setor</label><select id="lblDeptFilter" onchange="renderLabels()"></select></div>
+            <div><label>Logo da Escola</label><input type="file" accept="image/*" onchange="uploadSchoolLogo(event)" /></div>
+          </div>
+          <div class="grid-4" style="margin-top:10px;">
+            <div><label>Nº Inicial (1-1000)</label><input type="number" id="lblNumStart" min="1" max="1000" value="1" onchange="renderLabels()" /></div>
+            <div><label>Nº Final (1-1000)</label><input type="number" id="lblNumEnd" min="1" max="1000" value="42" onchange="renderLabels()" /></div>
+            <div><label>Pular Etiquetas Usadas</label><input type="number" id="lblSkipSlots" min="0" max="29" value="0" onchange="renderLabels()" /></div>
+            <div><label>Buscar Série / Patrimônio</label><input type="text" id="lblSerialSearch" placeholder="Ex: 09X09QCW..." oninput="renderLabels()" /></div>
+          </div>
+        </div>
+        <div class="card">
+          <div id="labelsCountInfo" class="no-print" style="font-size:0.85rem; font-weight:600; color:var(--muted);"></div>
+          <div id="labelsContainer" class="labels-grid tpl-pimaco21"></div>
+        </div>
+      </section>
+
+      <section id="tabCards" class="hidden">
+        <div class="card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <h2 style="margin:0;">🪪 Carteirinha de Estudante com QR Code (Opcional)</h2>
+            <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Carteirinhas</button>
+          </div>
+          <div class="grid-4" style="margin-top:14px;">
+            <div><label>Turma</label><select id="cardClassSelect" onchange="renderStudentCards()"></select></div>
+            <div><label>Filtrar Aluno</label><input type="text" id="cardStudentSearch" placeholder="Nome ou RA..." oninput="renderStudentCards()" /></div>
+            <div><label>Ano Letivo</label><input type="text" id="cardSchoolYear" value="2026" oninput="renderStudentCards()" /></div>
+            <div><label>Logo da Escola</label><input type="file" accept="image/*" onchange="uploadSchoolLogo(event)" /></div>
+          </div>
+        </div>
+        <div class="card"><div id="cardsCountInfo" class="no-print" style="font-size:0.85rem; font-weight:600; color:var(--muted);"></div><div id="cardsContainer" class="cards-grid"></div></div>
+      </section>
+
+      <section id="tabLogs" class="hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h2 style="margin:0;">🛡️ Log de Auditoria (Retenção de 12 Meses)</h2>
+            <div style="display:flex; gap:8px;" class="no-print"><input type="text" id="logSearchInput" placeholder="Buscar..." oninput="renderLogs()" style="width:240px;" /><button type="button" class="btn btn-success" onclick="exportLogsCSV()">📥 CSV</button></div>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Data/Hora</th><th>Ação</th><th>Equipamento</th><th>Aluno</th><th>Turma/Aula</th><th>Responsável</th><th>Detalhes</th></tr></thead><tbody id="logsTbody"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="tabAdmin" class="hidden">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Usuários (CSV / Planilha)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('equipments')">📱 Equipamentos (CSV / 1-1000)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('classes')">🎓 Turmas & Alunos (CSV SED)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('sync')">🗄️ Banco Supabase & Backup</button>
+        </div>
+
+        <div id="adminSubUsers" class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="margin:0;">Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
+            <button type="button" class="btn btn-outline btn-sm" onclick="downloadUsersTemplateCSV()">⬇️ Modelo CSV</button>
+          </div>
+          <div class="grid-4" style="margin:12px 0;">
+            <div><label>Nome</label><input type="text" id="usrName" /></div>
+            <div><label>E-mail SEDUC</label><input type="email" id="usrEmail" /></div>
+            <div><label>Função</label><select id="usrRole"><option value="professor">Professor (@prof)</option><option value="administrativo">Administrativo (@educacao)</option><option value="gestao">Gestão</option><option value="proati">PROATI (Admin)</option></select></div>
+            <div><label>Senha 1º Acesso</label><input type="text" id="usrTempPwd" value="Seduc@2026" /></div>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="addUser()">+ Cadastrar Usuário</button>
+          <div class="import-box">
+            <h4>📥 Importar CSV ou Planilha Google (Professores e Administrativo)</h4>
+            <div class="grid-2">
+              <div>
+                <label>Arquivo .CSV</label><input type="file" accept=".csv,.txt" onchange="handleUsersCsvUpload(event)" />
+                <label style="margin-top:8px;">Link CSV Planilha Google</label>
+                <div style="display:flex; gap:6px;"><input type="url" id="googleSheetUsersUrl" /><button type="button" class="btn btn-accent btn-sm" onclick="importUsersFromGoogleUrl()">Importar</button></div>
+              </div>
+              <div>
+                <label>Colar da Planilha (Nome | E-mail | Função)</label>
+                <textarea id="bulkUsersText" rows="3"></textarea>
+                <button type="button" class="btn btn-success btn-sm" style="margin-top:6px;" onclick="importUsersFromPaste()">Processar Colagem</button>
+              </div>
+            </div>
+          </div>
+          <div class="table-wrap" style="margin-top:16px;"><table><thead><tr><th>Nome</th><th>E-mail</th><th>Função</th><th>Status</th><th>1º Acesso</th><th>Ações</th></tr></thead><tbody id="usersTbody"></tbody></table></div>
+        </div>
+
+        <div id="adminSubEquipments" class="card hidden">
+          <h3>Importar RELAÇÃO DE EQUIPAMENTOS (.CSV) ou Gerar em Lote (1-1000)</h3>
+          <div class="import-box" style="margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <h4 style="margin:0;">📥 Importar Planilha de Equipamentos da Escola (.CSV)</h4>
+              <label style="display:inline-flex; align-items:center; gap:6px; margin:0;"><input type="checkbox" id="impOnlyClassroom" style="width:auto;" /> Somente sala de aula</label>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+              <input type="file" accept=".csv,.txt" onchange="handleEquipmentsCsvUpload(event)" style="max-width:400px;" />
+              <label style="display:inline-flex; align-items:center; gap:6px; margin:0;"><input type="checkbox" id="impReplaceAllEquips" style="width:auto;" /> Substituir inventário atual</label>
+            </div>
+          </div>
+          <div class="grid-4" style="margin-bottom:10px;">
+            <div><label>Categoria</label><select id="eqCategory"><option value="CHROMEBOOK">Chromebook</option><option value="NETBOOK">Netbook</option><option value="NOTEBOOK">Notebook</option><option value="TABLETE">Tablete</option><option value="CELULAR">Celular</option><option value="COMPUTADOR">Computador Fixo</option></select></div>
+            <div><label>Marca / Modelo</label><input type="text" id="eqBrand" placeholder="Ex: CHROMEBOOK SAMSUNG XE310XBA" /></div>
+            <div><label>Prefixo</label><input type="text" id="eqPrefix" placeholder="Ex: CHR-XBA" /></div>
+            <div><label>Prefixo Patrimônio</label><input type="text" id="eqPatPrefix" placeholder="PAT-" /></div>
+          </div>
+          <div class="grid-4" style="margin-bottom:12px;">
+            <div><label>Nº Inicial (1-1000)</label><input type="number" id="eqStartNum" min="1" max="1000" value="1" /></div>
+            <div><label>Nº Final (1-1000)</label><input type="number" id="eqEndNum" min="1" max="1000" value="20" /></div>
+            <div><label>Prefixo Série</label><input type="text" id="eqSerialPrefix" placeholder="SN-" /></div>
+            <div style="display:flex; align-items:flex-end;"><button type="button" class="btn btn-success" style="width:100%;" onclick="batchCreateEquipments()">⚡ Gerar Lote</button></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin:12px 0 8px;"><strong>Total: <span id="invTotalCount">0</span></strong><input type="text" id="invSearchInput" placeholder="Buscar..." oninput="renderInventoryAdmin()" style="max-width:260px;" /></div>
+          <div class="table-wrap" style="max-height:400px;"><table><thead><tr><th>Código</th><th>Nº</th><th>Marca/Modelo</th><th>Depto</th><th>Sala?</th><th>Patrimônio/Série</th><th>Status</th><th>Ações</th></tr></thead><tbody id="invAdminTbody"></tbody></table></div>
+        </div>
+
+        <div id="adminSubClasses" class="card hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="margin:0;">Turmas & Alunos (Importar CSV SED / Planilha Google)</h3>
+            <button type="button" class="btn btn-outline btn-sm" onclick="downloadStudentsTemplateCSV()">⬇️ Modelo CSV</button>
+          </div>
+          <div class="import-box" style="margin-bottom:16px;">
+            <div class="grid-2">
+              <div>
+                <label>Nome da Turma (para arquivo SED)</label><input type="text" id="csvDefaultClassName" placeholder="Ex: 1ª Série A Manhã" />
+                <label style="margin-top:8px;">Arquivo .CSV SED</label><input type="file" accept=".csv,.txt" onchange="handleStudentsCsvUpload(event)" />
+              </div>
+              <div>
+                <label>Link CSV Planilha Google</label>
+                <div style="display:flex; gap:6px;"><input type="url" id="googleSheetStudentsUrl" /><button type="button" class="btn btn-accent btn-sm" onclick="importStudentsFromGoogleUrl()">Importar</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label>Nome Nova Turma</label><input type="text" id="newClassName" />
+              <label style="margin-top:8px;">Colar Lista (Nome | RA | DG | UF)</label><textarea id="bulkStudentsText" rows="5"></textarea>
+              <button type="button" class="btn btn-primary" style="margin-top:8px;" onclick="importClassStudents()">Salvar Turma</button>
+            </div>
+            <div><h4>Turmas Ativas</h4><div id="adminClassesList"></div></div>
+          </div>
+        </div>
+
+        <div id="adminSubSync" class="card hidden">
+          <h3>🗄️ Conexão Banco de Dados Relacional (Supabase PostgreSQL) & Backup</h3>
+          <p style="font-size:0.84rem; color:var(--muted);">
+            Cole abaixo a <strong>Project URL</strong> e a <strong>anon public key</strong> do seu projeto Supabase para sincronizar todas as tabelas em tempo real.
+          </p>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div>
+              <label>Supabase Project URL</label>
+              <input type="url" id="sbUrlInput" placeholder="https://seu-projeto.supabase.co" />
+            </div>
+            <div>
+              <label>Supabase Anon Public Key</label>
+              <input type="text" id="sbKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" onclick="saveSupabaseConfig()">💾 Salvar Chaves e Conectar</button>
+            <button type="button" class="btn btn-accent" onclick="pushFullSchoolToSupabase()">⬆️ Enviar Dados Locais para o Supabase</button>
+            <button type="button" class="btn btn-success" onclick="exportBackupJSON()">⬇️ Backup Completo (.JSON)</button>
+            <label class="btn btn-outline" style="margin:0; cursor:pointer;">⬆️ Restaurar JSON<input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" /></label>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+<script>
+    /* ==================== CONFIGURAÇÃO PADRÃO SUPABASE (OPCIONAL PREENCHER DIRETO AQUI) ==================== */
+    const DEFAULT_SUPABASE_URL = 'https://dzkosudyzwogrtfrumxh.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLYy';
+
+    function notify(msg, type = 'info') {
+      const c = document.getElementById('toastContainer');
+      if (!c) return;
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 4500);
+    }
+
+    const STORAGE_KEY = 'SIGE_TECH_SEDUC_SUPABASE_V18';
+    const RETENTION_DAYS = 365;
+    let memoryFallback = null;
+    function safeGetStorage(k) { try { return window.localStorage.getItem(k); } catch (e) { return memoryFallback; } }
+    function safeSetStorage(k, v) {
+      memoryFallback = v;
+      try { window.localStorage.setItem(k, v); } catch (e) {
+        pruneOldRecords12Months();
+        try { window.localStorage.setItem(k, JSON.stringify(state)); } catch (err) {}
+      }
+    }
+
+    const DOMAIN_PROF = '@prof.educacao.sp.gov.br';
+    const DOMAIN_ADM = '@educacao.sp.gov.br';
+    const STATUS_META = {
+      disponivel:   { label: 'Disponível',                badge: 'b-green'  },
+      em_uso:       { label: 'Em Uso (Em Sala)',          badge: 'b-amber'  },
+      manutencao:   { label: 'Em Manutenção',             badge: 'b-purple' },
+      danificado:   { label: 'Danificado',                badge: 'b-red'    },
+      desaparecido: { label: 'Desaparecido / Extraviado', badge: 'b-dark'   }
+    };
+
+    let state = {
+      sbUrl: DEFAULT_SUPABASE_URL,
+      sbKey: DEFAULT_SUPABASE_ANON_KEY,
+      schools: [],
+      currentSchoolId: null,
+      currentUser: null,
+      pendingPwdUserId: null
+    };
+    let syncTimer = null, activeTabName = 'classroom', pendingIncident = null;
+    let monthlyPage = 1;
+    const MONTHLY_GROUPS_PER_PAGE = 25;
+
+    /* ==================== CLIENTE REST SUPABASE (ZERO DEPENDÊNCIAS EXTERNAS) ==================== */
+    function hasSupabase() {
+      return Boolean(state.sbUrl && state.sbKey && state.sbUrl.startsWith('http'));
+    }
+
+    async function sbFetch(path, options = {}) {
+      if (!hasSupabase()) return null;
+      const base = state.sbUrl.replace(/\/+$/, '');
+      const headers = {
+        'apikey': state.sbKey,
+        'Authorization': `Bearer ${state.sbKey}`,
+        'Content-Type': 'application/json',
+        ...(options.headers || {})
+      };
+      const res = await fetch(`${base}/rest/v1/${path}`, { ...options, headers });
+      if (!res.ok) throw new Error(`Supabase HTTP ${res.status}`);
+      const txt = await res.text();
+      return txt ? JSON.parse(txt) : null;
+    }
+
+    async function sbUpsert(table, rows, onConflict = 'id') {
+      if (!hasSupabase() || !rows || !rows.length) return;
+      try {
+        await sbFetch(`${table}?on_conflict=${encodeURIComponent(onConflict)}`, {
+          method: 'POST',
+          headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(rows)
+        });
+      } catch (e) { console.warn('Erro upsert Supabase:', table, e); }
+    }
+
+    async function sbDelete(table, filterQuery) {
+      if (!hasSupabase()) return;
+      try {
+        await sbFetch(`${table}?${filterQuery}`, { method: 'DELETE' });
+      } catch (e) { console.warn('Erro delete Supabase:', table, e); }
+    }
+
+    async function syncFromSupabase(manual = false) {
+      if (!navigator.onLine || !hasSupabase()) {
+        if (manual) notify('Configure a URL e a Chave Anon do Supabase em Administração (PROATI).', 'warning');
+        return;
+      }
+      try {
+        updateConnectivityUI('(Sincronizando...)');
+        const schoolsRows = await sbFetch('schools?select=*&order=name.asc');
+        if (schoolsRows && schoolsRows.length > 0) {
+          if (!state.currentSchoolId || !schoolsRows.some(s => s.id === state.currentSchoolId)) {
+            state.currentSchoolId = schoolsRows[0].id;
+          }
+          const sid = encodeURIComponent(state.currentSchoolId);
+          const [usersRows, classesRows, studentsRows, equipsRows, loansRows, logsRows] = await Promise.all([
+            sbFetch(`users?school_id=eq.${sid}&select=*`),
+            sbFetch(`classes?school_id=eq.${sid}&select=*&order=name.asc`),
+            sbFetch(`students?school_id=eq.${sid}&select=*&order=call_num.asc`),
+            sbFetch(`equipments?school_id=eq.${sid}&select=*&order=num.asc`),
+            sbFetch(`loans?school_id=eq.${sid}&select=*&order=loan_date.desc&limit=5000`),
+            sbFetch(`audit_logs?school_id=eq.${sid}&select=*&order=iso_date.desc&limit=500`)
+          ]);
+
+          const mappedClasses = (classesRows || []).map(c => ({
+            id: c.id,
+            name: c.name,
+            students: (studentsRows || [])
+              .filter(st => st.class_id === c.id)
+              .map(st => ({ callNum: st.call_num, name: st.name, ra: st.ra, dg: st.dg, uf: st.uf }))
+          }));
+
+          const targetSchoolMeta = schoolsRows.find(s => s.id === state.currentSchoolId) || schoolsRows[0];
+          const hydratedSchool = {
+            id: targetSchoolMeta.id,
+            name: targetSchoolMeta.name,
+            cie: targetSchoolMeta.cie,
+            de: targetSchoolMeta.de,
+            logoDataUrl: targetSchoolMeta.logo_data_url || '',
+            users: (usersRows || []).map(u => ({
+              id: u.id, name: u.name, email: u.email, role: u.role, password: u.password, active: u.active, mustChangePwd: u.must_change_pwd
+            })),
+            classes: mappedClasses,
+            equipments: (equipsRows || []).map(e => ({
+              id: e.code, num: e.num, category: e.category, brand: e.brand, patrimonio: e.patrimonio,
+              serial: e.serial, department: e.department, classroomUse: e.classroom_use,
+              status: e.status, statusNote: e.status_note, statusUpdatedAt: e.status_updated_at
+            })),
+            loans: (loansRows || []).map(l => ({
+              id: l.id, date: l.loan_date, period: l.period, classId: l.class_id, className: l.class_name,
+              teacherId: l.teacher_id, teacherName: l.teacher_name, studentRa: l.student_ra, studentName: l.student_name,
+              eqCode: l.eq_code, eqNum: l.eq_num, brand: l.brand, category: l.category, patrimonio: l.patrimonio,
+              status: l.status, obs: l.obs
+            })),
+            logs: (logsRows || []).map(lg => ({
+              id: lg.id, timestamp: lg.timestamp_br, isoDate: lg.iso_date, action: lg.action, eqCode: lg.eq_code,
+              studentInfo: lg.student_info, classPeriod: lg.class_period, actorName: lg.actor_name, actorEmail: lg.actor_email, details: lg.details
+            }))
+          };
+
+          // Atualiza lista de escolas no seletor mantendo metadados
+          state.schools = schoolsRows.map(sr => {
+            if (sr.id === hydratedSchool.id) return hydratedSchool;
+            const existing = state.schools.find(x => x.id === sr.id);
+            return existing || { id: sr.id, name: sr.name, cie: sr.cie, de: sr.de, logoDataUrl: sr.logo_data_url || '', users: [], classes: [], equipments: [], loans: [], logs: [] };
+          });
+
+          saveStateLocalOnly();
+          renderSchoolSelector();
+          if (state.currentUser) refreshCurrentView();
+        }
+        updateConnectivityUI(`(${new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit', second:'2-digit'})})`);
+        if (manual) notify('Sincronizado com o PostgreSQL (Supabase)!', 'success');
+      } catch (e) {
+        updateConnectivityUI('(Cache Local)');
+        if (manual) notify('Não foi possível conectar ao Supabase. Verifique URL/Chave ou internet.', 'error');
+      }
+    }
+
+    async function pushFullSchoolToSupabase() {
+      if (!hasSupabase()) { notify('Salve a URL e a Chave Anon do Supabase primeiro.', 'warning'); return; }
+      const s = getSchool();
+      notify('Enviando dados da escola para o Supabase...', 'info');
+      try {
+        await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: s.de, logo_data_url: s.logoDataUrl || '' }]);
+        await sbUpsert('users', s.users.map(u => ({
+          id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role, password: u.password, active: u.active, must_change_pwd: u.mustChangePwd
+        })));
+        await sbUpsert('classes', s.classes.map(c => ({ id: c.id, school_id: s.id, name: c.name })));
+        const allStudents = [];
+        s.classes.forEach(c => c.students.forEach((st, idx) => {
+          allStudents.push({ id: `${c.id}_${st.ra}`, school_id: s.id, class_id: c.id, call_num: st.callNum || (idx + 1), name: st.name, ra: st.ra, dg: st.dg || '0', uf: st.uf || 'SP' });
+        }));
+        await sbUpsert('students', allStudents);
+        await sbUpsert('equipments', s.equipments.map(e => ({
+          id: `${s.id}_${e.id}`, school_id: s.id, code: e.id, num: e.num, category: e.category, brand: e.brand,
+          patrimonio: e.patrimonio, serial: e.serial, department: e.department || 'ACESSA', classroom_use: e.classroomUse !== false,
+          status: e.status || 'disponivel', status_note: e.statusNote || '', status_updated_at: e.statusUpdatedAt || ''
+        })));
+        await sbUpsert('loans', s.loans.map(l => ({
+          id: l.id, school_id: s.id, loan_date: l.date, period: l.period, class_id: l.classId, class_name: l.className,
+          teacher_id: l.teacherId, teacher_name: l.teacherName, student_ra: l.studentRa, student_name: l.studentName,
+          eq_code: l.eqCode, eq_num: l.eqNum || 1, brand: l.brand, category: l.category || '', patrimonio: l.patrimonio || '',
+          status: l.status, obs: l.obs || ''
+        })));
+        notify('Todos os registros locais foram sincronizados com o Supabase!', 'success');
+      } catch (e) {
+        notify('Erro ao enviar dados para o Supabase.', 'error');
+      }
+    }
+
+    const DEFAULT_STUDENTS_6A = [
+      { callNum: 1, name: "ARTHUR CASTANHO DOMINGOS", ra: "114468441", dg: "9", uf: "SP" },
+      { callNum: 2, name: "BEATRIZ PESSOA COSTA", ra: "121829090", dg: "0", uf: "SP" },
+      { callNum: 3, name: "BIANCA PEREIRA DE MENEZES", ra: "115255465", dg: "7", uf: "SP" },
+      { callNum: 4, name: "DAVI CESAR FERREIRA DA PAZ", ra: "116067021", dg: "3", uf: "SP" },
+      { callNum: 5, name: "DIEGO BARBOSA GUIZI", ra: "116619278", dg: "7", uf: "SP" }
+    ];
+
+    function buildInitialEquipments() {
+      const list = [];
+      const specs = [
+        { cat: 'CHROMEBOOK', brand: 'CHROMEBOOK SAMSUNG XE310XBA', prefix: 'CHR-XBA', count: 10, pat: 'PAT-XBA-' },
+        { cat: 'NETBOOK', brand: 'NETBOOK MULTILASER PC114', prefix: 'NET-MUL', count: 10, pat: 'PAT-MUL-' },
+        { cat: 'TABLETE', brand: 'TABLETE POSITIVO T2040B', prefix: 'TAB-POS', count: 5, pat: 'PAT-TAB-' }
+      ];
+      specs.forEach(s => {
+        for (let i = 1; i <= s.count; i++) {
+          const pad = String(i).padStart(3, '0');
+          list.push({ id: `${s.prefix}-${pad}`, num: i, category: s.cat, brand: s.brand, patrimonio: `${s.pat}${pad}`, serial: `SN-${s.prefix}-${2026000 + i}`, department: 'ACESSA', classroomUse: true, status: 'disponivel', statusNote: '', statusUpdatedAt: '' });
+        }
+      });
+      return list;
+    }
+
+    function pruneOldRecords12Months() {
+      const cutoff = new Date(); cutoff.setDate(cutoff.getDate() - RETENTION_DAYS);
+      const cutoffIso = cutoff.toISOString().slice(0, 10);
+      state.schools.forEach(school => {
+        if (Array.isArray(school.loans)) school.loans = school.loans.filter(l => l.status === 'em_uso' || !l.date || l.date >= cutoffIso);
+        if (Array.isArray(school.logs)) school.logs = school.logs.filter(lg => !lg.isoDate || lg.isoDate >= cutoffIso);
+      });
+    }
+
+    function loadState() {
+      const raw = safeGetStorage(STORAGE_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.schools) && parsed.schools.length > 0) {
+            state = parsed;
+            if (!state.sbUrl && DEFAULT_SUPABASE_URL) state.sbUrl = DEFAULT_SUPABASE_URL;
+            if (!state.sbKey && DEFAULT_SUPABASE_ANON_KEY) state.sbKey = DEFAULT_SUPABASE_ANON_KEY;
+            pruneOldRecords12Months();
+            return;
+          }
+        } catch (e) {}
+      }
+      const defaultSchool = {
+        id: 'esc-modelo-01', name: 'Unidade Escolar Modelo SEDUC-SP', cie: '000123', de: 'Diretoria Regional', logoDataUrl: '',
+        users: [
+          { id: 'u1', name: 'PROATI Escolar', email: 'proati.escola@prof.educacao.sp.gov.br', role: 'proati', password: 'Admin@123', active: true, mustChangePwd: false },
+          { id: 'u2', name: 'Secretaria / Administrativo', email: 'administrativo.escola@educacao.sp.gov.br', role: 'administrativo', password: 'Gestao@123', active: true, mustChangePwd: false },
+          { id: 'u3', name: 'Prof. Carlos Silva', email: 'carlos.silva@prof.educacao.sp.gov.br', role: 'professor', password: 'Prof@123', active: true, mustChangePwd: false }
+        ],
+        classes: [{ id: 'c-6a', name: '6ºA Manhã', students: DEFAULT_STUDENTS_6A }],
+        equipments: buildInitialEquipments(), loans: [], logs: []
+      };
+      state.schools = [defaultSchool]; state.currentSchoolId = defaultSchool.id;
+      saveStateLocalOnly();
+    }
+
+    function saveStateLocalOnly() {
+      pruneOldRecords12Months();
+      safeSetStorage(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getSchool() { return state.schools.find(s => s.id === state.currentSchoolId) || state.schools[0]; }
+    function getGlobalActiveLoans(school) { return school.loans.filter(l => l.status === 'em_uso'); }
+    function getEffectiveEquipStatus(eq, activeLoansSet) { return activeLoansSet.has(eq.id) ? 'em_uso' : (eq.status || 'disponivel'); }
+
+    function addAuditLog(action, eqCode, studentInfo, classPeriod, details) {
+      const s = getSchool();
+      const logObj = {
+        id: 'log-' + Date.now() + Math.random().toString(36).slice(2, 6),
+        timestamp: new Date().toLocaleString('pt-BR'),
+        isoDate: new Date().toISOString().slice(0, 10),
+        action, eqCode: eqCode || '-', studentInfo: studentInfo || '-', classPeriod: classPeriod || '-',
+        actorName: state.currentUser ? state.currentUser.name : 'Sistema',
+        actorEmail: state.currentUser ? state.currentUser.email : '-', details: details || ''
+      };
+      s.logs.unshift(logObj);
+      sbUpsert('audit_logs', [{
+        id: logObj.id, school_id: s.id, timestamp_br: logObj.timestamp, iso_date: logObj.isoDate,
+        action: logObj.action, eq_code: logObj.eqCode, student_info: logObj.studentInfo,
+        class_period: logObj.classPeriod, actor_name: logObj.actorName, actor_email: logObj.actorEmail, details: logObj.details
+      }]);
+    }
+
+    function parseDelimitedText(text) {
+      const clean = text.replace(/^\uFEFF/, '').trim();
+      if (!clean) return [];
+      const lines = clean.split(/\r?\n/).filter(l => l.trim());
+      const firstLine = lines.find(l => l.includes(';') || l.includes('\t') || l.includes(',')) || lines[0];
+      const delimiter = firstLine.includes('\t') ? '\t' : (firstLine.includes(';') ? ';' : ',');
+      return lines.map(line => {
+        const cols = []; let cur = '', inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') { if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; } else inQuotes = !inQuotes; }
+          else if (ch === delimiter && !inQuotes) { cols.push(cur.trim()); cur = ''; }
+          else cur += ch;
+        }
+        cols.push(cur.trim()); return cols;
+      });
+    }
+
+    function updateConnectivityUI(extraMsg = '') {
+      const el = document.getElementById('connStatus'); if (!el) return;
+      if (navigator.onLine) {
+        el.className = 'status-pill status-online';
+        el.textContent = hasSupabase() ? `● Supabase Tempo Real ${extraMsg}` : '● Online (Modo Local)';
+      } else {
+        el.className = 'status-pill status-offline';
+        el.textContent = '● Offline (Cache Local)';
+      }
+    }
+    window.addEventListener('online', () => { updateConnectivityUI(); syncFromSupabase(false); });
+    window.addEventListener('offline', () => updateConnectivityUI());
+
+    function refreshCurrentView() {
+      if (activeTabName === 'classroom') renderClassroom();
+      if (activeTabName === 'live') renderLivePosse();
+      if (activeTabName === 'inventory') renderGeneralInventory();
+      if (activeTabName === 'reports') renderReports();
+      if (activeTabName === 'logs') renderLogs();
+    }
+
+    function renderSchoolSelector() {
+      const sel = document.getElementById('loginSchoolSelect'); if (!sel) return;
+      sel.innerHTML = state.schools.map(s => `<option value="${s.id}" ${s.id === state.currentSchoolId ? 'selected' : ''}>${s.name} (CIE: ${s.cie})</option>`).join('');
+      sel.onchange = async () => {
+        state.currentSchoolId = sel.value;
+        saveStateLocalOnly();
+        if (hasSupabase()) await syncFromSupabase(false);
+      };
+    }
+
+    function isValidSeducDomain(email) {
+      const e = email.trim().toLowerCase();
+      return e.endsWith(DOMAIN_PROF) || e.endsWith(DOMAIN_ADM);
+    }
+
+    async function handleLogin(ev) {
+      ev.preventDefault();
+      state.currentSchoolId = document.getElementById('loginSchoolSelect').value;
+      if (hasSupabase()) await syncFromSupabase(false);
+
+      const school = getSchool();
+      const email = document.getElementById('loginEmail').value.trim().toLowerCase();
+      const pwd = document.getElementById('loginPassword').value;
+      const errEl = document.getElementById('loginError');
+
+      if (!isValidSeducDomain(email)) { errEl.textContent = 'Use e-mail @prof.educacao.sp.gov.br ou @educacao.sp.gov.br.'; return; }
+      const user = school.users.find(u => u.email.toLowerCase() === email && u.password === pwd);
+      if (!user) { errEl.textContent = 'E-mail ou senha inválidos para a escola selecionada.'; return; }
+      if (!user.active) { errEl.textContent = 'Usuário desativado pelo PROATI.'; return; }
+      if (user.role === 'professor' && !email.endsWith(DOMAIN_PROF)) { errEl.textContent = 'E-mails @educacao.sp.gov.br são exclusivos para Administrativo / Gestão.'; return; }
+
+      errEl.textContent = '';
+      if (user.mustChangePwd) {
+        state.pendingPwdUserId = user.id;
+        document.getElementById('newPwdInput').value = ''; document.getElementById('confirmPwdInput').value = '';
+        validatePwdUI(); document.getElementById('forcePwdModal').classList.remove('hidden'); return;
+      }
+      completeLogin(user);
+    }
+
+    function checkStrongPassword(pwd) {
+      return { len: pwd.length >= 8, cases: /[a-z]/.test(pwd) && /[A-Z]/.test(pwd), num: /[0-9]/.test(pwd), spec: /[^A-Za-z0-9]/.test(pwd) };
+    }
+
+    function validatePwdUI() {
+      const p1 = document.getElementById('newPwdInput').value, p2 = document.getElementById('confirmPwdInput').value;
+      const r = checkStrongPassword(p1), match = p1.length > 0 && p1 === p2;
+      document.getElementById('ruleLen').className = r.len ? 'ok' : 'no';
+      document.getElementById('ruleCase').className = r.cases ? 'ok' : 'no';
+      document.getElementById('ruleNum').className = r.num ? 'ok' : 'no';
+      document.getElementById('ruleSpec').className = r.spec ? 'ok' : 'no';
+      document.getElementById('ruleMatch').className = match ? 'ok' : 'no';
+      document.getElementById('saveNewPwdBtn').disabled = !(r.len && r.cases && r.num && r.spec && match);
+    }
+
+    async function confirmNewPassword() {
+      const s = getSchool();
+      const user = s.users.find(u => u.id === state.pendingPwdUserId); if (!user) return;
+      user.password = document.getElementById('newPwdInput').value; user.mustChangePwd = false; state.pendingPwdUserId = null;
+      document.getElementById('forcePwdModal').classList.add('hidden');
+      saveStateLocalOnly();
+      await sbUpsert('users', [{ id: user.id, school_id: s.id, name: user.name, email: user.email, role: user.role, password: user.password, active: user.active, must_change_pwd: false }]);
+      completeLogin(user);
+    }
+
+    function completeLogin(user) {
+      state.currentUser = user; const school = getSchool();
+      document.getElementById('authScreen').classList.add('hidden'); document.getElementById('appShell').classList.remove('hidden');
+      const roleLabels = { proati: 'PROATI (Admin)', administrativo: 'Administrativo', gestao: 'Gestão Escolar', professor: 'Professor' };
+      document.getElementById('hdrSchoolName').textContent = `${school.name} (CIE: ${school.cie})`;
+      document.getElementById('hdrUserInfo').textContent = `${user.name} (${user.email}) • ${roleLabels[user.role] || user.role}`;
+      document.getElementById('clsTeacherDisplay').value = user.name;
+
+      const isProati = user.role === 'proati', isAdm = user.role === 'administrativo' || user.role === 'gestao' || isProati;
+      ['Inventory', 'Reports', 'Labels', 'Cards', 'Logs'].forEach(t => document.getElementById('tabBtn' + t).classList.toggle('hidden', !isAdm));
+      document.getElementById('tabBtnAdmin').classList.toggle('hidden', !isProati);
+
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById('clsDate').value = today;
+      document.getElementById('repMonthPicker').value = today.slice(0, 7);
+      populateClassSelect(); updateConnectivityUI();
+
+      if (syncTimer) clearInterval(syncTimer);
+      syncTimer = setInterval(() => syncFromSupabase(false), 8000);
+      switchTab(isProati || user.role === 'administrativo' ? 'live' : 'classroom');
+    }
+
+    function logout() {
+      stopQrCamera(); if (syncTimer) clearInterval(syncTimer); state.currentUser = null;
+      document.getElementById('appShell').classList.add('hidden'); document.getElementById('authScreen').classList.remove('hidden');
+      document.getElementById('loginPassword').value = '';
+    }
+
+    function openNewSchoolModal() {
+      ['nsName', 'nsCie', 'nsDe', 'nsAdminEmail'].forEach(id => document.getElementById(id).value = '');
+      document.getElementById('nsErrorMsg').textContent = ''; document.getElementById('newSchoolModal').classList.remove('hidden');
+    }
+    function closeModal(id) { const el = document.getElementById(id); if (el) el.classList.add('hidden'); }
+
+    async function createSchool() {
+      const name = document.getElementById('nsName').value.trim(), cie = document.getElementById('nsCie').value.trim();
+      const de = document.getElementById('nsDe').value.trim(), proatiEmail = document.getElementById('nsAdminEmail').value.trim().toLowerCase();
+      const errEl = document.getElementById('nsErrorMsg');
+      if (!name || !cie || !isValidSeducDomain(proatiEmail)) { errEl.textContent = 'Preencha Nome, CIE e um e-mail institucional SEDUC válido.'; return; }
+      const schoolId = 'esc-' + Date.now();
+      const proatiUser = { id: 'u-' + Date.now(), name: 'PROATI ' + name, email: proatiEmail, role: 'proati', password: 'Seduc@2026', active: true, mustChangePwd: true };
+      const newSchool = {
+        id: schoolId, name, cie, de: de || 'SEDUC-SP', logoDataUrl: '',
+        users: [proatiUser],
+        classes: [{ id: 'c-' + Date.now(), name: 'Turma Exemplo 1', students: DEFAULT_STUDENTS_6A }],
+        equipments: buildInitialEquipments(), loans: [], logs: []
+      };
+      state.schools.push(newSchool); state.currentSchoolId = schoolId;
+      saveStateLocalOnly();
+      await sbUpsert('schools', [{ id: schoolId, name, cie, de: de || 'SEDUC-SP', logo_data_url: '' }]);
+      await sbUpsert('users', [{ id: proatiUser.id, school_id: schoolId, name: proatiUser.name, email: proatiEmail, role: 'proati', password: 'Seduc@2026', active: true, must_change_pwd: true }]);
+      renderSchoolSelector(); closeModal('newSchoolModal');
+      document.getElementById('loginEmail').value = proatiEmail; notify('Escola cadastrada no banco! Senha inicial: Seduc@2026', 'success');
+    }
+
+    function switchTab(tab) {
+      activeTabName = tab;
+      document.body.classList.remove('print-monthly-pdf');
+      ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'].forEach(t => {
+        const cap = t.charAt(0).toUpperCase() + t.slice(1);
+        document.getElementById('tab' + cap)?.classList.toggle('hidden', t !== tab);
+        document.getElementById('tabBtn' + cap)?.classList.toggle('active', t === tab);
+      });
+      if (tab === 'classroom') renderClassroom(); if (tab === 'live') renderLivePosse(); if (tab === 'inventory') renderGeneralInventory();
+      if (tab === 'reports') { monthlyPage = 1; renderReports(); }
+      if (tab === 'labels') initLabelsTab(); if (tab === 'cards') initCardsTab();
+      if (tab === 'logs') renderLogs(); if (tab === 'admin') renderAdminAll();
+    }
+
+    function printSimpleView() { document.body.classList.remove('print-monthly-pdf'); window.print(); }
+
+    function populateClassSelect() {
+      const sel = document.getElementById('clsSelect');
+      sel.innerHTML = getSchool().classes.map(c => `<option value="${c.id}">${c.name} (${c.students.length} alunos)</option>`).join('');
+    }
+    function getUniqueBrands(school, onlyClassroom = false) {
+      const list = onlyClassroom ? school.equipments.filter(e => e.classroomUse !== false) : school.equipments;
+      return [...new Set(list.map(e => e.brand))];
+    }
+
+    function renderClassroom() {
+      const school = getSchool(), classId = document.getElementById('clsSelect').value, date = document.getElementById('clsDate').value;
+      const period = document.getElementById('clsPeriod').value, filter = document.getElementById('studentFilter').value.trim().toLowerCase();
+      const cls = school.classes.find(c => c.id === classId) || school.classes[0]; if (!cls) return;
+
+      document.getElementById('printSchoolTitle').textContent = `${school.name} (CIE: ${school.cie})`;
+      document.getElementById('printMetaLine').textContent = `Turma: ${cls.name} | Data: ${date.split('-').reverse().join('/')} | ${period} | Prof: ${state.currentUser.name}`;
+
+      const globalActive = getGlobalActiveLoans(school), busyCodes = new Set(globalActive.map(l => l.eqCode));
+      const otherLoans = globalActive.filter(l => !(l.classId === cls.id && l.date === date && l.period === period));
+      const alertBox = document.getElementById('otherTeachersAlert');
+      if (otherLoans.length > 0) {
+        const grouped = {}; otherLoans.forEach(l => { const k = `${l.teacherName} (${l.className} • ${l.period})`; grouped[k] = (grouped[k] || 0) + 1; });
+        alertBox.innerHTML = `⚠️ <strong>Em uso por outros professores agora (indisponíveis):</strong> ` + Object.entries(grouped).map(([k, cnt]) => `<strong>${k}</strong>: ${cnt}`).join(' | ') + ` — <a href="#" onclick="switchTab('live'); return false;">Ver detalhes</a>`;
+        alertBox.classList.remove('hidden');
+      } else alertBox.classList.add('hidden');
+
+      const sessionLoans = school.loans.filter(l => l.classId === cls.id && l.date === date && l.period === period);
+      const classroomEquips = school.equipments.filter(e => e.classroomUse !== false);
+      const brands = getUniqueBrands(school, true);
+
+      document.getElementById('kpiTotalStudents').textContent = cls.students.length;
+      document.getElementById('kpiInUse').textContent = sessionLoans.filter(l => l.status === 'em_uso').length;
+      document.getElementById('kpiReturned').textContent = sessionLoans.filter(l => l.status === 'devolvido').length;
+      document.getElementById('kpiUnavailableGlobal').textContent = busyCodes.size + classroomEquips.filter(e => e.status !== 'disponivel').length;
+
+      const tbody = document.getElementById('classroomTbody'); tbody.innerHTML = '';
+      cls.students.forEach((st, idx) => {
+        const displayNum = st.callNum || (idx + 1);
+        if (filter && !st.name.toLowerCase().includes(filter) && !st.ra.includes(filter) && String(displayNum) !== filter) return;
+        const loan = sessionLoans.find(l => l.studentRa === st.ra);
+        const selBrand = loan ? loan.brand : (brands[0] || '');
+        const avail = classroomEquips.filter(e => e.brand === selBrand && e.status === 'disponivel' && (!busyCodes.has(e.id) || (loan && loan.eqCode === e.id && loan.status === 'em_uso')));
+        let badge = '<span class="badge b-gray">Sem aparelho</span>';
+        if (loan) badge = `<span class="badge ${STATUS_META[loan.status]?.badge || 'b-green'}">${loan.status === 'devolvido' ? 'Devolvido OK' : (STATUS_META[loan.status]?.label || loan.status)}</span>`;
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${displayNum}</strong></td><td><strong>${st.name}</strong></td><td>${st.ra}-${st.dg}</td>
+          <td><select style="padding:5px; font-size:0.83rem;" ${loan && loan.status === 'em_uso' ? 'disabled' : ''} onchange="onRowBrandChange('${st.ra}', this.value)">${brands.map(b => `<option value="${b}" ${b === selBrand ? 'selected' : ''}>${b}</option>`).join('')}</select></td>
+          <td><select id="eqSel_${st.ra}" style="padding:5px; font-size:0.83rem;" ${loan && loan.status === 'em_uso' ? 'disabled' : ''} onchange="assignEquipmentToStudent('${st.ra}', this.value)"><option value="">-- Selecione (${avail.length} livres) --</option>${avail.map(e => `<option value="${e.id}" ${loan && loan.eqCode === e.id ? 'selected' : ''}>${e.id} (Nº ${e.num})</option>`).join('')}</select></td>
+          <td>${badge}</td>
+          <td class="no-print" style="white-space:nowrap;">
+            ${loan && loan.status === 'em_uso' ? `<button type="button" class="btn btn-success btn-sm" onclick="returnEquipment('${loan.id}', 'devolvido')">✔ Devolver</button> <button type="button" class="btn btn-danger btn-sm" onclick="openIncidentModal('loan', '${loan.id}', 'danificado')">⚠ Danif.</button> <button type="button" class="btn btn-dark btn-sm" onclick="openIncidentModal('loan', '${loan.id}', 'desaparecido')">🚨 Desap.</button>` : loan ? `<button type="button" class="btn btn-outline btn-sm" onclick="clearLoanRow('${loan.id}')">Limpar</button>` : '-'}
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function onRowBrandChange(ra, brand) {
+      const school = getSchool(), sel = document.getElementById(`eqSel_${ra}`), busy = new Set(getGlobalActiveLoans(school).map(l => l.eqCode));
+      const avail = school.equipments.filter(e => e.classroomUse !== false && e.brand === brand && e.status === 'disponivel' && !busy.has(e.id));
+      sel.innerHTML = `<option value="">-- Selecione (${avail.length} livres) --</option>` + avail.map(e => `<option value="${e.id}">${e.id} (Nº ${e.num})</option>`).join('');
+    }
+
+    async function assignEquipmentToStudent(ra, eqCode) {
+      if (!eqCode) return;
+      const school = getSchool(), classId = document.getElementById('clsSelect').value, cls = school.classes.find(c => c.id === classId);
+      const student = cls.students.find(s => s.ra === ra), eq = school.equipments.find(e => e.id === eqCode);
+      const date = document.getElementById('clsDate').value, period = document.getElementById('clsPeriod').value;
+      if (!student || !eq || eq.classroomUse === false || eq.status !== 'disponivel' || getGlobalActiveLoans(school).some(l => l.eqCode === eq.id)) {
+        notify('Equipamento indisponível.', 'error'); renderClassroom(); return;
+      }
+
+      const oldSameSlot = school.loans.filter(l => l.classId === classId && l.date === date && l.period === period && l.studentRa === ra);
+      for (const old of oldSameSlot) await sbDelete('loans', `id=eq.${encodeURIComponent(old.id)}`);
+      school.loans = school.loans.filter(l => !(l.classId === classId && l.date === date && l.period === period && l.studentRa === ra));
+
+      const loanObj = {
+        id: 'ln-' + Date.now() + Math.random().toString(36).slice(2, 5),
+        date, period, classId: cls.id, className: cls.name,
+        teacherId: state.currentUser.id, teacherName: state.currentUser.name,
+        studentRa: student.ra, studentName: student.name,
+        eqCode: eq.id, eqNum: eq.num, brand: eq.brand, category: eq.category, patrimonio: eq.patrimonio,
+        status: 'em_uso', obs: ''
+      };
+      school.loans.push(loanObj);
+      addAuditLog('EMPRÉSTIMO', eq.id, `${student.name} (RA ${student.ra})`, `${cls.name} • ${period}`, `${eq.brand} | S/N: ${eq.serial}`);
+      saveStateLocalOnly();
+      renderClassroom();
+      notify(`${eq.id} entregue para ${student.name}.`, 'success');
+
+      await sbUpsert('loans', [{
+        id: loanObj.id, school_id: school.id, loan_date: loanObj.date, period: loanObj.period,
+        class_id: loanObj.classId, class_name: loanObj.className, teacher_id: loanObj.teacherId, teacher_name: loanObj.teacherName,
+        student_ra: loanObj.studentRa, student_name: loanObj.studentName, eq_code: loanObj.eqCode, eq_num: loanObj.eqNum,
+        brand: loanObj.brand, category: loanObj.category, patrimonio: loanObj.patrimonio, status: 'em_uso', obs: ''
+      }]);
+    }
+
+    async function returnEquipment(loanId, statusType, obsText = '') {
+      const school = getSchool(), loan = school.loans.find(l => l.id === loanId); if (!loan) return;
+      loan.status = statusType; loan.obs = obsText;
+      const eq = school.equipments.find(e => e.id === loan.eqCode);
+
+      if (statusType === 'danificado' || statusType === 'desaparecido') {
+        if (eq) {
+          eq.status = statusType;
+          eq.statusNote = `${obsText} (${loan.teacherName} • ${loan.className} • Aluno: ${loan.studentName})`;
+          eq.statusUpdatedAt = new Date().toLocaleString('pt-BR');
+          await sbUpsert('equipments', [{
+            id: `${school.id}_${eq.id}`, school_id: school.id, code: eq.id, num: eq.num, category: eq.category, brand: eq.brand,
+            patrimonio: eq.patrimonio, serial: eq.serial, department: eq.department || 'ACESSA', classroom_use: eq.classroomUse !== false,
+            status: eq.status, status_note: eq.statusNote, status_updated_at: eq.statusUpdatedAt
+          }]);
+        }
+        addAuditLog(statusType.toUpperCase(), loan.eqCode, loan.studentName, `${loan.className} • ${loan.period}`, obsText);
+      } else {
+        addAuditLog('DEVOLUÇÃO OK', loan.eqCode, loan.studentName, `${loan.className} • ${loan.period}`, 'Liberado');
+      }
+
+      saveStateLocalOnly();
+      renderClassroom();
+      notify(`${loan.eqCode} atualizado!`, 'success');
+      await sbUpsert('loans', [{
+        id: loan.id, school_id: school.id, loan_date: loan.date, period: loan.period, class_id: loan.classId, class_name: loan.className,
+        teacher_id: loan.teacherId, teacher_name: loan.teacherName, student_ra: loan.studentRa, student_name: loan.studentName,
+        eq_code: loan.eqCode, eq_num: loan.eqNum, brand: loan.brand, category: loan.category, patrimonio: loan.patrimonio,
+        status: loan.status, obs: loan.obs
+      }]);
+    }
+
+    function openIncidentModal(scope, targetId, newStatus) {
+      pendingIncident = { scope, targetId, newStatus };
+      document.getElementById('incidentModalTitle').textContent = `Registrar: ${STATUS_META[newStatus]?.label || newStatus}`;
+      document.getElementById('incidentModalDesc').textContent = 'Informe a justificativa ou ocorrência observada.';
+      document.getElementById('incidentNoteInput').value = ''; document.getElementById('incidentModal').classList.remove('hidden');
+    }
+
+    function confirmIncidentModal() {
+      if (!pendingIncident) return;
+      const note = document.getElementById('incidentNoteInput').value.trim() || STATUS_META[pendingIncident.newStatus].label;
+      const { scope, targetId, newStatus } = pendingIncident; pendingIncident = null; closeModal('incidentModal');
+      if (scope === 'loan') returnEquipment(targetId, newStatus, note); else applyEquipStatusChange(targetId, newStatus, note);
+    }
+
+    async function clearLoanRow(loanId) {
+      const s = getSchool();
+      s.loans = s.loans.filter(l => l.id !== loanId);
+      saveStateLocalOnly(); renderClassroom();
+      await sbDelete('loans', `id=eq.${encodeURIComponent(loanId)}`);
+    }
+
+    async function returnAllPending() {
+      const s = getSchool(), cid = document.getElementById('clsSelect').value, d = document.getElementById('clsDate').value, p = document.getElementById('clsPeriod').value;
+      const pending = s.loans.filter(l => l.classId === cid && l.date === d && l.period === p && l.status === 'em_uso');
+      if (!pending.length) { notify('Nenhum pendente.', 'warning'); return; }
+      pending.forEach(l => {
+        l.status = 'devolvido';
+        addAuditLog('DEVOLUÇÃO LOTE', l.eqCode, l.studentName, `${l.className} • ${l.period}`, 'Devolução coletiva');
+      });
+      saveStateLocalOnly(); renderClassroom(); notify(`${pending.length} devolvido(s)!`, 'success');
+      await sbUpsert('loans', pending.map(l => ({
+        id: l.id, school_id: s.id, loan_date: l.date, period: l.period, class_id: l.classId, class_name: l.className,
+        teacher_id: l.teacherId, teacher_name: l.teacherName, student_ra: l.studentRa, student_name: l.studentName,
+        eq_code: l.eqCode, eq_num: l.eqNum, brand: l.brand, category: l.category, patrimonio: l.patrimonio, status: 'devolvido', obs: l.obs || ''
+      })));
+    }
+
+    function renderLivePosse() {
+      const school = getSchool(), active = getGlobalActiveLoans(school), clsEquips = school.equipments.filter(e => e.classroomUse !== false);
+      const brands = getUniqueBrands(school, true), sel = document.getElementById('liveBrandFilter'), cur = sel.value;
+      sel.innerHTML = `<option value="ALL">Todas as Marcas</option>` + brands.map(b => `<option value="${b}" ${b === cur ? 'selected' : ''}>${b}</option>`).join('');
+
+      const byT = {}; active.forEach(l => { const k = `${l.teacherName} — ${l.className} (${l.period})`; (byT[k] = byT[k] || []).push(`${l.brand} #${l.eqNum || l.eqCode}`); });
+      document.getElementById('liveByTeacherSummary').innerHTML = Object.keys(byT).length ? Object.entries(byT).map(([k, v]) => `<div style="padding:6px 0; border-bottom:1px solid #e2e8f0; font-size:0.85rem;"><strong>${k}</strong> <span class="badge b-amber">${v.length}</span><br/><span style="color:var(--muted); font-size:0.78rem;">${v.join(', ')}</span></div>`).join('') : '<p style="color:var(--success); font-weight:600;">✔ Todos os aparelhos livres!</p>';
+
+      const busy = new Set(active.map(l => l.eqCode));
+      document.getElementById('liveAvailabilitySummary').innerHTML = brands.map(b => {
+        const list = clsEquips.filter(e => e.brand === b);
+        return `<div style="display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid #e2e8f0; font-size:0.83rem;"><strong>${b}</strong><span><span class="badge b-green">${list.filter(e => e.status === 'disponivel' && !busy.has(e.id)).length} Livres</span> <span class="badge b-amber">${list.filter(e => busy.has(e.id)).length} Uso</span></span></div>`;
+      }).join('');
+
+      const filtered = active.filter(l => sel.value === 'ALL' || l.brand === sel.value);
+      document.getElementById('livePosseTbody').innerHTML = filtered.length ? filtered.map(l => `<tr><td><strong>${l.brand}</strong></td><td>Nº ${l.eqNum || '-'}</td><td>${l.eqCode}</td><td><strong>${l.teacherName}</strong></td><td>${l.className}</td><td>${l.period}</td><td>${l.date.split('-').reverse().join('/')}</td><td>${l.studentName}</td><td><span class="badge b-amber">Em Uso</span></td></tr>`).join('') : '<tr><td colspan="9">Nenhum equipamento em uso no momento.</td></tr>';
+    }
+
+    function renderGeneralInventory() {
+      const school = getSchool(), active = getGlobalActiveLoans(school), activeMap = new Map(active.map(l => [l.eqCode, l])), activeSet = new Set(active.map(l => l.eqCode));
+      const bSel = document.getElementById('invBrandFilter'), curB = bSel.value;
+      bSel.innerHTML = `<option value="ALL">Todas as Marcas</option>` + getUniqueBrands(school, false).map(b => `<option value="${b}" ${b === curB ? 'selected' : ''}>${b}</option>`).join('');
+      const stF = document.getElementById('invStatusFilter').value, usF = document.getElementById('invUsageFilter').value, q = document.getElementById('invGeneralSearch').value.trim().toLowerCase();
+
+      let cA = 0, cU = 0, cM = 0, cD = 0, cX = 0;
+      school.equipments.forEach(eq => { const e = getEffectiveEquipStatus(eq, activeSet); if (e === 'disponivel') cA++; else if (e === 'em_uso') cU++; else if (e === 'manutencao') cM++; else if (e === 'danificado') cD++; else if (e === 'desaparecido') cX++; });
+      document.getElementById('cntInvAvail').textContent = cA; document.getElementById('cntInvInUse').textContent = cU; document.getElementById('cntInvMaint').textContent = cM; document.getElementById('cntInvDamaged').textContent = cD; document.getElementById('cntInvMissing').textContent = cX;
+
+      const filtered = school.equipments.filter(eq => {
+        const eff = getEffectiveEquipStatus(eq, activeSet);
+        if (stF !== 'ALL' && eff !== stF) return false;
+        if (usF === 'CLASSROOM' && eq.classroomUse === false) return false;
+        if (usF === 'FIXED' && eq.classroomUse !== false) return false;
+        if (bSel.value !== 'ALL' && eq.brand !== bSel.value) return false;
+        if (q && !`${eq.id} ${eq.brand} ${eq.department || ''} ${eq.patrimonio} ${eq.serial} ${eq.statusNote || ''}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('invGeneralTbody').innerHTML = filtered.slice(0, 350).map(eq => {
+        const eff = getEffectiveEquipStatus(eq, activeSet), meta = STATUS_META[eff] || STATUS_META.disponivel, loan = activeMap.get(eq.id);
+        const obs = loan ? `<strong>Em posse:</strong> ${loan.teacherName} (${loan.className} • ${loan.period}) - ${loan.studentName}` : (eq.statusNote || eq.department || '-');
+        return `<tr><td><strong>${eq.id}</strong></td><td>${eq.num}</td><td><strong>${eq.brand}</strong></td><td>${eq.department || 'ACESSA'} <span class="badge ${eq.classroomUse !== false ? 'b-green' : 'b-gray'}">${eq.classroomUse !== false ? 'Sala' : 'Fixo'}</span></td><td>Pat: ${eq.patrimonio}<br/><small>S/N: ${eq.serial}</small></td><td><span class="badge ${meta.badge}">${meta.label}</span></td><td>${obs}</td><td class="no-print">${eff === 'em_uso' ? 'Em sala' : `<select style="padding:4px; font-size:0.8rem;" onchange="changeEquipStatusDirect('${eq.id}', this.value)"><option value="disponivel" ${eq.status==='disponivel'?'selected':''}>Disponível</option><option value="manutencao" ${eq.status==='manutencao'?'selected':''}>Manutenção</option><option value="danificado" ${eq.status==='danificado'?'selected':''}>Danificado</option><option value="desaparecido" ${eq.status==='desaparecido'?'selected':''}>Desaparecido</option></select>`}</td></tr>`;
+      }).join('');
+    }
+
+    function changeEquipStatusDirect(code, st) { if (st === 'disponivel') applyEquipStatusChange(code, 'disponivel', ''); else openIncidentModal('equip', code, st); }
+    async function applyEquipStatusChange(code, st, note) {
+      const s = getSchool();
+      const eq = s.equipments.find(e => e.id === code); if (!eq) return;
+      eq.status = st; eq.statusNote = note; eq.statusUpdatedAt = new Date().toLocaleString('pt-BR');
+      addAuditLog(`INVENTÁRIO: ${STATUS_META[st].label.toUpperCase()}`, eq.id, '-', '-', note);
+      saveStateLocalOnly(); renderGeneralInventory(); if (activeTabName === 'admin') renderInventoryAdmin(); notify('Status atualizado!', 'success');
+      await sbUpsert('equipments', [{
+        id: `${s.id}_${eq.id}`, school_id: s.id, code: eq.id, num: eq.num, category: eq.category, brand: eq.brand,
+        patrimonio: eq.patrimonio, serial: eq.serial, department: eq.department || 'ACESSA', classroom_use: eq.classroomUse !== false,
+        status: eq.status, status_note: eq.statusNote, status_updated_at: eq.statusUpdatedAt
+      }]);
+    }
+    function exportInventoryCSV() {
+      const s = getSchool(), activeSet = new Set(getGlobalActiveLoans(s).map(l => l.eqCode));
+      downloadCSV(`inventario_${s.cie}.csv`, ['Codigo', 'Numero', 'Marca_Modelo', 'Depto', 'Sala_Aula', 'Patrimonio', 'Serie', 'Status', 'Obs'], s.equipments.map(e => [e.id, e.num, e.brand, e.department || 'ACESSA', e.classroomUse !== false ? 'SIM' : 'NAO', e.patrimonio, e.serial, STATUS_META[getEffectiveEquipStatus(e, activeSet)].label, e.statusNote || '']));
+    }
+
+    function handleQuickScan() {
+      const school = getSchool(), rawEq = document.getElementById('quickEqCode').value.trim().toUpperCase(), rawSt = document.getElementById('quickStudentInput').value.trim();
+      const classId = document.getElementById('clsSelect').value, date = document.getElementById('clsDate').value, period = document.getElementById('clsPeriod').value;
+      const cls = school.classes.find(c => c.id === classId);
+      const parts = rawEq.split('|');
+      const key1 = parts.length >= 2 ? parts[1] : rawEq;
+      const key2 = parts.length >= 3 ? parts[2] : rawEq;
+      if (!key1) return;
+
+      const eq = school.equipments.find(e => e.id.toUpperCase() === key1 || e.serial.toUpperCase() === key1 || e.serial.toUpperCase() === key2 || e.patrimonio.toUpperCase() === key1);
+      if (!eq || eq.classroomUse === false || eq.status !== 'disponivel') { notify('Equipamento inválido ou indisponível.', 'error'); return; }
+      const same = school.loans.find(l => l.classId === classId && l.date === date && l.period === period && l.eqCode === eq.id && l.status === 'em_uso');
+      if (same) { returnEquipment(same.id, 'devolvido'); document.getElementById('quickEqCode').value = ''; document.getElementById('quickStudentInput').value = ''; return; }
+      if (!rawSt) { document.getElementById('quickStudentInput').focus(); return; }
+
+      let student = null;
+      if (rawSt.toUpperCase().startsWith('ALUNO|')) {
+        const raQr = rawSt.split('|')[2].replace(/^0+/, '');
+        student = cls.students.find(s => s.ra.replace(/^0+/, '') === raQr);
+      } else {
+        const call = parseInt(rawSt, 10);
+        if (!isNaN(call) && String(call) === rawSt) student = cls.students.find((s, i) => (s.callNum || (i + 1)) === call);
+        if (!student) student = cls.students.find(s => s.ra.replace(/^0+/, '') === rawSt.replace(/^0+/, '') || s.name.toLowerCase().includes(rawSt.toLowerCase()));
+      }
+      if (!student) { notify('Aluno não encontrado na turma.', 'error'); return; }
+      assignEquipmentToStudent(student.ra, eq.id);
+      document.getElementById('quickEqCode').value = ''; document.getElementById('quickStudentInput').value = ''; document.getElementById('quickEqCode').focus();
+    }
+
+    let qrStream = null, qrAnimFrame = null, qrTargetMode = 'equip';
+    async function startQrCamera(mode = 'equip') {
+      qrTargetMode = mode;
+      const modal = document.getElementById('qrCameraModal'), video = document.getElementById('qrVideo'), canvas = document.getElementById('qrCanvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true }), status = document.getElementById('qrScanStatus');
+      document.getElementById('qrCameraTitle').textContent = mode === 'student' ? '🪪 Leitor QR Code da Carteirinha' : '📷 Leitor QR Code do Equipamento';
+      status.textContent = 'Iniciando câmera...'; modal.classList.remove('hidden');
+
+      try {
+        qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        video.srcObject = qrStream; await video.play();
+        const nativeDetector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+        status.textContent = 'Aponte a câmera para o QR Code...';
+
+        const onDetected = (rawVal) => {
+          const val = (rawVal || '').trim(); if (!val) return; stopQrCamera();
+          if (qrTargetMode === 'student' || val.toUpperCase().startsWith('ALUNO|')) document.getElementById('quickStudentInput').value = val;
+          else document.getElementById('quickEqCode').value = val;
+          handleQuickScan();
+        };
+
+        const scanLoop = async () => {
+          if (!qrStream) return;
+          if (video.readyState === video.HAVE_ENOUGH_DATA) {
+            if (typeof window.jsQR === 'function') {
+              canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const code = window.jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+              if (code && code.data) { onDetected(code.data); return; }
+            } else if (nativeDetector) {
+              try { const codes = await nativeDetector.detect(video); if (codes.length > 0) { onDetected(codes[0].rawValue); return; } } catch (e) {}
+            }
+          }
+          qrAnimFrame = requestAnimationFrame(scanLoop);
+        };
+        qrAnimFrame = requestAnimationFrame(scanLoop);
+      } catch (err) { status.textContent = 'Câmera indisponível (verifique permissões HTTPS).'; }
+    }
+
+    function stopQrCamera() {
+      if (qrAnimFrame) { cancelAnimationFrame(qrAnimFrame); qrAnimFrame = null; }
+      if (qrStream) { qrStream.getTracks().forEach(t => t.stop()); qrStream = null; }
+      document.getElementById('qrCameraModal').classList.add('hidden');
+    }
+
+    /* ==================== RELATÓRIOS & BACKUP MENSAL EM PDF ==================== */
+    function onMonthPickerChange() { monthlyPage = 1; renderReports(); }
+    function getFilteredMonthlyLoans() {
+      const school = getSchool();
+      const monthStr = document.getElementById('repMonthPicker').value || new Date().toISOString().slice(0, 7);
+      const classF = document.getElementById('repClassFilter').value, teacherF = document.getElementById('repTeacherFilter').value, brandF = document.getElementById('repBrandFilter').value;
+      return school.loans.filter(l => (!monthStr || (l.date && l.date.startsWith(monthStr))) && (classF === 'ALL' || l.className === classF) && (teacherF === 'ALL' || l.teacherName === teacherF) && (brandF === 'ALL' || l.brand === brandF));
+    }
+
+    function groupLoansByClassAndSession(loans) {
+      const groupsMap = new Map();
+      const sorted = [...loans].sort((a, b) => a.date.localeCompare(b.date) || a.className.localeCompare(b.className) || a.period.localeCompare(b.period) || a.studentName.localeCompare(b.studentName));
+      sorted.forEach(l => {
+        const key = `${l.date}|${l.className}|${l.period}|${l.teacherName}`;
+        if (!groupsMap.has(key)) groupsMap.set(key, { date: l.date, className: l.className, period: l.period, teacherName: l.teacherName, items: [] });
+        groupsMap.get(key).items.push(l);
+      });
+      return Array.from(groupsMap.values());
+    }
+
+    function renderReports() {
+      const school = getSchool();
+      document.getElementById('retentionStatsBadge').textContent = `${school.loans.length} registros nos últimos 12 meses`;
+      const cSel = document.getElementById('repClassFilter'), curC = cSel.value;
+      cSel.innerHTML = `<option value="ALL">Todas as Turmas</option>` + [...new Set([...school.classes.map(c => c.name), ...school.loans.map(l => l.className)])].map(c => `<option value="${c}" ${c===curC?'selected':''}>${c}</option>`).join('');
+      const tSel = document.getElementById('repTeacherFilter'), curT = tSel.value;
+      tSel.innerHTML = `<option value="ALL">Todos os Professores</option>` + [...new Set(school.loans.map(l => l.teacherName))].map(t => `<option value="${t}" ${t===curT?'selected':''}>${t}</option>`).join('');
+      const bSel = document.getElementById('repBrandFilter'), curB = bSel.value;
+      bSel.innerHTML = `<option value="ALL">Todas as Marcas</option>` + getUniqueBrands(school, true).map(b => `<option value="${b}" ${b===curB?'selected':''}>${b}</option>`).join('');
+
+      const filtered = getFilteredMonthlyLoans(), groups = groupLoansByClassAndSession(filtered);
+      document.getElementById('repTotalLoans').textContent = filtered.length;
+      document.getElementById('repTotalSessions').textContent = groups.length;
+      const ok = filtered.filter(l => l.status !== 'danificado' && l.status !== 'desaparecido').length;
+      document.getElementById('repOkRate').textContent = filtered.length ? Math.round((ok / filtered.length) * 100) + '%' : '100%';
+
+      const byB = {}, byT = {};
+      filtered.forEach(l => { byB[l.brand] = (byB[l.brand] || 0) + 1; byT[l.teacherName] = (byT[l.teacherName] || 0) + 1; });
+      const sB = Object.entries(byB).sort((a, b) => b[1] - a[1]);
+      document.getElementById('repTopBrand').textContent = sB.length ? `${sB[0][0]} (${sB[0][1]})` : '-';
+      renderBarChart('chartBrands', sB, '#0f3d68');
+      renderBarChart('chartTeachers', Object.entries(byT).sort((a, b) => b[1] - a[1]), '#7c3aed');
+
+      const monthStr = document.getElementById('repMonthPicker').value || new Date().toISOString().slice(0, 7);
+      const [yy, mm] = monthStr.split('-');
+      document.getElementById('monthlyPdfSchoolTitle').textContent = `${school.name} (CIE: ${school.cie}) — Backup Mensal de Utilização`;
+      document.getElementById('monthlyPdfSubtitle').textContent = `Competência: ${mm}/${yy} | Total de Retiradas: ${filtered.length} | Aulas: ${groups.length} | Gerado em: ${new Date().toLocaleString('pt-BR')}`;
+      renderMonthlyGroupsList(groups, false);
+    }
+
+    function renderMonthlyGroupsList(groups, renderAllForPrint = false) {
+      const container = document.getElementById('monthlyGroupedContainer'), pagBar = document.getElementById('monthlyPaginationBar');
+      if (!groups.length) { container.innerHTML = '<p style="color:var(--muted);">Nenhum registro encontrado neste mês.</p>'; pagBar.innerHTML = ''; return; }
+      const totalPages = Math.ceil(groups.length / MONTHLY_GROUPS_PER_PAGE);
+      if (monthlyPage > totalPages) monthlyPage = totalPages;
+      const sliceGroups = renderAllForPrint ? groups : groups.slice((monthlyPage - 1) * MONTHLY_GROUPS_PER_PAGE, monthlyPage * MONTHLY_GROUPS_PER_PAGE);
+
+      container.innerHTML = sliceGroups.map(g => {
+        const rowsHtml = g.items.map((it, idx) => `<tr><td style="width:36px;">${idx + 1}</td><td><strong>${it.studentName}</strong></td><td>${it.studentRa}</td><td>${it.brand}</td><td><strong>${it.eqCode}</strong></td><td>${it.status === 'devolvido' ? 'Devolvido OK' : (STATUS_META[it.status]?.label || it.status)}</td></tr>`).join('');
+        return `<div class="monthly-group-block"><div class="monthly-group-head"><span>📅 ${g.date.split('-').reverse().join('/')} • 🎓 Turma: ${g.className} • 🕒 ${g.period}</span><span>👩‍🏫 Prof.: ${g.teacherName} (${g.items.length})</span></div><div class="table-wrap"><table class="monthly-group-table"><thead><tr><th>#</th><th>Aluno</th><th>RA</th><th>Equipamento</th><th>Código</th><th>Situação</th></tr></thead><tbody>${rowsHtml}</tbody></table></div></div>`;
+      }).join('');
+
+      pagBar.innerHTML = (!renderAllForPrint && totalPages > 1)
+        ? `<span style="font-size:0.82rem; color:var(--muted);">Página ${monthlyPage} de ${totalPages}</span><div style="display:flex; gap:6px;"><button type="button" class="btn btn-outline btn-sm" ${monthlyPage<=1?'disabled':''} onclick="monthlyPage--; renderReports();">◀ Anterior</button><button type="button" class="btn btn-outline btn-sm" ${monthlyPage>=totalPages?'disabled':''} onclick="monthlyPage++; renderReports();">Próxima ▶</button></div>`
+        : '';
+    }
+
+    function generateMonthlyPdfBackup() {
+      const groups = groupLoansByClassAndSession(getFilteredMonthlyLoans());
+      if (!groups.length) { notify('Não há dados no mês selecionado.', 'warning'); return; }
+      renderMonthlyGroupsList(groups, true);
+      document.body.classList.add('print-monthly-pdf');
+      setTimeout(() => { window.print(); document.body.classList.remove('print-monthly-pdf'); renderMonthlyGroupsList(groups, false); }, 250);
+    }
+
+    function exportMonthlyCSV() {
+      const s = getSchool(), monthStr = document.getElementById('repMonthPicker').value || 'mes', filtered = getFilteredMonthlyLoans();
+      if (!filtered.length) { notify('Sem registros neste mês.', 'warning'); return; }
+      downloadCSV(`backup_mensal_${monthStr}_${s.cie}.csv`, ['Data', 'Turma', 'Aula', 'Professor', 'Aluno', 'RA', 'Equipamento', 'Marca', 'Status'], filtered.map(l => [l.date, l.className, l.period, l.teacherName, l.studentName, l.studentRa, l.eqCode, l.brand, l.status]));
+    }
+
+    function renderBarChart(id, entries, color) {
+      const el = document.getElementById(id); if (!entries.length) { el.innerHTML = '<p style="color:var(--muted);">Sem dados.</p>'; return; }
+      const max = entries[0][1] || 1;
+      el.innerHTML = entries.map(([l, v]) => `<div class="bar-row"><div class="bar-head"><span>${l}</span><span>${v}</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.round((v/max)*100)}%; background:${color};"></div></div></div>`).join('');
+    }
+
+    /* ==================== CODIFICADOR REAL DE QR CODE (ISO 18004) ==================== */
+    const QR_CORE = (() => {
+      const EXP = new Uint8Array(512), LOG = new Uint8Array(256); let x = 1;
+      for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+      for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+      const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
+      function rsGenPoly(deg) {
+        let p = [1];
+        for (let i = 0; i < deg; i++) { const next = new Array(p.length + 1).fill(0); for (let j = 0; j < p.length; j++) { next[j] ^= p[j]; next[j + 1] ^= gfMul(p[j], EXP[i]); } p = next; }
+        return p;
+      }
+      function rsEncode(data, ecLen) {
+        const gen = rsGenPoly(ecLen), res = new Uint8Array(data.length + ecLen); res.set(data);
+        for (let i = 0; i < data.length; i++) { const c = res[i]; if (c !== 0) for (let j = 0; j < gen.length; j++) res[i + j] ^= gfMul(gen[j], c); }
+        return res.slice(data.length);
+      }
+      const VERSIONS = [null, { size: 21, data: 19, ec: 7, align: [] }, { size: 25, data: 34, ec: 10, align: [6, 18] }, { size: 29, data: 55, ec: 15, align: [6, 22] }, { size: 33, data: 80, ec: 20, align: [6, 26] }, { size: 37, data: 108, ec: 26, align: [6, 30] }];
+      function buildMatrix(text) {
+        const bytes = new TextEncoder().encode(text); let ver = 1;
+        while (ver <= 4 && bytes.length + 2 > VERSIONS[ver].data) ver++;
+        const cfg = VERSIONS[ver], N = cfg.size, bits = [];
+        const pushBits = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+        pushBits(0b0100, 4); pushBits(bytes.length, 8); bytes.forEach(b => pushBits(b, 8));
+        pushBits(0, Math.min(4, cfg.data * 8 - bits.length)); while (bits.length % 8 !== 0) bits.push(0);
+        const dataCW = [];
+        for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; dataCW.push(b); }
+        const pads = [0xec, 0x11]; let pIdx = 0; while (dataCW.length < cfg.data) dataCW.push(pads[pIdx++ % 2]);
+        const allCW = [...dataCW, ...rsEncode(new Uint8Array(dataCW), cfg.ec)], codeBits = [];
+        allCW.forEach(cw => { for (let i = 7; i >= 0; i--) codeBits.push((cw >>> i) & 1); });
+
+        const mod = Array.from({ length: N }, () => new Int8Array(N)), isFunc = Array.from({ length: N }, () => new Uint8Array(N));
+        const setFunc = (r, c, dark) => { if (r >= 0 && r < N && c >= 0 && c < N) { mod[r][c] = dark ? 1 : -1; isFunc[r][c] = 1; } };
+        const placeFinder = (r0, c0) => {
+          for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+            const dark = r >= 0 && r <= 6 && c >= 0 && c <= 6 && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
+            setFunc(r0 + r, c0 + c, dark);
+          }
+        };
+        placeFinder(0, 0); placeFinder(0, N - 7); placeFinder(N - 7, 0);
+        if (cfg.align.length > 0) { const ac = cfg.align[1]; for (let r = -2; r <= 2; r++) for (let c = -2; c <= 2; c++) setFunc(ac + r, ac + c, Math.abs(r) === 2 || Math.abs(c) === 2 || (r === 0 && c === 0)); }
+        for (let i = 8; i < N - 8; i++) { setFunc(6, i, i % 2 === 0); setFunc(i, 6, i % 2 === 0); }
+        setFunc(N - 8, 8, true);
+        for (let i = 0; i < 9; i++) { if (!isFunc[8][i]) setFunc(8, i, false); if (!isFunc[i][8]) setFunc(i, 8, false); }
+        for (let i = 0; i < 8; i++) { setFunc(8, N - 1 - i, false); setFunc(N - 1 - i, 8, false); }
+
+        let bitIdx = 0, dirUp = true;
+        for (let col = N - 1; col > 0; col -= 2) {
+          if (col === 6) col--;
+          for (let step = 0; step < N; step++) {
+            const r = dirUp ? (N - 1 - step) : step;
+            for (let dc = 0; dc < 2; dc++) {
+              const c = col - dc;
+              if (!isFunc[r][c]) {
+                const raw = bitIdx < codeBits.length ? codeBits[bitIdx++] : 0;
+                mod[r][c] = (raw ^ (((r + c) % 2 === 0) ? 1 : 0)) ? 1 : -1;
+              }
+            }
+          }
+          dirUp = !dirUp;
+        }
+        const fmt = 0b111011111000100, fmtBits = [];
+        for (let i = 14; i >= 0; i--) fmtBits.push((fmt >>> i) & 1);
+        const c1 = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+        const c2 = [[N-1,8],[N-2,8],[N-3,8],[N-4,8],[N-5,8],[N-6,8],[N-7,8],[8,N-8],[8,N-7],[8,N-6],[8,N-5],[8,N-4],[8,N-3],[8,N-2],[8,N-1]];
+        for (let i = 0; i < 15; i++) { mod[c1[i][0]][c1[i][1]] = fmtBits[i] ? 1 : -1; mod[c2[i][0]][c2[i][1]] = fmtBits[i] ? 1 : -1; }
+        return mod;
+      }
+      return { buildMatrix };
+    })();
+
+    function generateRealQrSvg(text) {
+      const matrix = QR_CORE.buildMatrix(text), N = matrix.length, quiet = 3, total = N + quiet * 2;
+      let rects = '';
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (matrix[r][c] === 1) rects += `<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1" fill="#000"/>`;
+      return `<svg viewBox="0 0 ${total} ${total}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/>${rects}</svg>`;
+    }
+
+    async function uploadSchoolLogo(ev) {
+      const f = ev.target.files[0]; if (!f) return;
+      const r = new FileReader();
+      r.onload = async e => {
+        const s = getSchool(); s.logoDataUrl = e.target.result; saveStateLocalOnly();
+        if (activeTabName === 'labels') renderLabels(); if (activeTabName === 'cards') renderStudentCards();
+        await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: s.de, logo_data_url: s.logoDataUrl }]);
+        notify('Logo atualizado!', 'success');
+      };
+      r.readAsDataURL(f);
+    }
+
+    function initLabelsTab() {
+      const school = getSchool();
+      document.getElementById('lblBrandFilter').innerHTML = `<option value="ALL">Todas as Marcas / Equipamentos</option>` + getUniqueBrands(school, false).map(b => `<option value="${b}">${b}</option>`).join('');
+      const depts = [...new Set(school.equipments.map(e => e.department || 'ACESSA'))];
+      document.getElementById('lblDeptFilter').innerHTML = `<option value="ALL">Todos os Setores / Deptos</option>` + depts.map(d => `<option value="${d}">${d}</option>`).join('');
+      renderLabels();
+    }
+
+    function renderLabels() {
+      const school = getSchool(), tpl = document.getElementById('lblTemplateSelect').value;
+      const brand = document.getElementById('lblBrandFilter').value, dept = document.getElementById('lblDeptFilter').value;
+      const nS = parseInt(document.getElementById('lblNumStart').value, 10) || 1, nE = parseInt(document.getElementById('lblNumEnd').value, 10) || 1000;
+      const skipSlots = Math.max(0, parseInt(document.getElementById('lblSkipSlots').value, 10) || 0);
+      const qSer = document.getElementById('lblSerialSearch').value.trim().toLowerCase();
+      const perPage = ({ pimaco21: 21, pimaco30: 30, pimaco14: 14, thermal: 1 })[tpl] || 21;
+
+      const items = school.equipments.filter(e =>
+        (brand === 'ALL' || e.brand === brand) &&
+        (dept === 'ALL' || (e.department || 'ACESSA') === dept) &&
+        e.num >= nS && e.num <= nE &&
+        (!qSer || `${e.serial} ${e.patrimonio} ${e.id}`.toLowerCase().includes(qSer))
+      );
+
+      document.getElementById('labelsCountInfo').textContent = `Exibindo ${items.length} etiqueta(s) • ${Math.ceil((items.length + skipSlots) / perPage)} folha(s).`;
+      const container = document.getElementById('labelsContainer');
+      container.className = `labels-grid tpl-${tpl}`;
+      const logoHtml = school.logoDataUrl ? `<img src="${school.logoDataUrl}" alt="Logo" />` : `<span>${school.name}</span>`;
+      let html = '';
+      for (let i = 0; i < skipSlots; i++) html += `<div class="label-item blank-slot"></div>`;
+      html += items.map(eq => `
+        <div class="label-item">
+          <div class="label-top-logo">${logoHtml}</div>
+          <div class="label-body">
+            <div class="label-info">
+              <div><strong>EQUIP.:</strong> ${eq.brand}</div>
+              <div><strong>Nº SÉRIE:</strong> ${eq.serial}</div>
+              <div><strong>PATRIM.:</strong> ${eq.patrimonio}</div>
+              ${tpl === 'pimaco14' ? `<div><strong>SETOR:</strong> ${eq.department || 'ACESSA'}</div>` : ''}
+              <div class="label-num">Nº: ${String(eq.num).padStart(2, '0')} (${eq.id})</div>
+            </div>
+            <div class="label-qr">${generateRealQrSvg(`SIGE|${eq.id}|${eq.serial}`)}</div>
+          </div>
+        </div>`).join('');
+      container.innerHTML = html;
+    }
+
+    function initCardsTab() {
+      document.getElementById('cardClassSelect').innerHTML = getSchool().classes.map(c => `<option value="${c.id}">${c.name} (${c.students.length} alunos)</option>`).join('');
+      renderStudentCards();
+    }
+
+    function renderStudentCards() {
+      const school = getSchool(), cid = document.getElementById('cardClassSelect').value, q = document.getElementById('cardStudentSearch').value.trim().toLowerCase();
+      const yr = document.getElementById('cardSchoolYear').value.trim() || '2026', cls = school.classes.find(c => c.id === cid) || school.classes[0]; if (!cls) return;
+      const filtered = cls.students.filter(st => !q || st.name.toLowerCase().includes(q) || st.ra.includes(q));
+      document.getElementById('cardsCountInfo').textContent = `Exibindo ${filtered.length} carteirinha(s) (${Math.ceil(filtered.length / 8)} folha(s) A4).`;
+      const logoImg = school.logoDataUrl ? `<img src="${school.logoDataUrl}" alt="Logo" />` : '';
+      document.getElementById('cardsContainer').innerHTML = filtered.map((st, idx) => `
+        <div class="student-id-card">
+          <div class="id-card-header"><div><div class="id-card-school">${school.name}</div><div class="id-card-subtitle">IDENTIFICAÇÃO ESTUDANTIL • ${yr}</div></div>${logoImg}</div>
+          <div class="id-card-body">
+            <div class="id-card-details"><div class="id-card-name">${st.name}</div><div><strong>Turma:</strong> ${cls.name} • <strong>Nº:</strong> ${st.callNum || (idx + 1)}</div><div><strong>RA:</strong> ${st.ra}-${st.dg} / ${st.uf || 'SP'}</div></div>
+            <div class="id-card-qr">${generateRealQrSvg(`ALUNO|${school.cie}|${st.ra}`)}</div>
+          </div>
+          <div class="id-card-footer">CIE: ${school.cie} • Uso Opcional (SIGE-Tech SEDUC)</div>
+        </div>`).join('');
+    }
+
+    function renderLogs() {
+      const q = document.getElementById('logSearchInput').value.trim().toLowerCase();
+      const list = getSchool().logs.filter(lg => !q || `${lg.actorName} ${lg.studentInfo} ${lg.eqCode} ${lg.action}`.toLowerCase().includes(q));
+      document.getElementById('logsTbody').innerHTML = list.slice(0, 250).map(lg => `<tr><td>${lg.timestamp}</td><td><span class="badge b-purple">${lg.action}</span></td><td><strong>${lg.eqCode}</strong></td><td>${lg.studentInfo}</td><td>${lg.classPeriod}</td><td>${lg.actorName}</td><td>${lg.details}</td></tr>`).join('') || '<tr><td colspan="7">Sem logs nos últimos 12 meses.</td></tr>';
+    }
+    function exportLogsCSV() { const s = getSchool(); downloadCSV(`logs_12meses_${s.cie}.csv`, ['Data', 'Acao', 'Equipamento', 'Aluno', 'Turma', 'Responsavel', 'Detalhes'], s.logs.map(l => [l.timestamp, l.action, l.eqCode, l.studentInfo, l.classPeriod, l.actorName, l.details])); }
+
+    function showAdminSub(sub) {
+      ['Users', 'Equipments', 'Classes', 'Sync'].forEach(s => document.getElementById('adminSub' + s).classList.toggle('hidden', s.toLowerCase() !== sub));
+      if (sub === 'users') renderUsersAdmin(); if (sub === 'equipments') renderInventoryAdmin(); if (sub === 'classes') renderClassesAdmin();
+      if (sub === 'sync') {
+        document.getElementById('sbUrlInput').value = state.sbUrl || '';
+        document.getElementById('sbKeyInput').value = state.sbKey || '';
+      }
+    }
+    function renderAdminAll() { renderUsersAdmin(); renderInventoryAdmin(); renderClassesAdmin(); }
+
+    async function addUser() {
+      const s = getSchool(), name = document.getElementById('usrName').value.trim(), email = document.getElementById('usrEmail').value.trim().toLowerCase(), role = document.getElementById('usrRole').value, pwd = document.getElementById('usrTempPwd').value.trim() || 'Seduc@2026';
+      if (!name || !isValidSeducDomain(email)) { notify('Dados inválidos.', 'error'); return; }
+      const uObj = { id: 'u-' + Date.now(), name, email, role, password: pwd, active: true, mustChangePwd: true };
+      s.users.push(uObj); saveStateLocalOnly(); renderUsersAdmin(); notify('Usuário cadastrado!', 'success');
+      await sbUpsert('users', [{ id: uObj.id, school_id: s.id, name, email, role, password: pwd, active: true, must_change_pwd: true }]);
+    }
+
+    async function processUsersRows(rows) {
+      const s = getSchool(); const toSync = [];
+      rows.forEach((cols, i) => {
+        if (cols.length < 2) return;
+        const name = cols[0].trim(), email = cols[1].trim().toLowerCase();
+        if (i === 0 && !email.includes('@')) return;
+        if (!name || !isValidSeducDomain(email)) return;
+        const rRaw = (cols[2] || '').toLowerCase();
+        const role = rRaw.includes('proati') ? 'proati' : rRaw.includes('gest') ? 'gestao' : (rRaw.includes('adm') || email.endsWith(DOMAIN_ADM)) ? 'administrativo' : 'professor';
+        if (!s.users.some(u => u.email.toLowerCase() === email)) {
+          const uObj = { id: 'u-' + Date.now() + Math.random().toString(36).slice(2, 5), name, email, role, password: (cols[3] || 'Seduc@2026').trim(), active: true, mustChangePwd: true };
+          s.users.push(uObj);
+          toSync.push({ id: uObj.id, school_id: s.id, name, email, role, password: uObj.password, active: true, must_change_pwd: true });
+        }
+      });
+      saveStateLocalOnly(); renderUsersAdmin();
+      await sbUpsert('users', toSync);
+      notify(`${toSync.length} usuário(s) importado(s)!`, 'success');
+    }
+    function handleUsersCsvUpload(ev) { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = e => { processUsersRows(parseDelimitedText(e.target.result)); ev.target.value = ''; }; r.readAsText(f, 'UTF-8'); }
+    function importUsersFromPaste() { processUsersRows(parseDelimitedText(document.getElementById('bulkUsersText').value)); document.getElementById('bulkUsersText').value = ''; }
+    async function importUsersFromGoogleUrl() { try { const res = await fetch(document.getElementById('googleSheetUsersUrl').value.trim()); processUsersRows(parseDelimitedText(await res.text())); } catch (e) { notify('Erro ao ler link CSV.', 'error'); } }
+    function downloadUsersTemplateCSV() { downloadCSV('modelo_usuarios.csv', ['Nome', 'Email_SEDUC', 'Funcao', 'Senha'], [['Prof. Exemplo', 'exemplo@prof.educacao.sp.gov.br', 'professor', 'Seduc@2026']]); }
+
+    function renderUsersAdmin() {
+      document.getElementById('usersTbody').innerHTML = getSchool().users.map(u => `<tr><td><strong>${u.name}</strong></td><td>${u.email}</td><td>${u.role}</td><td>${u.active ? 'Ativo' : 'Desativado'}</td><td>${u.mustChangePwd ? 'Pendente' : 'OK'}</td><td><button type="button" class="btn btn-outline btn-sm" onclick="toggleUserActive('${u.id}')">Ativar/Desativar</button> <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">Excluir</button></td></tr>`).join('');
+    }
+    async function toggleUserActive(id) {
+      const s = getSchool(), u = s.users.find(x => x.id === id);
+      if (u && u.id !== state.currentUser.id) {
+        u.active = !u.active; saveStateLocalOnly(); renderUsersAdmin();
+        await sbUpsert('users', [{ id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role, password: u.password, active: u.active, must_change_pwd: u.mustChangePwd }]);
+      }
+    }
+    async function deleteUser(id) {
+      const s = getSchool();
+      if (id !== state.currentUser.id) { s.users = s.users.filter(u => u.id !== id); saveStateLocalOnly(); renderUsersAdmin(); await sbDelete('users', `id=eq.${encodeURIComponent(id)}`); }
+    }
+
+    function mapCsvStatusToSystem(raw) {
+      const s = (raw || '').trim().toUpperCase();
+      if (!s || s === 'FUNCIONANDO') return 'disponivel';
+      if (s.includes('FALTA') || s.includes('EXTRAVIADO')) return 'desaparecido';
+      if (s.includes('QUEBRADA') || s.includes('DANIFICAD') || s.includes('ESTUFADA') || s.includes('RISCADA') || s.includes('TELA')) return 'danificado';
+      return 'manutencao';
+    }
+    function makeEquipPrefix(t, b, m) {
+      t = (t||'').toUpperCase(); b = (b||'').toUpperCase(); m = (m||'').toUpperCase();
+      if (t.includes('CHROMEBOOK')) return m.includes('XDA') ? 'CHR-XDA' : 'CHR-XBA';
+      if (t.includes('NETBOOK')) return b.includes('MULTI') ? 'NET-MUL' : (m.includes('1210') ? 'NET-N1210' : 'NET-N1110');
+      if (t.includes('NOTEBOOK')) return 'NOT-MUL'; if (t.includes('TABLET')) return 'TAB-POS';
+      if (t.includes('CELULAR')) return b.includes('REALME') ? 'CEL-REA' : 'CEL-XIA';
+      if (t.includes('COMPUTADOR')) return m.includes('M75S-1') ? 'PC-M75S1' : 'PC-M75S2';
+      if (t.includes('IMPRESSORA')) return 'IMP-EPS'; if (t.includes('CAIXA')) return 'SOM-LEN';
+      if (t.includes('ESTAÇÃO')) return 'EST-TES'; if (t.includes('PROJETOR')) return 'PRJ-EPS';
+      return b.slice(0, 3) || 'EQP';
+    }
+
+    function handleEquipmentsCsvUpload(ev) {
+      const f = ev.target.files[0]; if (!f) return;
+      const onlyCls = document.getElementById('impOnlyClassroom').checked, rep = document.getElementById('impReplaceAllEquips').checked;
+      const r = new FileReader();
+      r.onload = async e => {
+        const rows = parseDelimitedText(e.target.result);
+        const hIdx = rows.findIndex(c => c.some(x => x.toUpperCase().includes('MARCA')) && c.some(x => x.toUpperCase().includes('EQUIPAMENTO')));
+        if (hIdx === -1) { notify('Cabeçalho CSV não reconhecido.', 'error'); return; }
+        const h = rows[hIdx].map(x => x.toUpperCase().trim());
+        const iM = h.indexOf('MARCA'), iMo = h.indexOf('MODELO'), iS = h.findIndex(x => x.includes('SÉRIE') || x.includes('SERIE')), iP = h.findIndex(x => x.includes('PATRIM')), iN = h.findIndex(x => x === 'N°' || x === 'Nº'), iSt = h.indexOf('STATUS'), iEq = h.indexOf('EQUIPAMENTO'), iDp = h.indexOf('DEPARTAMENTO'), iOb = h.findIndex(x => x === 'OBS');
+        const MOB = ['NETBOOK', 'CHROMEBOOK', 'TABLETE', 'TABLET', 'NOTEBOOK', 'CELULAR'], FIX = ['SECRETARIA', 'DIRETORIA', 'COORDENAÇÃO', 'VICE-DIREÇÃO', 'VICE DIRETORIA', 'SALA DOS PROFESSORES', 'BIBLIOTECA'];
+        const s = getSchool();
+        if (rep) { s.equipments = []; await sbDelete('equipments', `school_id=eq.${encodeURIComponent(s.id)}`); }
+        const used = new Set(s.equipments.map(x => x.id)); const toSync = [];
+
+        for (let i = hIdx + 1; i < rows.length; i++) {
+          const c = rows[i]; if (!c || c.length <= iEq) continue;
+          const eqT = (c[iEq]||'').trim().toUpperCase(), br = (c[iM]||'').trim().toUpperCase(), mo = (c[iMo]||'').trim();
+          if (!eqT && !br) continue;
+          const dept = iDp !== -1 ? (c[iDp]||'').trim().toUpperCase() : 'ACESSA';
+          const isCls = MOB.some(t => eqT.includes(t)) && !FIX.includes(dept);
+          if (onlyCls && !isCls) continue;
+          const num = (iN !== -1 && !isNaN(parseInt(c[iN], 10))) ? parseInt(c[iN], 10) : (toSync.length + 1);
+          const pad = String(num).padStart(3, '0'), pref = makeEquipPrefix(eqT, br, mo);
+          let code = `${pref}-${pad}`, suf = 2; while (used.has(code)) code = `${pref}-${pad}-${suf++}`; used.add(code);
+          const pat = (iP !== -1 && c[iP] && c[iP] !== '-') ? c[iP].trim() : `S/PAT-${code}`;
+          const ser = (iS !== -1 && c[iS] && c[iS] !== '-') ? c[iS].trim() : `S/N-${code}`;
+          const rawSt = iSt !== -1 ? (c[iSt]||'').trim() : 'FUNCIONANDO', st = mapCsvStatusToSystem(rawSt);
+          const obs = iOb !== -1 ? (c[iOb]||'').trim() : '';
+          const eqObj = { id: code, num, category: eqT, brand: `${eqT} ${br} ${mo}`.replace(/\s+/g, ' ').trim(), patrimonio: pat, serial: ser, department: dept, classroomUse: isCls, status: st, statusNote: `${dept}${st !== 'disponivel' ? ' | ' + rawSt : ''}${obs && obs !== 'OK' ? ' | ' + obs : ''}`, statusUpdatedAt: new Date().toLocaleString('pt-BR') };
+          s.equipments.push(eqObj);
+          toSync.push({ id: `${s.id}_${eqObj.id}`, school_id: s.id, code: eqObj.id, num: eqObj.num, category: eqObj.category, brand: eqObj.brand, patrimonio: eqObj.patrimonio, serial: eqObj.serial, department: dept, classroom_use: isCls, status: st, status_note: eqObj.statusNote, status_updated_at: eqObj.statusUpdatedAt });
+        }
+        saveStateLocalOnly(); renderInventoryAdmin(); ev.target.value = '';
+        await sbUpsert('equipments', toSync);
+        notify(`${toSync.length} equipamentos importados e salvos no Supabase!`, 'success');
+      };
+      r.readAsText(f, 'UTF-8');
+    }
+
+    async function batchCreateEquipments() {
+      const s = getSchool(), cat = document.getElementById('eqCategory').value, brand = document.getElementById('eqBrand').value.trim(), pref = document.getElementById('eqPrefix').value.trim().toUpperCase();
+      const n1 = parseInt(document.getElementById('eqStartNum').value, 10), n2 = parseInt(document.getElementById('eqEndNum').value, 10);
+      if (!brand || !pref || n1 < 1 || n2 > 1000 || n1 > n2) { notify('Verifique os campos (1 a 1000).', 'error'); return; }
+      const toSync = [];
+      for (let i = n1; i <= n2; i++) {
+        const pad = String(i).padStart(3, '0'), code = `${pref}-${pad}`;
+        if (!s.equipments.some(e => e.id === code)) {
+          const eqObj = { id: code, num: i, category: cat, brand, patrimonio: `${document.getElementById('eqPatPrefix').value||'PAT-'}${pad}`, serial: `${document.getElementById('eqSerialPrefix').value||'SN-'}${pad}`, department: 'ACESSA', classroomUse: cat !== 'COMPUTADOR', status: 'disponivel', statusNote: '' };
+          s.equipments.push(eqObj);
+          toSync.push({ id: `${s.id}_${code}`, school_id: s.id, code, num: i, category: cat, brand, patrimonio: eqObj.patrimonio, serial: eqObj.serial, department: 'ACESSA', classroom_use: eqObj.classroomUse, status: 'disponivel', status_note: '', status_updated_at: '' });
+        }
+      }
+      saveStateLocalOnly(); renderInventoryAdmin(); await sbUpsert('equipments', toSync); notify('Lote gerado!', 'success');
+    }
+
+    async function toggleEquipClassroomUse(code) {
+      const s = getSchool(), eq = s.equipments.find(e => e.id === code);
+      if (eq) {
+        eq.classroomUse = eq.classroomUse === false; saveStateLocalOnly(); renderInventoryAdmin();
+        await sbUpsert('equipments', [{ id: `${s.id}_${eq.id}`, school_id: s.id, code: eq.id, num: eq.num, category: eq.category, brand: eq.brand, patrimonio: eq.patrimonio, serial: eq.serial, department: eq.department || 'ACESSA', classroom_use: eq.classroomUse, status: eq.status, status_note: eq.statusNote || '', status_updated_at: eq.statusUpdatedAt || '' }]);
+      }
+    }
+    async function deleteEquip(code) {
+      const s = getSchool(); s.equipments = s.equipments.filter(e => e.id !== code); saveStateLocalOnly(); renderInventoryAdmin();
+      await sbDelete('equipments', `id=eq.${encodeURIComponent(`${s.id}_${code}`)}`);
+    }
+    function renderInventoryAdmin() {
+      const s = getSchool(), q = document.getElementById('invSearchInput').value.trim().toLowerCase();
+      const items = s.equipments.filter(e => !q || `${e.id} ${e.brand} ${e.department||''} ${e.patrimonio} ${e.serial}`.toLowerCase().includes(q));
+      document.getElementById('invTotalCount').textContent = s.equipments.length;
+      document.getElementById('invAdminTbody').innerHTML = items.slice(0, 350).map(e => `<tr><td><strong>${e.id}</strong></td><td>${e.num}</td><td>${e.brand}</td><td>${e.department||'ACESSA'}</td><td><button type="button" class="btn btn-sm ${e.classroomUse!==false?'btn-success':'btn-outline'}" onclick="toggleEquipClassroomUse('${e.id}')">${e.classroomUse!==false?'Sim':'Não'}</button></td><td>${e.patrimonio} / ${e.serial}</td><td>${STATUS_META[e.status]?.label||e.status}</td><td><button type="button" class="btn btn-danger btn-sm" onclick="deleteEquip('${e.id}')">Excluir</button></td></tr>`).join('');
+    }
+
+    async function processStudentsRows(rows, defCls) {
+      const s = getSchool(), grouped = {}; let tot = 0, ign = 0;
+      const sedIdx = rows.findIndex(c => c.some(x => x.toLowerCase().includes('nome do aluno')) && c.some(x => x.toLowerCase() === 'ra'));
+      if (sedIdx !== -1) {
+        const h = rows[sedIdx].map(x => x.toLowerCase()), iC = h.findIndex(x => x.includes('chamada')), iN = h.findIndex(x => x.includes('nome do aluno')), iR = h.indexOf('ra'), iD = h.findIndex(x => x.includes('dig')), iS = h.findIndex(x => x.includes('situa'));
+        const list = [];
+        for (let i = sedIdx + 1; i < rows.length; i++) {
+          const c = rows[i]; if (!c || !c[iN]) continue;
+          if (iS !== -1 && c[iS] && c[iS].trim().toLowerCase() !== 'ativo') { ign++; continue; }
+          list.push({ callNum: parseInt(c[iC], 10) || (list.length + 1), name: c[iN].trim(), ra: (c[iR]||'').trim().replace(/^0+/, ''), dg: (c[iD]||'0').trim(), uf: 'SP' });
+        }
+        list.sort((a, b) => a.callNum - b.callNum);
+        if (list.length) { grouped[defCls || 'Turma SED'] = list; tot = list.length; }
+      } else {
+        rows.forEach((c, idx) => {
+          if (c.length < 2 || (idx === 0 && c[0].toLowerCase().includes('nome'))) return;
+          const cls = c.length >= 5 ? (c[0].trim() || defCls) : defCls;
+          const name = c.length >= 5 ? c[1].trim() : c[0].trim();
+          const ra = (c.length >= 5 ? c[2] : c[1]).trim().replace(/^0+/, '');
+          if (!name) return;
+          (grouped[cls || 'Turma'] = grouped[cls || 'Turma'] || []).push({ callNum: (grouped[cls || 'Turma']?.length || 0) + 1, name, ra, dg: (c.length >= 5 ? c[3] : c[2]) || '0', uf: 'SP' });
+          tot++;
+        });
+      }
+      for (const [k, stList] of Object.entries(grouped)) {
+        let clsObj = s.classes.find(c => c.name.toLowerCase() === k.toLowerCase());
+        if (clsObj) {
+          clsObj.students = stList;
+          await sbDelete('students', `class_id=eq.${encodeURIComponent(clsObj.id)}`);
+        } else {
+          clsObj = { id: 'cls-' + Date.now() + Math.random().toString(36).slice(2, 5), name: k, students: stList };
+          s.classes.push(clsObj);
+          await sbUpsert('classes', [{ id: clsObj.id, school_id: s.id, name: k }]);
+        }
+        await sbUpsert('students', stList.map((st, idx) => ({
+          id: `${clsObj.id}_${st.ra}`, school_id: s.id, class_id: clsObj.id, call_num: st.callNum || (idx + 1), name: st.name, ra: st.ra, dg: st.dg || '0', uf: st.uf || 'SP'
+        })));
+      }
+      saveStateLocalOnly(); populateClassSelect(); renderClassesAdmin(); notify(`${tot} alunos ativos importados! (${ign} inativos ignorados)`, 'success');
+    }
+
+    function handleStudentsCsvUpload(ev) { const f = ev.target.files[0]; if (!f) return; const def = document.getElementById('csvDefaultClassName').value.trim() || f.name.replace(/\.[^/.]+$/, ''); const r = new FileReader(); r.onload = e => { processStudentsRows(parseDelimitedText(e.target.result), def); ev.target.value = ''; }; r.readAsText(f, 'UTF-8'); }
+    async function importStudentsFromGoogleUrl() { try { const res = await fetch(document.getElementById('googleSheetStudentsUrl').value.trim()); processStudentsRows(parseDelimitedText(await res.text()), document.getElementById('csvDefaultClassName').value.trim() || 'Turma Google'); } catch (e) { notify('Erro ao ler CSV.', 'error'); } }
+    function downloadStudentsTemplateCSV() { downloadCSV('modelo_alunos.csv', ['Turma', 'Nome', 'RA', 'DG', 'UF'], [['6ºA Manhã', 'ALUNO EXEMPLO', '114468441', '9', 'SP']]); }
+    function importClassStudents() { const n = document.getElementById('newClassName').value.trim(), r = document.getElementById('bulkStudentsText').value.trim(); if (n && r) { processStudentsRows(parseDelimitedText(r), n); document.getElementById('newClassName').value = ''; document.getElementById('bulkStudentsText').value = ''; } }
+    function renderClassesAdmin() { document.getElementById('adminClassesList').innerHTML = getSchool().classes.map(c => `<div style="display:flex; justify-content:space-between; padding:6px; border-bottom:1px solid #e2e8f0;"><span><strong>${c.name}</strong> (${c.students.length})</span><button type="button" class="btn btn-danger btn-sm" onclick="deleteClass('${c.id}')">Excluir</button></div>`).join(''); }
+    async function deleteClass(id) {
+      const s = getSchool();
+      if (s.classes.length > 1) { s.classes = s.classes.filter(c => c.id !== id); saveStateLocalOnly(); populateClassSelect(); renderClassesAdmin(); await sbDelete('classes', `id=eq.${encodeURIComponent(id)}`); }
+    }
+
+    async function saveSupabaseConfig() {
+      state.sbUrl = document.getElementById('sbUrlInput').value.trim();
+      state.sbKey = document.getElementById('sbKeyInput').value.trim();
+      saveStateLocalOnly();
+      updateConnectivityUI();
+      await syncFromSupabase(true);
+    }
+
+    function exportBackupJSON() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })); a.download = 'backup_sige_tech_supabase.json'; a.click(); }
+    function importBackupJSON(ev) { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = e => { try { const p = JSON.parse(e.target.result); if (p.schools) { state = p; pruneOldRecords12Months(); saveStateLocalOnly(); renderSchoolSelector(); notify('Backup restaurado!', 'success'); } } catch (err) {} }; r.readAsText(f); }
+    function downloadCSV(fn, h, rows) { const esc = v => `"${String(v).replace(/"/g, '""')}"`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [h.map(esc).join(';'), ...rows.map(r => r.map(esc).join(';'))].join('\n')], { type: 'text/csv;charset=utf-8;' })); a.download = fn; a.click(); }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadState();
+      renderSchoolSelector();
+      if (hasSupabase()) await syncFromSupabase(false);
+    });
+  </script>
+</body>
+</html>
