@@ -1,7 +1,7 @@
 const DEFAULT_SUPABASE_URL = 'https://dzkosudyzwogrtfrumxh.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLYy';
 
-const STORAGE_KEY = 'SIGE_TECH_SEDUC_SUPABASE_V19';
+const STORAGE_KEY = 'SIGE_TECH_SEDUC_SUPABASE_V21';
 const RETENTION_DAYS = 365;
 const DOMAIN_PROF = '@prof.educacao.sp.gov.br';
 const DOMAIN_ADM = '@educacao.sp.gov.br';
@@ -50,6 +50,28 @@ function safeSetStorage(k, v) {
   }
 }
 
+function generateRandomPassword(length = 10) {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnpqrstuvwxyz';
+  const nums = '23456789';
+  const specs = '@#$%&*!';
+  const all = upper + lower + nums + specs;
+  const arr = [
+    upper[Math.floor(Math.random() * upper.length)],
+    lower[Math.floor(Math.random() * lower.length)],
+    nums[Math.floor(Math.random() * nums.length)],
+    specs[Math.floor(Math.random() * specs.length)]
+  ];
+  for (let i = arr.length; i < length; i++) {
+    arr.push(all[Math.floor(Math.random() * all.length)]);
+  }
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr.join('');
+}
+
 function encodeUserRoleForDb(u) {
   if (u.role === 'professor' && Array.isArray(u.allowedClassIds) && u.allowedClassIds.length > 0) {
     return `professor|${u.allowedClassIds.join(',')}`;
@@ -57,18 +79,41 @@ function encodeUserRoleForDb(u) {
   return u.role;
 }
 
+function encodeUserPasswordForDb(u) {
+  const currentPwd = String(u.password || '');
+  const hist = Array.isArray(u.passwordHistory)
+    ? u.passwordHistory.filter(p => p && p !== currentPwd).slice(0, 2)
+    : [];
+  return hist.length ? `${currentPwd}|${hist.join('|')}` : currentPwd;
+}
+
 function decodeUserFromDb(u) {
   const [baseRole, clsPart] = String(u.role || 'professor').split('|');
+  const pwdParts = String(u.password || '').split('|');
+  const currentPwd = pwdParts[0] || '';
+  const hist = pwdParts.slice(1).filter(Boolean).slice(0, 2);
   return {
     id: u.id,
     name: u.name,
     email: u.email,
     role: baseRole,
     allowedClassIds: clsPart ? clsPart.split(',').filter(Boolean) : [],
-    password: u.password,
+    password: currentPwd,
+    passwordHistory: hist,
     active: u.active !== false,
     mustChangePwd: Boolean(u.must_change_pwd)
   };
+}
+
+function getRecentPasswordsList(user) {
+  const list = [];
+  if (user.password) list.push(String(user.password));
+  if (Array.isArray(user.passwordHistory)) {
+    user.passwordHistory.forEach(p => {
+      if (p && !list.includes(String(p))) list.push(String(p));
+    });
+  }
+  return list.slice(0, 3);
 }
 
 function pruneOldRecords12Months() {
@@ -99,6 +144,11 @@ function loadState() {
         state = parsed;
         if (!state.sbUrl && DEFAULT_SUPABASE_URL) state.sbUrl = DEFAULT_SUPABASE_URL;
         if (!state.sbKey && DEFAULT_SUPABASE_ANON_KEY) state.sbKey = DEFAULT_SUPABASE_ANON_KEY;
+        state.schools.forEach(sc => {
+          (sc.users || []).forEach(u => {
+            if (!Array.isArray(u.passwordHistory)) u.passwordHistory = [];
+          });
+        });
         pruneOldRecords12Months();
         return;
       }
@@ -111,9 +161,9 @@ function loadState() {
     de: 'Diretoria Regional',
     logoDataUrl: '',
     users: [
-      { id: 'u1', name: 'Gestão / PROATI Escolar', email: 'proati.escola@prof.educacao.sp.gov.br', role: 'proati', allowedClassIds: [], password: 'Admin@123', active: true, mustChangePwd: false },
-      { id: 'u2', name: 'Secretaria / Administrativo', email: 'administrativo.escola@educacao.sp.gov.br', role: 'administrativo', allowedClassIds: [], password: 'Gestao@123', active: true, mustChangePwd: false },
-      { id: 'u3', name: 'Prof. Carlos Silva', email: 'carlos.silva@prof.educacao.sp.gov.br', role: 'professor', allowedClassIds: [], password: 'Prof@123', active: true, mustChangePwd: false }
+      { id: 'u1', name: 'Gestão / PROATI Escolar', email: 'proati.escola@prof.educacao.sp.gov.br', role: 'proati', allowedClassIds: [], password: 'Admin@123', passwordHistory: [], active: true, mustChangePwd: false },
+      { id: 'u2', name: 'Secretaria / Administrativo', email: 'administrativo.escola@educacao.sp.gov.br', role: 'administrativo', allowedClassIds: [], password: 'Gestao@123', passwordHistory: [], active: true, mustChangePwd: false },
+      { id: 'u3', name: 'Prof. Carlos Silva', email: 'carlos.silva@prof.educacao.sp.gov.br', role: 'professor', allowedClassIds: [], password: 'Prof@123', passwordHistory: [], active: true, mustChangePwd: false }
     ],
     classes: [],
     equipments: [],
@@ -305,7 +355,8 @@ async function pushFullSchoolToSupabase() {
   try {
     await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: s.de, logo_data_url: s.logoDataUrl || '' }]);
     await sbUpsert('users', s.users.map(u => ({
-      id: u.id, school_id: s.id, name: u.name, email: u.email, role: encodeUserRoleForDb(u), password: u.password, active: u.active, must_change_pwd: u.mustChangePwd
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: encodeUserRoleForDb(u),
+      password: encodeUserPasswordForDb(u), active: u.active, must_change_pwd: u.mustChangePwd
     })));
     await sbUpsert('classes', s.classes.map(c => ({ id: c.id, school_id: s.id, name: c.name })));
     const allStudents = [];
