@@ -212,7 +212,7 @@
       </div>
       <div style="margin:12px 0;"><label>E-mail do Gestor / PROATI *</label><input type="email" id="nsAdminEmail" placeholder="gestao.nome@educacao.sp.gov.br" /></div>
       <div id="nsErrorMsg" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:8px;"></div>
-      <p style="font-size:0.8rem; color:var(--muted);">Senha inicial: <code>Seduc@2026</code> (troca obrigatória no 1º acesso).</p>
+      <p style="font-size:0.8rem; color:var(--muted);">Senha aleatória gerada automaticamente (troca obrigatória no 1º acesso).</p>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" class="btn btn-outline" onclick="closeModal('newSchoolModal')">Cancelar</button>
         <button type="button" class="btn btn-primary" onclick="createSchool()">Criar Escola</button>
@@ -514,7 +514,7 @@
             <div><label>Nome Completo *</label><input type="text" id="usrName" placeholder="Ex: Prof. Maria Oliveira" /></div>
             <div><label>E-mail SEDUC *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
             <div><label>Função</label><select id="usrRole" onchange="toggleNewUserClassPicker()"><option value="professor">Professor (@prof)</option><option value="administrativo">Administrativo (@educacao)</option><option value="gestao">Gestão Escolar</option><option value="proati">PROATI (Admin)</option></select></div>
-            <div><label>Senha 1º Acesso</label><input type="text" id="usrTempPwd" value="Seduc@2026" /></div>
+            <div><label>Senha Aleatória 1º Acesso</label><input type="text" id="usrTempPwd" readonly style="background:#f8fafc; font-weight:700;" /></div>
           </div>
 
           <div id="newUserClassesWrap" style="margin-bottom:12px; padding:10px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
@@ -542,7 +542,7 @@
 
           <div class="table-wrap" style="margin-top:16px;">
             <table>
-              <thead><tr><th>Nome e Turmas Vinculadas</th><th>E-mail</th><th>Função</th><th>Situação / Acesso</th><th>1º Acesso</th><th>Ações (Bloquear Férias/Licença • Excluir)</th></tr></thead>
+              <thead><tr><th>Nome e Turmas Vinculadas</th><th>E-mail</th><th>Função</th><th>Situação / Acesso</th><th>1º Acesso</th><th>Ações (Resetar Senha • Bloquear • Excluir)</th></tr></thead>
               <tbody id="usersTbody"></tbody>
             </table>
           </div>
@@ -629,11 +629,11 @@
     </div>
   </div>
 
-  <script src="service-db.js?v=5"></script>
-  <script src="service-auth.js?v=5"></script>
-  <script src="service-classroom.js?v=5"></script>
-  <script src="service-inventory.js?v=5"></script>
-  <script src="service-media.js?v=5"></script>
+  <script src="service-db.js?v=8"></script>
+  <script src="service-auth.js?v=8"></script>
+  <script src="service-classroom.js?v=8"></script>
+  <script src="service-inventory.js?v=8"></script>
+  <script src="service-media.js?v=8"></script>
   <script>
     window.addEventListener('DOMContentLoaded', async () => {
       loadState();
