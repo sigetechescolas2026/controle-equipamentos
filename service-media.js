@@ -75,6 +75,75 @@ function generateRealQrSvg(text) {
   return `<svg viewBox="0 0 ${total} ${total}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/>${rects}</svg>`;
 }
 
+const SEDUC_BRAND_BADGE_SVG = `
+  <svg width="78" height="16" viewBox="0 0 156 32" xmlns="http://www.w3.org/2000/svg" style="display:block; flex-shrink:0;">
+    <rect x="0" y="2" width="28" height="28" rx="4" fill="#0f172a"/>
+    <rect x="3" y="5" width="22" height="4" fill="#dc2626"/>
+    <rect x="3" y="11" width="22" height="4" fill="#ffffff"/>
+    <rect x="3" y="17" width="22" height="4" fill="#0f172a"/>
+    <rect x="3" y="23" width="22" height="4" fill="#ffffff"/>
+    <text x="33" y="14" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="10.5" fill="#0f172a">SECRETARIA DA</text>
+    <text x="33" y="26" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="11.5" fill="#0f3d68">EDUCAÇÃO • SP</text>
+  </svg>
+`;
+
+const SALA_FUTURO_BADGE_SVG = `
+  <svg width="84" height="16" viewBox="0 0 168 32" xmlns="http://www.w3.org/2000/svg" style="display:block; flex-shrink:0;">
+    <defs>
+      <linearGradient id="sfGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="#0284c7"/>
+        <stop offset="100%" stop-color="#7c3aed"/>
+      </linearGradient>
+    </defs>
+    <rect x="2" y="2" width="164" height="28" rx="14" fill="url(#sfGrad)"/>
+    <circle cx="18" cy="16" r="7" fill="#fbbf24"/>
+    <path d="M15 16 L17.5 18.5 L22 13.5" stroke="#0f172a" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <text x="31" y="20" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="11.5" fill="#ffffff" letter-spacing="0.4">SALA DO FUTURO</text>
+  </svg>
+`;
+
+(function injectSingleCardPrintStyle() {
+  if (document.getElementById('singleCardPrintCss')) return;
+  const st = document.createElement('style');
+  st.id = 'singleCardPrintCss';
+  st.textContent = `
+    @media print {
+      body.print-single-card #cardsContainer .student-id-card:not(.is-printing-single) {
+        display: none !important;
+      }
+      body.print-single-card #cardsContainer {
+        display: flex !important;
+        justify-content: flex-start !important;
+        align-items: flex-start !important;
+      }
+      body.print-single-card #cardsContainer .student-id-card.is-printing-single {
+        margin: 0 !important;
+      }
+    }
+  `;
+  document.head.appendChild(st);
+})();
+
+function printSingleStudentCard(cardDomId) {
+  const target = document.getElementById(cardDomId);
+  if (!target) return;
+  document.body.classList.remove('print-monthly-pdf');
+  document.querySelectorAll('#cardsContainer .student-id-card').forEach(el => el.classList.remove('is-printing-single'));
+  target.classList.add('is-printing-single');
+  document.body.classList.add('print-single-card');
+
+  const cleanup = () => {
+    document.body.classList.remove('print-single-card');
+    target.classList.remove('is-printing-single');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => {
+    window.print();
+    setTimeout(cleanup, 1000);
+  }, 100);
+}
+
 function compressImageDataUrl(file, maxW = 180, maxH = 220, quality = 0.75) {
   return new Promise((resolve) => {
     const reader = new FileReader();
@@ -189,7 +258,7 @@ function renderStudentCards() {
   if (!cls) return;
 
   const filtered = cls.students.filter(st => !q || st.name.toLowerCase().includes(q) || st.ra.includes(q));
-  document.getElementById('cardsCountInfo').textContent = `Exibindo ${filtered.length} carteirinha(s) (${Math.ceil(filtered.length / 8)} folha(s) A4).`;
+  document.getElementById('cardsCountInfo').textContent = `Exibindo ${filtered.length} carteirinha(s) (${Math.ceil(filtered.length / 8)} folha(s) A4). Clique em "🖨️ Unitário" em qualquer cartão para imprimir apenas um aluno.`;
 
   const logoImg = school.logoDataUrl
     ? `<img src="${school.logoDataUrl}" alt="Logo" title="Clique no logo para remover" style="cursor:pointer;" onclick="if(confirm('Deseja remover o logo da escola das carteirinhas?')) removeSchoolLogo();" />`
@@ -198,22 +267,39 @@ function renderStudentCards() {
   document.getElementById('cardsContainer').innerHTML = filtered.map((st, idx) => {
     const raClean = String(st.ra || '').replace(/^0+/, '').toUpperCase();
     const raRaw = String(st.ra || '').toUpperCase();
+    const cardDomId = `studentCard_${raClean || raRaw}_${idx}`;
     const savedPhoto = localStorage.getItem('sige_foto_' + raClean) || localStorage.getItem('sige_foto_' + raRaw) || '';
 
     const photoHtml = savedPhoto
-      ? `<img src="${savedPhoto}" class="sige-student-photo" title="Clique na foto para remover" style="width:18mm; height:23mm; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1; flex-shrink:0; cursor:pointer;" onclick="if(confirm('Deseja remover a foto deste aluno?')) removeStudentCardPhoto('${raClean}', '${raRaw}');" />`
+      ? `<img src="${savedPhoto}" class="sige-student-photo" title="Clique na foto para remover" style="width:17mm; height:21.5mm; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1; flex-shrink:0; cursor:pointer;" onclick="if(confirm('Deseja remover a foto deste aluno?')) removeStudentCardPhoto('${raClean}', '${raRaw}');" />`
       : '';
 
     return `
-      <div class="student-id-card">
-        <button type="button" class="no-print" title="Escolher foto individual para este aluno" onclick="pickSingleStudentPhoto('${raClean || raRaw}')" style="position:absolute; top:4px; left:52%; transform:translateX(-50%); z-index:10; background:#0f172a; color:#fff; border:1px solid rgba(255,255,255,0.3); border-radius:5px; padding:1px 6px; font-size:0.65rem; font-weight:600; cursor:pointer; opacity:0.9;">📷 Foto</button>
-        <div class="id-card-header"><div><div class="id-card-school">${school.name}</div><div class="id-card-subtitle">IDENTIFICAÇÃO ESTUDANTIL • ${yr}</div></div>${logoImg}</div>
-        <div class="id-card-body">
-          ${photoHtml}
-          <div class="id-card-details"><div class="id-card-name">${st.name}</div><div><strong>Turma:</strong> ${cls.name} • <strong>Nº:</strong> ${st.callNum || (idx + 1)}</div><div><strong>RA:</strong> ${st.ra}-${st.dg} / ${st.uf || 'SP'}</div></div>
-          <div class="id-card-qr">${generateRealQrSvg(`ALUNO|${school.cie}|${st.ra}`)}</div>
+      <div id="${cardDomId}" class="student-id-card">
+        <div class="no-print" style="position:absolute; top:3px; right:4px; z-index:12; display:flex; gap:3px;">
+          <button type="button" title="Escolher foto individual para este aluno" onclick="pickSingleStudentPhoto('${raClean || raRaw}')" style="background:#0f172a; color:#fff; border:1px solid rgba(255,255,255,0.35); border-radius:5px; padding:1px 5px; font-size:0.62rem; font-weight:700; cursor:pointer;">📷 Foto</button>
+          <button type="button" title="Imprimir somente esta carteirinha" onclick="printSingleStudentCard('${cardDomId}')" style="background:#16a34a; color:#fff; border:1px solid rgba(255,255,255,0.35); border-radius:5px; padding:1px 6px; font-size:0.62rem; font-weight:700; cursor:pointer;">🖨️ Unitário</button>
         </div>
-        <div class="id-card-footer">CIE: ${school.cie} • Uso Opcional (SIGE-Tech SEDUC)</div>
+        <div class="id-card-header">
+          <div style="max-width:74%;">
+            <div class="id-card-school">${school.name}</div>
+            <div class="id-card-subtitle">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${school.cie} • ${yr}</div>
+          </div>
+          ${logoImg}
+        </div>
+        <div class="id-card-body" style="padding:1.8mm 2.8mm;">
+          ${photoHtml}
+          <div class="id-card-details">
+            <div class="id-card-name">${st.name}</div>
+            <div><strong>Turma:</strong> ${cls.name} • <strong>Nº:</strong> ${st.callNum || (idx + 1)}</div>
+            <div><strong>RA:</strong> ${st.ra}-${st.dg} / ${st.uf || 'SP'}</div>
+          </div>
+          <div class="id-card-qr" style="width:21.5mm; height:21.5mm;">${generateRealQrSvg(`ALUNO|${school.cie}|${st.ra}`)}</div>
+        </div>
+        <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm; background:#f8fafc;">
+          ${SEDUC_BRAND_BADGE_SVG}
+          ${SALA_FUTURO_BADGE_SVG}
+        </div>
       </div>`;
   }).join('');
 }
