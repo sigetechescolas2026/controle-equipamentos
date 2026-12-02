@@ -81,11 +81,11 @@ function getInstitutionalBadgesHtml(school) {
 
   const seducHtml = seducSrc
     ? `<img src="${seducSrc}" alt="Secretaria da Educação" style="max-height:4.2mm; max-width:26mm; object-fit:contain; display:block;" />`
-    : `<span style="font-size:5.2pt; color:#cbd5e1; font-weight:600;">SEDUC-SP</span>`;
+    : `<span style="font-size:5.4pt; color:#0f3d68; font-weight:700;">SEDUC-SP</span>`;
 
   const sfHtml = sfSrc
     ? `<img src="${sfSrc}" alt="Sala do Futuro" style="max-height:4.2mm; max-width:26mm; object-fit:contain; display:block;" />`
-    : `<span style="font-size:5.2pt; color:#fde047; font-weight:700;">SALA DO FUTURO</span>`;
+    : `<span style="font-size:5.4pt; color:#0284c7; font-weight:800;">SALA DO FUTURO</span>`;
 
   return `${seducHtml}${sfHtml}`;
 }
@@ -112,14 +112,22 @@ function getInstitutionalBadgesHtml(school) {
     .student-id-card.blue-theme .id-card-header {
       background: #071e46 !important;
       border-bottom: 1.5px solid #fbbf24 !important;
+      height: 12.6mm !important;
+      padding: 1.8mm 2.8mm !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
     .student-id-card.blue-theme .id-card-school {
       color: #fbbf24 !important;
+      font-size: 8.4pt !important;
+      font-weight: 900 !important;
+      line-height: 1.12 !important;
+      letter-spacing: 0.2px !important;
     }
     .student-id-card.blue-theme .id-card-subtitle {
       color: #e0f2fe !important;
+      font-size: 5.5pt !important;
+      margin-top: 1px !important;
     }
     .student-id-card.blue-theme .id-card-body {
       color: #ffffff !important;
@@ -129,6 +137,8 @@ function getInstitutionalBadgesHtml(school) {
     }
     .student-id-card.blue-theme .id-card-name {
       color: #fde047 !important;
+      font-size: 8pt !important;
+      font-weight: 800 !important;
     }
     .student-id-card.blue-theme .id-card-qr {
       background: #ffffff !important;
@@ -137,7 +147,7 @@ function getInstitutionalBadgesHtml(school) {
       print-color-adjust: exact !important;
     }
     .student-id-card.blue-theme .id-card-footer {
-      background: rgba(255, 255, 255, 0.94) !important;
+      background: rgba(255, 255, 255, 0.96) !important;
       border-top: 1px solid #93c5fd !important;
       color: #0f3d68 !important;
       -webkit-print-color-adjust: exact !important;
@@ -163,9 +173,9 @@ function getInstitutionalBadgesHtml(school) {
       color: #fbbf24;
       border-bottom: 1.5px solid #fbbf24;
       padding: 1.8mm 3mm;
-      font-size: 6.6pt;
-      font-weight: 800;
-      letter-spacing: 0.4px;
+      font-size: 7.6pt;
+      font-weight: 900;
+      letter-spacing: 0.3px;
       text-transform: uppercase;
       display: flex;
       justify-content: space-between;
@@ -174,25 +184,28 @@ function getInstitutionalBadgesHtml(school) {
       print-color-adjust: exact;
     }
     .id-card-back-rules {
-      padding: 1.8mm 3mm;
-      font-size: 6.2pt;
-      line-height: 1.28;
-      color: #f8fafc;
+      padding: 1.5mm 2.8mm;
+      font-size: 7.3pt;
+      line-height: 1.24;
+      color: #ffffff;
       flex: 1;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      gap: 0.8mm;
     }
     .id-card-back-rules strong {
       color: #fde047;
+      font-weight: 800;
     }
     .id-card-back-rules ul {
       margin: 0;
       padding-left: 3.4mm;
     }
     .id-card-back-rules li {
-      margin-bottom: 0.5mm;
+      margin-bottom: 0.65mm;
+    }
+    .id-card-back-rules li:last-child {
+      margin-bottom: 0;
     }
     @media (max-width: 768px) {
       .card-duplex-pair {
@@ -491,7 +504,7 @@ function renderStudentCards() {
           <button type="button" title="Imprimir frente e verso deste aluno" onclick="printSingleStudentCard('${pairDomId}')" style="background:#0284c7; color:#ffffff; border:1px solid #e0f2fe; border-radius:5px; padding:1px 6px; font-size:0.62rem; font-weight:700; cursor:pointer;">🖨️ Unitário</button>
         </div>
         <div class="id-card-header">
-          <div style="max-width:74%;">
+          <div style="max-width:75%;">
             <div class="id-card-school">${school.name}</div>
             <div class="id-card-subtitle">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${school.cie} • ${yr}</div>
           </div>
@@ -520,10 +533,10 @@ function renderStudentCards() {
         </div>
         <div class="id-card-back-rules">
           <ul>
-            <li><strong>Uso pedagógico:</strong> utilizar o equipamento exclusivamente para atividades escolares orientadas pelo professor.</li>
-            <li><strong>Cuidado e conservação:</strong> não remover etiquetas patrimoniais, não apoiar objetos pesados e manter as mãos limpas.</li>
-            <li><strong>Devolução obrigatória:</strong> devolver o aparelho ao final da aula no estado em que recebeu.</li>
-            <li><strong>Avaria ou extravio:</strong> comunicar imediatamente o professor, a Gestão ou o PROATI.</li>
+            <li><strong>Uso pedagógico:</strong> usar apenas em atividades orientadas pelo professor.</li>
+            <li><strong>Conservação:</strong> não remover etiquetas e manter mãos limpas.</li>
+            <li><strong>Devolução:</strong> devolver ao fim da aula no mesmo estado.</li>
+            <li><strong>Avaria / extravio:</strong> avisar de imediato professor, Gestão ou PROATI.</li>
           </ul>
         </div>
         <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm;">
