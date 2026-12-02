@@ -1,5 +1,89 @@
 let monthlyPage = 1;
 const MONTHLY_GROUPS_PER_PAGE = 25;
+const SYSTEM_PUBLIC_URL = 'https://sigetechescolas2026.github.io/controle-equipamentos/';
+
+function buildCredentialsEmailPayload(school, user, tempPwd, isReset = false) {
+  const subject = isReset
+    ? `SIGE-Tech (${school.name}) | Nova Senha Temporária de Acesso`
+    : `SIGE-Tech (${school.name}) | Credenciais de Primeiro Acesso`;
+
+  const body =
+`Olá, ${user.name}!
+
+${isReset ? 'Sua senha no sistema de Controle de Equipamentos (SIGE-Tech) foi redefinida.' : 'Seu cadastro no sistema de Controle de Equipamentos (SIGE-Tech) foi realizado.'}
+
+• Link de acesso: ${SYSTEM_PUBLIC_URL}
+• Unidade Escolar: ${school.name} (CIE: ${school.cie})
+• E-mail de login: ${user.email}
+• Senha temporária: ${tempPwd}
+
+Observação: No primeiro acesso, o sistema solicitará automaticamente a criação de uma nova senha forte (não é permitido repetir nenhuma das últimas 3 senhas utilizadas).
+
+Atenciosamente,
+Gestão / PROATI — ${school.name}`;
+
+  const mailtoUrl = `mailto:${encodeURIComponent(user.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return { subject, body, mailtoUrl };
+}
+
+function openCredentialsDispatchModal(user, tempPwd, isReset = false, autoLaunchMailto = true) {
+  const school = getSchool();
+  const payload = buildCredentialsEmailPayload(school, user, tempPwd, isReset);
+
+  let modal = document.getElementById('credentialsDispatchModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'credentialsDispatchModal';
+    modal.className = 'modal-backdrop';
+    document.body.appendChild(modal);
+  }
+
+  modal.innerHTML = `
+    <div class="modal-box" style="max-width:560px;">
+      <h3 style="margin-top:0; color:var(--primary);">
+        ${isReset ? '🔑 Nova Senha Gerada' : '✅ Usuário Cadastrado'} — Envio de Credenciais
+      </h3>
+      <p style="font-size:0.85rem; color:var(--muted); margin-top:-4px;">
+        Troca obrigatória no 1º acesso ativada para <strong>${user.name}</strong> (<code>${user.email}</code>).
+      </p>
+      <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+        <div style="font-size:0.78rem; color:var(--muted); font-weight:700;">SENHA TEMPORÁRIA GERADA:</div>
+        <div style="font-size:1.25rem; font-weight:800; color:var(--primary); letter-spacing:0.5px; margin-top:2px;">${tempPwd}</div>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label>Mensagem pronta para envio (E-mail ou WhatsApp):</label>
+        <textarea id="credMessagePreview" rows="9" readonly style="font-size:0.82rem; background:#f8fafc;">${payload.body}</textarea>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+        <a id="credMailtoAnchor" href="${payload.mailtoUrl}" class="btn btn-primary" style="text-decoration:none;">📧 Abrir E-mail Pronto (mailto:)</a>
+        <button type="button" class="btn btn-success" onclick="copyCredentialsMessage()">📋 Copiar Mensagem</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal('credentialsDispatchModal')">Fechar</button>
+      </div>
+    </div>
+  `;
+  modal.classList.remove('hidden');
+
+  if (autoLaunchMailto) {
+    setTimeout(() => {
+      try {
+        window.location.href = payload.mailtoUrl;
+      } catch (e) {}
+    }, 150);
+  }
+}
+
+async function copyCredentialsMessage() {
+  const ta = document.getElementById('credMessagePreview');
+  if (!ta) return;
+  try {
+    await navigator.clipboard.writeText(ta.value);
+    notify('Mensagem com link e senha copiada para a área de transferência!', 'success');
+  } catch (e) {
+    ta.select();
+    document.execCommand('copy');
+    notify('Mensagem copiada!', 'success');
+  }
+}
 
 function renderGeneralInventory() {
   const school = getSchool();
@@ -217,7 +301,8 @@ async function addUser() {
   const name = document.getElementById('usrName').value.trim();
   const email = document.getElementById('usrEmail').value.trim().toLowerCase();
   const role = document.getElementById('usrRole').value;
-  const pwd = document.getElementById('usrTempPwd').value.trim() || 'Seduc@2026';
+  const typedPwd = document.getElementById('usrTempPwd').value.trim();
+  const pwd = typedPwd || generateRandomPassword(10);
 
   if (!name || !isValidSeducDomain(email)) { notify('Preencha Nome e E-mail institucional SEDUC válido.', 'error'); return; }
   if (role === 'professor' && !email.endsWith(DOMAIN_PROF)) { notify('Professor deve usar e-mail @prof.educacao.sp.gov.br.', 'error'); return; }
@@ -227,18 +312,28 @@ async function addUser() {
     ? Array.from(document.querySelectorAll('input[name="newUsrClass"]:checked')).map(cb => cb.value)
     : [];
 
-  const uObj = { id: 'u-' + Date.now(), name, email, role, allowedClassIds: selectedClasses, password: pwd, active: true, mustChangePwd: true };
+  const uObj = {
+    id: 'u-' + Date.now(), name, email, role, allowedClassIds: selectedClasses,
+    password: pwd, passwordHistory: [], active: true, mustChangePwd: true
+  };
   s.users.push(uObj);
   saveStateLocalOnly();
   renderUsersAdmin();
   document.getElementById('usrName').value = '';
   document.getElementById('usrEmail').value = '';
-  notify('Usuário incluído com sucesso!', 'success');
-  await sbUpsert('users', [{ id: uObj.id, school_id: s.id, name, email, role: encodeUserRoleForDb(uObj), password: pwd, active: true, must_change_pwd: true }]);
+  document.getElementById('usrTempPwd').value = generateRandomPassword(10);
+
+  await sbUpsert('users', [{
+    id: uObj.id, school_id: s.id, name, email, role: encodeUserRoleForDb(uObj),
+    password: encodeUserPasswordForDb(uObj), active: true, must_change_pwd: true
+  }]);
+
+  openCredentialsDispatchModal(uObj, pwd, false, true);
+  notify(`Usuário incluído! Senha temporária: ${pwd}`, 'success');
 }
 
 async function processUsersRows(rows) {
-  const s = getSchool(); const toSync = [];
+  const s = getSchool(); const toSync = []; const generatedList = [];
   rows.forEach((cols, i) => {
     if (cols.length < 2) return;
     const name = cols[0].trim(), email = cols[1].trim().toLowerCase();
@@ -247,21 +342,32 @@ async function processUsersRows(rows) {
     const rRaw = (cols[2] || '').toLowerCase();
     const role = rRaw.includes('proati') ? 'proati' : rRaw.includes('gest') ? 'gestao' : (rRaw.includes('adm') || email.endsWith(DOMAIN_ADM)) ? 'administrativo' : 'professor';
     if (!s.users.some(u => u.email.toLowerCase() === email)) {
-      const uObj = { id: 'u-' + Date.now() + Math.random().toString(36).slice(2, 5), name, email, role, allowedClassIds: [], password: (cols[3] || 'Seduc@2026').trim(), active: true, mustChangePwd: true };
+      const randPwd = generateRandomPassword(10);
+      const uObj = {
+        id: 'u-' + Date.now() + Math.random().toString(36).slice(2, 5), name, email, role,
+        allowedClassIds: [], password: randPwd, passwordHistory: [], active: true, mustChangePwd: true
+      };
       s.users.push(uObj);
-      toSync.push({ id: uObj.id, school_id: s.id, name, email, role: encodeUserRoleForDb(uObj), password: uObj.password, active: true, must_change_pwd: true });
+      generatedList.push(`${name} (${email}) -> ${randPwd}`);
+      toSync.push({
+        id: uObj.id, school_id: s.id, name, email, role: encodeUserRoleForDb(uObj),
+        password: encodeUserPasswordForDb(uObj), active: true, must_change_pwd: true
+      });
     }
   });
   saveStateLocalOnly();
   renderUsersAdmin();
   await sbUpsert('users', toSync);
-  notify(`${toSync.length} usuário(s) importado(s)!`, 'success');
+  if (generatedList.length) {
+    prompt('Senhas aleatórias geradas (troca obrigatória no 1º acesso):', generatedList.join(' | '));
+  }
+  notify(`${toSync.length} usuário(s) importado(s) com senha aleatória!`, 'success');
 }
 
 function handleUsersCsvUpload(ev) { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = e => { processUsersRows(parseDelimitedText(e.target.result)); ev.target.value = ''; }; r.readAsText(f, 'UTF-8'); }
 function importUsersFromPaste() { processUsersRows(parseDelimitedText(document.getElementById('bulkUsersText').value)); document.getElementById('bulkUsersText').value = ''; }
 async function importUsersFromGoogleUrl() { try { const res = await fetch(document.getElementById('googleSheetUsersUrl').value.trim()); processUsersRows(parseDelimitedText(await res.text())); } catch (e) { notify('Erro ao ler link CSV.', 'error'); } }
-function downloadUsersTemplateCSV() { downloadCSV('modelo_usuarios.csv', ['Nome', 'Email_SEDUC', 'Funcao', 'Senha'], [['Prof. Exemplo', 'exemplo@prof.educacao.sp.gov.br', 'professor', 'Seduc@2026']]); }
+function downloadUsersTemplateCSV() { downloadCSV('modelo_usuarios.csv', ['Nome', 'Email_SEDUC', 'Funcao'], [['Prof. Exemplo', 'exemplo@prof.educacao.sp.gov.br', 'professor']]); }
 
 async function toggleProfessorClass(userId, classId, checked) {
   const s = getSchool();
@@ -273,13 +379,17 @@ async function toggleProfessorClass(userId, classId, checked) {
   saveStateLocalOnly();
   await sbUpsert('users', [{
     id: u.id, school_id: s.id, name: u.name, email: u.email,
-    role: encodeUserRoleForDb(u), password: u.password, active: u.active, must_change_pwd: u.mustChangePwd
+    role: encodeUserRoleForDb(u), password: encodeUserPasswordForDb(u),
+    active: u.active, must_change_pwd: u.mustChangePwd
   }]);
   notify(`Turmas de ${u.name} atualizadas!`, 'success');
 }
 
 function renderUsersAdmin() {
   renderNewUserClassCheckboxes();
+  const tempInp = document.getElementById('usrTempPwd');
+  if (tempInp && !tempInp.value.trim()) tempInp.value = generateRandomPassword(10);
+
   const s = getSchool();
   document.getElementById('usersTbody').innerHTML = s.users.map(u => {
     const allowed = Array.isArray(u.allowedClassIds) ? u.allowedClassIds : [];
@@ -303,8 +413,9 @@ function renderUsersAdmin() {
       <td>${u.email}</td>
       <td>${u.role}</td>
       <td>${statusBadge}</td>
-      <td>${u.mustChangePwd ? 'Pendente' : 'OK'}</td>
+      <td>${u.mustChangePwd ? 'Troca Obrigatória' : 'OK'}</td>
       <td style="white-space:nowrap;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="resetUserPassword('${u.id}')">🔑 Resetar & Enviar E-mail</button>
         ${u.id !== state.currentUser.id ? `
           <button type="button" class="btn ${blockBtnClass} btn-sm" onclick="toggleUserActive('${u.id}')">${blockBtnLabel}</button>
           <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">🗑️ Excluir</button>
@@ -312,6 +423,32 @@ function renderUsersAdmin() {
       </td>
     </tr>`;
   }).join('');
+}
+
+async function resetUserPassword(id) {
+  const s = getSchool();
+  const u = s.users.find(x => x.id === id);
+  if (!u) return;
+  if (!confirm(`Gerar nova senha aleatória e abrir o e-mail para ${u.name} (${u.email})?`)) return;
+
+  const newRandPwd = generateRandomPassword(10);
+  const prevHistory = Array.isArray(u.passwordHistory) ? u.passwordHistory : [];
+  u.passwordHistory = [u.password, ...prevHistory].filter(p => p && p !== newRandPwd).slice(0, 2);
+  u.password = newRandPwd;
+  u.mustChangePwd = true;
+
+  saveStateLocalOnly();
+  renderUsersAdmin();
+  addAuditLog('RESET DE SENHA', '-', u.name, '-', `Nova senha aleatória gerada para ${u.email}`);
+
+  await sbUpsert('users', [{
+    id: u.id, school_id: s.id, name: u.name, email: u.email,
+    role: encodeUserRoleForDb(u), password: encodeUserPasswordForDb(u),
+    active: u.active, must_change_pwd: true
+  }]);
+
+  openCredentialsDispatchModal(u, newRandPwd, true, true);
+  notify(`Nova senha gerada para ${u.name}!`, 'success');
 }
 
 async function toggleUserActive(id) {
@@ -322,7 +459,11 @@ async function toggleUserActive(id) {
     saveStateLocalOnly();
     renderUsersAdmin();
     addAuditLog(u.active ? 'DESBLOQUEIO USUÁRIO' : 'BLOQUEIO FÉRIAS/LICENÇA', '-', u.name, '-', u.email);
-    await sbUpsert('users', [{ id: u.id, school_id: s.id, name: u.name, email: u.email, role: encodeUserRoleForDb(u), password: u.password, active: u.active, must_change_pwd: u.mustChangePwd }]);
+    await sbUpsert('users', [{
+      id: u.id, school_id: s.id, name: u.name, email: u.email,
+      role: encodeUserRoleForDb(u), password: encodeUserPasswordForDb(u),
+      active: u.active, must_change_pwd: u.mustChangePwd
+    }]);
     notify(u.active ? `${u.name} desbloqueado(a)!` : `${u.name} bloqueado(a) (Férias / Licença).`, u.active ? 'success' : 'warning');
   }
 }
