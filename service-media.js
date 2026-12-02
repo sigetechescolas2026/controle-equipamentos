@@ -102,21 +102,76 @@ const SALA_FUTURO_BADGE_SVG = `
   </svg>
 `;
 
-(function injectSingleCardPrintStyle() {
-  if (document.getElementById('singleCardPrintCss')) return;
+(function injectCardPrintStyles() {
+  if (document.getElementById('cardDuplexPrintCss')) return;
   const st = document.createElement('style');
-  st.id = 'singleCardPrintCss';
+  st.id = 'cardDuplexPrintCss';
   st.textContent = `
+    .card-duplex-pair {
+      display: flex;
+      gap: 6mm;
+      align-items: center;
+      justify-content: center;
+      page-break-inside: avoid;
+    }
+    .student-id-card-back {
+      width: 85.6mm;
+      height: 54mm;
+      border: 1.5px solid #0f3d68;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: #ffffff;
+      page-break-inside: avoid;
+    }
+    .id-card-back-header {
+      background: #0f3d68;
+      color: #ffffff;
+      padding: 1.8mm 3mm;
+      font-size: 6.6pt;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .id-card-back-rules {
+      padding: 1.8mm 3mm;
+      font-size: 6.2pt;
+      line-height: 1.28;
+      color: #0f172a;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.8mm;
+    }
+    .id-card-back-rules ul {
+      margin: 0;
+      padding-left: 3.4mm;
+    }
+    .id-card-back-rules li {
+      margin-bottom: 0.5mm;
+    }
+    @media (max-width: 768px) {
+      .card-duplex-pair {
+        flex-direction: column;
+      }
+    }
     @media print {
-      body.print-single-card #cardsContainer .student-id-card:not(.is-printing-single) {
+      body.print-single-card #cardsContainer .card-duplex-pair:not(.is-printing-single) {
         display: none !important;
       }
       body.print-single-card #cardsContainer {
         display: flex !important;
-        justify-content: flex-start !important;
+        flex-direction: column !important;
+        gap: 6mm !important;
         align-items: flex-start !important;
       }
-      body.print-single-card #cardsContainer .student-id-card.is-printing-single {
+      body.print-single-card #cardsContainer .card-duplex-pair.is-printing-single {
         margin: 0 !important;
       }
     }
@@ -124,11 +179,16 @@ const SALA_FUTURO_BADGE_SVG = `
   document.head.appendChild(st);
 })();
 
-function printSingleStudentCard(cardDomId) {
-  const target = document.getElementById(cardDomId);
+function getCardPrintMode() {
+  const sel = document.getElementById('cardPrintSideSelect');
+  return sel ? sel.value : 'duplex';
+}
+
+function printSingleStudentCard(pairDomId) {
+  const target = document.getElementById(pairDomId);
   if (!target) return;
   document.body.classList.remove('print-monthly-pdf');
-  document.querySelectorAll('#cardsContainer .student-id-card').forEach(el => el.classList.remove('is-printing-single'));
+  document.querySelectorAll('#cardsContainer .card-duplex-pair').forEach(el => el.classList.remove('is-printing-single'));
   target.classList.add('is-printing-single');
   document.body.classList.add('print-single-card');
 
@@ -244,41 +304,66 @@ function renderLabels() {
   container.innerHTML = html;
 }
 
+function ensureCardSideSelector() {
+  const yrInput = document.getElementById('cardSchoolYear');
+  if (!yrInput || document.getElementById('cardPrintSideSelect')) return;
+  const parentCol = yrInput.parentElement;
+  if (!parentCol) return;
+
+  const wrap = document.createElement('div');
+  wrap.style.marginTop = '8px';
+  wrap.innerHTML = `
+    <label style="margin-bottom:3px;">Modo de Impressão</label>
+    <select id="cardPrintSideSelect" onchange="renderStudentCards()">
+      <option value="duplex">Frente e Verso (Com Regras de Uso)</option>
+      <option value="front">Somente Frente</option>
+    </select>
+  `;
+  parentCol.appendChild(wrap);
+}
+
 function initCardsTab() {
+  ensureCardSideSelector();
   document.getElementById('cardClassSelect').innerHTML = getSchool().classes.map(c => `<option value="${c.id}">${c.name} (${c.students.length} alunos)</option>`).join('');
   renderStudentCards();
 }
 
 function renderStudentCards() {
+  ensureCardSideSelector();
   const school = getSchool();
   const cid = document.getElementById('cardClassSelect').value;
   const q = document.getElementById('cardStudentSearch').value.trim().toLowerCase();
   const yr = document.getElementById('cardSchoolYear').value.trim() || '2026';
+  const mode = getCardPrintMode();
   const cls = school.classes.find(c => c.id === cid) || school.classes[0];
   if (!cls) return;
 
   const filtered = cls.students.filter(st => !q || st.name.toLowerCase().includes(q) || st.ra.includes(q));
-  document.getElementById('cardsCountInfo').textContent = `Exibindo ${filtered.length} carteirinha(s) (${Math.ceil(filtered.length / 8)} folha(s) A4). Clique em "🖨️ Unitário" em qualquer cartão para imprimir apenas um aluno.`;
+  document.getElementById('cardsCountInfo').textContent = `Exibindo ${filtered.length} carteirinha(s) (${mode === 'duplex' ? 'Frente + Verso' : 'Somente Frente'}).`;
+
+  const container = document.getElementById('cardsContainer');
+  container.className = 'cards-grid';
+  container.style.gridTemplateColumns = mode === 'duplex' ? 'repeat(auto-fit, minmax(175mm, 1fr))' : 'repeat(2, 85.6mm)';
 
   const logoImg = school.logoDataUrl
     ? `<img src="${school.logoDataUrl}" alt="Logo" title="Clique no logo para remover" style="cursor:pointer;" onclick="if(confirm('Deseja remover o logo da escola das carteirinhas?')) removeSchoolLogo();" />`
     : '';
 
-  document.getElementById('cardsContainer').innerHTML = filtered.map((st, idx) => {
+  container.innerHTML = filtered.map((st, idx) => {
     const raClean = String(st.ra || '').replace(/^0+/, '').toUpperCase();
     const raRaw = String(st.ra || '').toUpperCase();
-    const cardDomId = `studentCard_${raClean || raRaw}_${idx}`;
+    const pairDomId = `studentCardPair_${raClean || raRaw}_${idx}`;
     const savedPhoto = localStorage.getItem('sige_foto_' + raClean) || localStorage.getItem('sige_foto_' + raRaw) || '';
 
     const photoHtml = savedPhoto
       ? `<img src="${savedPhoto}" class="sige-student-photo" title="Clique na foto para remover" style="width:17mm; height:21.5mm; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1; flex-shrink:0; cursor:pointer;" onclick="if(confirm('Deseja remover a foto deste aluno?')) removeStudentCardPhoto('${raClean}', '${raRaw}');" />`
       : '';
 
-    return `
-      <div id="${cardDomId}" class="student-id-card">
+    const frontHtml = `
+      <div class="student-id-card" style="position:relative;">
         <div class="no-print" style="position:absolute; top:3px; right:4px; z-index:12; display:flex; gap:3px;">
           <button type="button" title="Escolher foto individual para este aluno" onclick="pickSingleStudentPhoto('${raClean || raRaw}')" style="background:#0f172a; color:#fff; border:1px solid rgba(255,255,255,0.35); border-radius:5px; padding:1px 5px; font-size:0.62rem; font-weight:700; cursor:pointer;">📷 Foto</button>
-          <button type="button" title="Imprimir somente esta carteirinha" onclick="printSingleStudentCard('${cardDomId}')" style="background:#16a34a; color:#fff; border:1px solid rgba(255,255,255,0.35); border-radius:5px; padding:1px 6px; font-size:0.62rem; font-weight:700; cursor:pointer;">🖨️ Unitário</button>
+          <button type="button" title="Imprimir frente e verso deste aluno" onclick="printSingleStudentCard('${pairDomId}')" style="background:#16a34a; color:#fff; border:1px solid rgba(255,255,255,0.35); border-radius:5px; padding:1px 6px; font-size:0.62rem; font-weight:700; cursor:pointer;">🖨️ Unitário</button>
         </div>
         <div class="id-card-header">
           <div style="max-width:74%;">
@@ -300,7 +385,31 @@ function renderStudentCards() {
           ${SEDUC_BRAND_BADGE_SVG}
           ${SALA_FUTURO_BADGE_SVG}
         </div>
-      </div>`;
+      </div>
+    `;
+
+    const backHtml = mode === 'duplex' ? `
+      <div class="student-id-card-back">
+        <div class="id-card-back-header">
+          <span>REGRAS DE USO DO EQUIPAMENTO</span>
+          <span>${yr}</span>
+        </div>
+        <div class="id-card-back-rules">
+          <ul>
+            <li><strong>Uso pedagógico:</strong> utilizar o equipamento exclusivamente para atividades escolares orientadas pelo professor.</li>
+            <li><strong>Cuidado e conservação:</strong> não remover etiquetas patrimoniais, não apoiar objetos pesados e manter as mãos limpas.</li>
+            <li><strong>Devolução obrigatória:</strong> devolver o aparelho ao final da aula no estado em que recebeu.</li>
+            <li><strong>Avaria ou extravio:</strong> comunicar imediatamente o professor, a Gestão ou o PROATI.</li>
+          </ul>
+        </div>
+        <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm; background:#f8fafc;">
+          ${SEDUC_BRAND_BADGE_SVG}
+          ${SALA_FUTURO_BADGE_SVG}
+        </div>
+      </div>
+    ` : '';
+
+    return `<div id="${pairDomId}" class="card-duplex-pair">${frontHtml}${backHtml}</div>`;
   }).join('');
 }
 
