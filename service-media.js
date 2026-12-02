@@ -81,11 +81,11 @@ function getInstitutionalBadgesHtml(school) {
 
   const seducHtml = seducSrc
     ? `<img src="${seducSrc}" alt="Secretaria da Educação" style="max-height:4.2mm; max-width:26mm; object-fit:contain; display:block;" />`
-    : `<span style="font-size:5.4pt; color:#64748b; font-style:italic;">[Sem logo SEDUC]</span>`;
+    : `<span style="font-size:5.2pt; color:#cbd5e1; font-weight:600;">SEDUC-SP</span>`;
 
   const sfHtml = sfSrc
     ? `<img src="${sfSrc}" alt="Sala do Futuro" style="max-height:4.2mm; max-width:26mm; object-fit:contain; display:block;" />`
-    : `<span style="font-size:5.4pt; color:#64748b; font-style:italic;">[Sem logo Sala do Futuro]</span>`;
+    : `<span style="font-size:5.2pt; color:#fde047; font-weight:700;">SALA DO FUTURO</span>`;
 
   return `${seducHtml}${sfHtml}`;
 }
@@ -102,21 +102,66 @@ function getInstitutionalBadgesHtml(school) {
       justify-content: center;
       page-break-inside: avoid;
     }
+    .student-id-card.blue-theme {
+      background: linear-gradient(160deg, #0f3d68 0%, #174e82 55%, #1e5b94 100%) !important;
+      border: 1.5px solid #071e46 !important;
+      color: #ffffff !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .student-id-card.blue-theme .id-card-header {
+      background: #071e46 !important;
+      border-bottom: 1.5px solid #fbbf24 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .student-id-card.blue-theme .id-card-school {
+      color: #fbbf24 !important;
+    }
+    .student-id-card.blue-theme .id-card-subtitle {
+      color: #e0f2fe !important;
+    }
+    .student-id-card.blue-theme .id-card-body {
+      color: #ffffff !important;
+    }
+    .student-id-card.blue-theme .id-card-details {
+      color: #f8fafc !important;
+    }
+    .student-id-card.blue-theme .id-card-name {
+      color: #fde047 !important;
+    }
+    .student-id-card.blue-theme .id-card-qr {
+      background: #ffffff !important;
+      border: 1.5px solid #bae6fd !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .student-id-card.blue-theme .id-card-footer {
+      background: rgba(255, 255, 255, 0.94) !important;
+      border-top: 1px solid #93c5fd !important;
+      color: #0f3d68 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
     .student-id-card-back {
       width: 85.6mm;
       height: 54mm;
-      border: 1.5px solid #0f3d68;
+      border: 1.5px solid #071e46;
       border-radius: 8px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      background: #ffffff;
+      background: linear-gradient(160deg, #0f3d68 0%, #174e82 55%, #1e5b94 100%);
+      color: #ffffff;
       page-break-inside: avoid;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     .id-card-back-header {
-      background: #0f3d68;
-      color: #ffffff;
+      background: #071e46;
+      color: #fbbf24;
+      border-bottom: 1.5px solid #fbbf24;
       padding: 1.8mm 3mm;
       font-size: 6.6pt;
       font-weight: 800;
@@ -125,17 +170,22 @@ function getInstitutionalBadgesHtml(school) {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
     .id-card-back-rules {
       padding: 1.8mm 3mm;
       font-size: 6.2pt;
       line-height: 1.28;
-      color: #0f172a;
+      color: #f8fafc;
       flex: 1;
       display: flex;
       flex-direction: column;
       justify-content: center;
       gap: 0.8mm;
+    }
+    .id-card-back-rules strong {
+      color: #fde047;
     }
     .id-card-back-rules ul {
       margin: 0;
@@ -150,6 +200,10 @@ function getInstitutionalBadgesHtml(school) {
       }
     }
     @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
       body.print-single-card #cardsContainer .card-duplex-pair:not(.is-printing-single) {
         display: none !important;
       }
@@ -192,7 +246,7 @@ function printSingleStudentCard(pairDomId) {
   }, 100);
 }
 
-function compressImageDataUrl(file, maxW = 240, maxH = 140, quality = 0.82) {
+function compressImageDataUrl(file, maxW = 240, maxH = 140) {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -408,7 +462,7 @@ function renderStudentCards() {
   if (!cls) return;
 
   const filtered = cls.students.filter(st => !q || st.name.toLowerCase().includes(q) || st.ra.includes(q));
-  document.getElementById('cardsCountInfo').textContent = `Exibindo ${filtered.length} carteirinha(s) (${mode === 'duplex' ? 'Frente + Verso' : 'Somente Frente'}).`;
+  document.getElementById('cardsCountInfo').textContent = `Exibindo ${filtered.length} carteirinha(s) (${mode === 'duplex' ? 'Frente + Verso' : 'Somente Frente'}) • Tema Azul Institucional.`;
 
   const container = document.getElementById('cardsContainer');
   container.className = 'cards-grid';
@@ -427,14 +481,14 @@ function renderStudentCards() {
     const savedPhoto = localStorage.getItem('sige_foto_' + raClean) || localStorage.getItem('sige_foto_' + raRaw) || '';
 
     const photoHtml = savedPhoto
-      ? `<img src="${savedPhoto}" class="sige-student-photo" title="Clique na foto para remover" style="width:17mm; height:21.5mm; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1; flex-shrink:0; cursor:pointer;" onclick="if(confirm('Deseja remover a foto deste aluno?')) removeStudentCardPhoto('${raClean}', '${raRaw}');" />`
+      ? `<img src="${savedPhoto}" class="sige-student-photo" title="Clique na foto para remover" style="width:17mm; height:21.5mm; object-fit:cover; border-radius:4px; border:1.5px solid #bae6fd; flex-shrink:0; cursor:pointer;" onclick="if(confirm('Deseja remover a foto deste aluno?')) removeStudentCardPhoto('${raClean}', '${raRaw}');" />`
       : '';
 
     const frontHtml = `
-      <div class="student-id-card" style="position:relative;">
+      <div class="student-id-card blue-theme" style="position:relative;">
         <div class="no-print" style="position:absolute; top:3px; right:4px; z-index:12; display:flex; gap:3px;">
-          <button type="button" title="Escolher foto individual para este aluno" onclick="pickSingleStudentPhoto('${raClean || raRaw}')" style="background:#0f172a; color:#fff; border:1px solid rgba(255,255,255,0.35); border-radius:5px; padding:1px 5px; font-size:0.62rem; font-weight:700; cursor:pointer;">📷 Foto</button>
-          <button type="button" title="Imprimir frente e verso deste aluno" onclick="printSingleStudentCard('${pairDomId}')" style="background:#16a34a; color:#fff; border:1px solid rgba(255,255,255,0.35); border-radius:5px; padding:1px 6px; font-size:0.62rem; font-weight:700; cursor:pointer;">🖨️ Unitário</button>
+          <button type="button" title="Escolher foto individual para este aluno" onclick="pickSingleStudentPhoto('${raClean || raRaw}')" style="background:#0f172a; color:#ffffff; border:1px solid #93c5fd; border-radius:5px; padding:1px 5px; font-size:0.62rem; font-weight:700; cursor:pointer;">📷 Foto</button>
+          <button type="button" title="Imprimir frente e verso deste aluno" onclick="printSingleStudentCard('${pairDomId}')" style="background:#0284c7; color:#ffffff; border:1px solid #e0f2fe; border-radius:5px; padding:1px 6px; font-size:0.62rem; font-weight:700; cursor:pointer;">🖨️ Unitário</button>
         </div>
         <div class="id-card-header">
           <div style="max-width:74%;">
@@ -452,7 +506,7 @@ function renderStudentCards() {
           </div>
           <div class="id-card-qr" style="width:21.5mm; height:21.5mm;">${generateRealQrSvg(`ALUNO|${school.cie}|${st.ra}`)}</div>
         </div>
-        <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm; background:#f8fafc;">
+        <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm;">
           ${badgesHtml}
         </div>
       </div>
@@ -472,7 +526,7 @@ function renderStudentCards() {
             <li><strong>Avaria ou extravio:</strong> comunicar imediatamente o professor, a Gestão ou o PROATI.</li>
           </ul>
         </div>
-        <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm; background:#f8fafc;">
+        <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm;">
           ${badgesHtml}
         </div>
       </div>
