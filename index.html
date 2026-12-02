@@ -71,12 +71,10 @@
     .bar-head { display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 600; margin-bottom: 4px; }
     .bar-track { background: #e2e8f0; height: 12px; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: var(--primary); border-radius: 999px; }
-
     .monthly-group-block { border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 14px; overflow: hidden; page-break-inside: avoid; }
     .monthly-group-head { background: #0f3d68; color: #fff; padding: 8px 12px; font-size: 0.86rem; font-weight: 700; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
     .monthly-group-table th { background: #f1f5f9; font-size: 0.78rem; padding: 6px 8px; }
     .monthly-group-table td { font-size: 0.8rem; padding: 6px 8px; }
-
     .labels-grid { display: grid; justify-content: center; margin-top: 14px; }
     .labels-grid.tpl-pimaco21 { grid-template-columns: repeat(3, 63.5mm); column-gap: 2.5mm; row-gap: 0mm; }
     .labels-grid.tpl-pimaco21 .label-item { width: 63.5mm; height: 38.1mm; }
@@ -89,7 +87,6 @@
     .labels-grid.tpl-pimaco14 .label-item { width: 99.1mm; height: 38.1mm; }
     .labels-grid.tpl-thermal { grid-template-columns: repeat(3, 60mm); gap: 4mm; }
     .labels-grid.tpl-thermal .label-item { width: 60mm; height: 40mm; }
-
     .label-item { border: 1px dashed #94a3b8; border-radius: 3px; padding: 1.8mm 2.2mm; display: flex; flex-direction: column; justify-content: space-between; background: #fff; overflow: hidden; page-break-inside: avoid; }
     .label-top-logo { width: 100%; height: 10.5mm; background: #071e46; display: flex; align-items: center; justify-content: center; border-radius: 2px; overflow: hidden; }
     .label-top-logo img { max-height: 9.8mm; max-width: 96%; object-fit: contain; }
@@ -99,4 +96,543 @@
     .label-info div { text-overflow: ellipsis; overflow: hidden; }
     .label-num { font-weight: 900; font-size: 8.6pt; margin-top: 1px; }
     .label-qr { width: 21mm; height: 21mm; padding: 1mm; background: #fff; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-    .label-qr svg { width: 100%; height: 10
+    .label-qr svg { width: 100%; height: 100%; display: block; }
+    .cards-grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 6mm; justify-content: center; margin-top: 14px; }
+    .student-id-card { width: 85.6mm; height: 54mm; border: 1.5px solid #0f3d68; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; background: #fff; page-break-inside: avoid; position: relative; }
+    .id-card-header { background: linear-gradient(135deg, #071e46, #0f3d68); color: #fff; padding: 2.2mm 3mm; display: flex; align-items: center; justify-content: space-between; height: 12mm; }
+    .id-card-header img { max-height: 8.5mm; max-width: 28mm; object-fit: contain; }
+    .id-card-school { font-size: 6.8pt; font-weight: 800; text-transform: uppercase; line-height: 1.15; color: #fbbf24; }
+    .id-card-subtitle { font-size: 5.8pt; color: #e2e8f0; }
+    .id-card-body { flex: 1; padding: 2.5mm 3mm; display: flex; align-items: center; justify-content: space-between; gap: 2.5mm; }
+    .id-card-details { flex: 1; overflow: hidden; font-size: 7.4pt; line-height: 1.32; color: #0f172a; }
+    .id-card-name { font-weight: 800; font-size: 8pt; color: #0f3d68; margin-bottom: 2px; }
+    .id-card-qr { width: 24mm; height: 24mm; flex-shrink: 0; border: 1px solid #cbd5e1; padding: 1.2mm; border-radius: 4px; background: #fff; display: flex; align-items: center; justify-content: center; }
+    .id-card-qr svg { width: 100%; height: 100%; display: block; }
+    .id-card-footer { background: #f1f5f9; border-top: 1px solid #cbd5e1; font-size: 5.8pt; color: #475569; text-align: center; padding: 1mm; font-weight: 600; }
+    .class-chip-box { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .class-chip { display: inline-flex; align-items: center; gap: 5px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 9px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin: 0; user-select: none; }
+    .class-chip input { width: auto; margin: 0; }
+    @media (max-width: 768px) {
+      .labels-grid, .cards-grid { grid-template-columns: 1fr !important; justify-items: center; }
+      header { padding: 10px 14px; }
+      .container { padding: 0 10px; margin: 12px auto; }
+      .card { padding: 14px; }
+    }
+    @media print {
+      @page { size: A4 portrait; margin: 12mm 7.2mm; }
+      body { background: #fff; margin: 0; }
+      header, nav, .no-print, #toastContainer { display: none !important; }
+      .container { max-width: 100%; margin: 0; padding: 0; }
+      .card { border: none; padding: 0; margin: 0 0 10px 0; }
+      .labels-grid { display: grid !important; margin-top: 0; }
+      .labels-grid.tpl-pimaco21 { grid-template-columns: repeat(3, 63.5mm) !important; column-gap: 2.5mm !important; }
+      .labels-grid.tpl-pimaco30 { grid-template-columns: repeat(3, 66.7mm) !important; column-gap: 2.5mm !important; }
+      .labels-grid.tpl-pimaco14 { grid-template-columns: repeat(2, 99.1mm) !important; column-gap: 4mm !important; }
+      .cards-grid { display: grid !important; grid-template-columns: repeat(2, 85.6mm) !important; margin-top: 0; }
+      .label-item { border: none; }
+      .print-header { display: block !important; margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 6px; }
+      body.print-monthly-pdf #tabReports > *:not(#monthlyPdfPrintSection) { display: none !important; }
+      body.print-monthly-pdf #monthlyPdfPrintSection { display: block !important; }
+    }
+    .print-header { display: none; }
+  </style>
+</head>
+<body>
+  <div id="toastContainer"></div>
+
+  <div id="authScreen" class="auth-wrapper">
+    <div class="auth-box">
+      <div style="text-align:center; margin-bottom:18px;">
+        <img id="loginSchoolLogo" class="login-school-logo hidden" alt="Logo da Escola" />
+        <span class="badge b-purple" style="margin-bottom:6px;">REDE ESTADUAL SEDUC-SP • SUPABASE POSTGRESQL</span>
+        <h2 style="margin:4px 0; color:var(--primary);">Controle de Equipamentos</h2>
+        <p style="margin:0; font-size:0.84rem; color:var(--muted);">
+          Docentes / PROATI: <strong>@prof.educacao.sp.gov.br</strong><br/>
+          Administrativo / Gestão: <strong>@educacao.sp.gov.br</strong>
+        </p>
+      </div>
+      <div style="margin-bottom:12px;">
+        <label>Unidade Escolar</label>
+        <div style="display:flex; gap:6px;">
+          <select id="loginSchoolSelect"></select>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openNewSchoolModal()">+ Escola</button>
+        </div>
+      </div>
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div style="margin-bottom:12px;">
+          <label>E-mail Institucional SEDUC</label>
+          <input type="email" id="loginEmail" placeholder="nome@prof.educacao.sp.gov.br ou @educacao.sp.gov.br" required />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label>Senha</label>
+          <input type="password" id="loginPassword" placeholder="Digite sua senha" required />
+        </div>
+        <div id="loginError" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:10px;"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Entrar no Sistema</button>
+      </form>
+      <div style="margin-top:16px; padding-top:14px; border-top:1px solid #e2e8f0; font-size:0.78rem; color:var(--muted);">
+        <strong>Acessos Iniciais (Escola Modelo):</strong><br/>
+        • <b>PROATI / Gestão:</b> <code>proati.escola@prof.educacao.sp.gov.br</code> | Senha: <code>Admin@123</code><br/>
+        • <b>Administrativo:</b> <code>administrativo.escola@educacao.sp.gov.br</code> | Senha: <code>Gestao@123</code><br/>
+        • <b>Professor:</b> <code>carlos.silva@prof.educacao.sp.gov.br</code> | Senha: <code>Prof@123</code>
+      </div>
+    </div>
+  </div>
+
+  <div id="forcePwdModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 style="margin-top:0; color:var(--primary);">🔒 Primeiro Acesso: Defina sua Nova Senha</h3>
+      <div style="margin-bottom:10px;"><label>Nova Senha</label><input type="password" id="newPwdInput" oninput="validatePwdUI()" /></div>
+      <div style="margin-bottom:10px;"><label>Confirmar Nova Senha</label><input type="password" id="confirmPwdInput" oninput="validatePwdUI()" /></div>
+      <ul class="pwd-rules">
+        <li id="ruleLen" class="no">Mínimo de 8 caracteres</li>
+        <li id="ruleCase" class="no">Letras maiúsculas e minúsculas</li>
+        <li id="ruleNum" class="no">Pelo menos 1 número (0-9)</li>
+        <li id="ruleSpec" class="no">Pelo menos 1 caractere especial (!@#$%&*)</li>
+        <li id="ruleMatch" class="no">As senhas coincidem</li>
+      </ul>
+      <button type="button" id="saveNewPwdBtn" class="btn btn-success" style="width:100%;" disabled onclick="confirmNewPassword()">Salvar Senha e Acessar</button>
+    </div>
+  </div>
+
+  <div id="newSchoolModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3>Cadastrar Nova Unidade Escolar</h3>
+      <div style="margin-bottom:10px;"><label>Nome Oficial da Escola *</label><input type="text" id="nsName" placeholder="Ex: E.E. Prof. João da Silva" /></div>
+      <div class="grid-2">
+        <div><label>Código CIE *</label><input type="text" id="nsCie" placeholder="Ex: 012345" /></div>
+        <div><label>Diretoria de Ensino</label><input type="text" id="nsDe" placeholder="Ex: Taboão da Serra" /></div>
+      </div>
+      <div style="margin:12px 0;"><label>E-mail do Gestor / PROATI *</label><input type="email" id="nsAdminEmail" placeholder="gestao.nome@educacao.sp.gov.br" /></div>
+      <div id="nsErrorMsg" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:8px;"></div>
+      <p style="font-size:0.8rem; color:var(--muted);">Senha aleatória gerada automaticamente (troca obrigatória no 1º acesso).</p>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('newSchoolModal')">Cancelar</button>
+        <button type="button" class="btn btn-primary" onclick="createSchool()">Criar Escola</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="incidentModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 id="incidentModalTitle" style="margin-top:0;">Registrar Ocorrência</h3>
+      <p id="incidentModalDesc" style="font-size:0.85rem; color:var(--muted);"></p>
+      <div style="margin-bottom:12px;"><label>Descrição / Observação *</label><input type="text" id="incidentNoteInput" /></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('incidentModal')">Cancelar</button>
+        <button type="button" class="btn btn-danger" onclick="confirmIncidentModal()">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="qrCameraModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="text-align:center;">
+      <h3 id="qrCameraTitle">📷 Leitor de QR Code</h3>
+      <video id="qrVideo" autoplay playsinline muted style="width:100%; max-height:280px; background:#000; border-radius:10px;"></video>
+      <canvas id="qrCanvas" class="hidden"></canvas>
+      <div id="qrScanStatus" style="margin:10px 0; font-weight:700; color:var(--primary);">Aguardando leitura...</div>
+      <button type="button" class="btn btn-danger" onclick="stopQrCamera()">Fechar Câmera</button>
+    </div>
+  </div>
+
+  <div id="appShell" class="hidden">
+    <header>
+      <div class="brand">
+        <img id="hdrSchoolLogo" class="header-school-logo hidden" alt="Logo da Escola" />
+        <div class="brand-badge">SIGE-TECH</div>
+        <div>
+          <div id="hdrSchoolName" style="font-weight:800; font-size:1.05rem;">Unidade Escolar</div>
+          <div id="hdrUserInfo" style="font-size:0.8rem; opacity:0.9;">Usuário • Função</div>
+        </div>
+      </div>
+      <div class="header-meta">
+        <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.18); color:#fff;" onclick="syncFromSupabase(true)">🔄 Sincronizar Banco</button>
+        <span id="connStatus" class="status-pill status-online">● Conectado</span>
+        <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.25); color:#fff;" onclick="logout()">Sair</button>
+      </div>
+    </header>
+
+    <nav id="mainNav">
+      <button type="button" id="tabBtnClassroom" class="active" onclick="switchTab('classroom')">📋 Controle em Sala</button>
+      <button type="button" id="tabBtnLive" onclick="switchTab('live')">📡 Posse Atual (Tempo Real)</button>
+      <button type="button" id="tabBtnInventory" class="hidden" onclick="switchTab('inventory')">📦 Inventário Geral</button>
+      <button type="button" id="tabBtnReports" class="hidden" onclick="switchTab('reports')">📊 Relatórios & Backup PDF</button>
+      <button type="button" id="tabBtnLabels" class="hidden" onclick="switchTab('labels')">🏷️ Etiquetas & QR Code</button>
+      <button type="button" id="tabBtnCards" class="hidden" onclick="switchTab('cards')">🪪 Carteirinhas (Opcional)</button>
+      <button type="button" id="tabBtnLogs" class="hidden" onclick="switchTab('logs')">🛡️ Log de Auditoria (12m)</button>
+      <button type="button" id="tabBtnAdmin" class="hidden" onclick="switchTab('admin')">⚙️ Administração (Gestão/PROATI)</button>
+    </nav>
+
+    <div class="container">
+      <section id="tabClassroom">
+        <div class="print-header"><strong id="printSchoolTitle">ESCOLA</strong><br/><span id="printMetaLine"></span></div>
+        <div id="otherTeachersAlert" class="live-banner hidden no-print"></div>
+        <div class="card no-print">
+          <div class="grid-4">
+            <div><label>Turma</label><select id="clsSelect" onchange="onClassroomClassChange()"></select></div>
+            <div><label>Data da Aula</label><input type="date" id="clsDate" onchange="renderClassroom()" /></div>
+            <div><label>Aula</label>
+              <select id="clsPeriod" onchange="renderClassroom()">
+                <option value="1ª Aula">1ª Aula</option><option value="2ª Aula">2ª Aula</option>
+                <option value="3ª Aula">3ª Aula</option><option value="4ª Aula">4ª Aula</option>
+                <option value="5ª Aula">5ª Aula</option><option value="6ª Aula">6ª Aula</option><option value="7ª Aula">7ª Aula</option>
+              </select>
+            </div>
+            <div><label>Professor da Aula</label><select id="clsTeacherSelect" onchange="renderClassroom()"></select></div>
+          </div>
+          <div style="margin-top:14px; padding-top:14px; border-top:1px dashed var(--border); display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+            <div style="flex:1; min-width:200px;">
+              <label>1. QR Code / Código / Nº Série do Equipamento</label>
+              <div style="display:flex; gap:5px;">
+                <input type="text" id="quickEqCode" placeholder="Bipe o QR ou digite Código / Série" onkeydown="if(event.key==='Enter') handleQuickScan()" />
+                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('equip')">📷</button>
+              </div>
+            </div>
+            <div style="flex:1; min-width:220px;">
+              <label>2. Carteirinha QR (Opcional) ou Nº Chamada / RA</label>
+              <div style="display:flex; gap:5px;">
+                <input type="text" id="quickStudentInput" placeholder="Bipe carteirinha OU digite Nº / RA" onkeydown="if(event.key==='Enter') handleQuickScan()" />
+                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('student')">🪪📷</button>
+              </div>
+            </div>
+            <button type="button" class="btn btn-accent" onclick="handleQuickScan()">⚡ Registrar / Devolver</button>
+            <button type="button" class="btn btn-success" onclick="returnAllPending()">✔ Devolver Todos</button>
+            <button type="button" class="btn btn-outline" onclick="printSimpleView()">🖨️ Imprimir</button>
+          </div>
+        </div>
+        <div class="grid-4" style="margin-bottom:16px;">
+          <div class="kpi"><div class="kpi-label">Alunos na Turma</div><div class="kpi-val" id="kpiTotalStudents">0</div></div>
+          <div class="kpi amber"><div class="kpi-label">Em Uso Nesta Aula</div><div class="kpi-val" id="kpiInUse">0</div></div>
+          <div class="kpi green"><div class="kpi-label">Devolvidos OK</div><div class="kpi-val" id="kpiReturned">0</div></div>
+          <div class="kpi red"><div class="kpi-label">Indisponíveis (Sala)</div><div class="kpi-val" id="kpiUnavailableGlobal">0</div></div>
+        </div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h3 style="margin:0;">Mapa de Equipamentos da Turma</h3>
+            <input type="text" id="studentFilter" placeholder="Filtrar aluno..." style="max-width:260px;" oninput="renderClassroom()" class="no-print" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th style="width:45px;">Nº</th><th>Aluno</th><th>RA</th><th>Marca / Modelo</th><th>Equipamento Livre</th><th>Status</th><th class="no-print">Ações</th></tr></thead>
+              <tbody id="classroomTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="tabLive" class="hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <h2 style="margin:0;">📡 Posse Atual de Equipamentos (Tempo Real)</h2>
+            <div style="display:flex; gap:8px;"><select id="liveBrandFilter" onchange="renderLivePosse()" style="width:240px;"></select><button type="button" class="btn btn-primary" onclick="syncFromSupabase(true)">🔄 Sincronizar</button></div>
+          </div>
+          <div class="grid-2" style="margin-bottom:18px;">
+            <div class="card" style="margin:0; background:#f8fafc;"><h3 style="font-size:1rem;">Professores em Sala Agora</h3><div id="liveByTeacherSummary"></div></div>
+            <div class="card" style="margin:0; background:#f8fafc;"><h3 style="font-size:1rem;">Saldo Livre (Equipamentos de Sala)</h3><div id="liveAvailabilitySummary"></div></div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Marca / Modelo</th><th>Nº</th><th>Código</th><th>Professor</th><th>Turma</th><th>Aula</th><th>Data</th><th>Aluno</th><th>Situação</th></tr></thead>
+              <tbody id="livePosseTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="tabInventory" class="hidden">
+        <div class="card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <h2 style="margin:0;">📦 Inventário Geral (5 Situações Patrimoniais)</h2>
+            <div style="display:flex; gap:8px;"><button type="button" class="btn btn-success" onclick="exportInventoryCSV()">📥 CSV</button><button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ PDF</button></div>
+          </div>
+          <div class="grid-4" style="margin-top:12px;">
+            <div><label>Situação</label><select id="invStatusFilter" onchange="renderGeneralInventory()"><option value="ALL">Todas</option><option value="disponivel">🟢 Disponível</option><option value="em_uso">🟡 Em Uso</option><option value="manutencao">🟣 Manutenção</option><option value="danificado">🔴 Danificado</option><option value="desaparecido">⚫ Desaparecido</option></select></div>
+            <div><label>Destino</label><select id="invUsageFilter" onchange="renderGeneralInventory()"><option value="ALL">Todos</option><option value="CLASSROOM">Somente Sala de Aula</option><option value="FIXED">Somente Fixos / Adm</option></select></div>
+            <div><label>Marca / Modelo</label><select id="invBrandFilter" onchange="renderGeneralInventory()"></select></div>
+            <div><label>Buscar</label><input type="text" id="invGeneralSearch" placeholder="Código, série, depto..." oninput="renderGeneralInventory()" /></div>
+          </div>
+        </div>
+        <div class="grid-5" style="margin-bottom:16px;">
+          <div class="kpi green"><div class="kpi-label">Disponíveis</div><div class="kpi-val" id="cntInvAvail">0</div></div>
+          <div class="kpi amber"><div class="kpi-label">Em Uso</div><div class="kpi-val" id="cntInvInUse">0</div></div>
+          <div class="kpi purple"><div class="kpi-label">Manutenção</div><div class="kpi-val" id="cntInvMaint">0</div></div>
+          <div class="kpi red"><div class="kpi-label">Danificados</div><div class="kpi-val" id="cntInvDamaged">0</div></div>
+          <div class="kpi dark"><div class="kpi-label">Desaparecidos</div><div class="kpi-val" id="cntInvMissing">0</div></div>
+        </div>
+        <div class="card"><div class="table-wrap"><table><thead><tr><th>Código</th><th>Nº</th><th>Equipamento</th><th>Depto</th><th>Patrimônio / Série</th><th>Situação</th><th>Observação / Portador</th><th class="no-print">Alterar</th></tr></thead><tbody id="invGeneralTbody"></tbody></table></div></div>
+      </section>
+
+      <section id="tabReports" class="hidden">
+        <div class="card no-print" style="border-left: 5px solid var(--purple); background: #faf5ff;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 style="margin:0; color:var(--purple);">📑 Backup Mensal em PDF — Utilização por Turma, Aula, Professor e Aluno</h2>
+              <p style="margin:4px 0 0; font-size:0.84rem; color:#475569;">
+                Histórico armazenado por <strong>12 meses</strong> (<span id="retentionStatsBadge">0 registros ativos</span>).
+              </p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-purple" onclick="generateMonthlyPdfBackup()">📄 Gerar Backup Mensal em PDF</button>
+              <button type="button" class="btn btn-success" onclick="exportMonthlyCSV()">📥 Exportar Mês (.CSV)</button>
+            </div>
+          </div>
+          <div class="grid-4" style="margin-top:12px;">
+            <div><label>Mês / Ano</label><input type="month" id="repMonthPicker" onchange="onMonthPickerChange()" /></div>
+            <div><label>Turma</label><select id="repClassFilter" onchange="renderReports()"><option value="ALL">Todas</option></select></div>
+            <div><label>Professor</label><select id="repTeacherFilter" onchange="renderReports()"><option value="ALL">Todos</option></select></div>
+            <div><label>Marca</label><select id="repBrandFilter" onchange="renderReports()"><option value="ALL">Todas</option></select></div>
+          </div>
+        </div>
+
+        <div class="grid-4 no-print" style="margin-bottom:16px;">
+          <div class="kpi"><div class="kpi-label">Retiradas no Mês</div><div class="kpi-val" id="repTotalLoans">0</div></div>
+          <div class="kpi purple"><div class="kpi-label">Mais Utilizado</div><div class="kpi-val" id="repTopBrand" style="font-size:1.15rem;">-</div></div>
+          <div class="kpi green"><div class="kpi-label">Taxa Devolução OK</div><div class="kpi-val" id="repOkRate">100%</div></div>
+          <div class="kpi amber"><div class="kpi-label">Aulas Atendidas</div><div class="kpi-val" id="repTotalSessions">0</div></div>
+        </div>
+
+        <div class="grid-2 no-print">
+          <div class="card"><h3>Uso por Marca / Modelo no Mês</h3><div id="chartBrands"></div></div>
+          <div class="card"><h3>Uso por Professor no Mês</h3><div id="chartTeachers"></div></div>
+        </div>
+
+        <div id="monthlyPdfPrintSection" class="card">
+          <div id="monthlyPdfHeader" style="border-bottom:2px solid #0f3d68; padding-bottom:10px; margin-bottom:14px;">
+            <strong style="font-size:1.05rem; color:#0f3d68;" id="monthlyPdfSchoolTitle">UNIDADE ESCOLAR</strong><br/>
+            <span style="font-size:0.86rem; color:#334155;" id="monthlyPdfSubtitle">Relatório Mensal de Utilização de Equipamentos</span>
+          </div>
+          <div id="monthlyGroupedContainer"></div>
+          <div id="monthlyPaginationBar" class="no-print" style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;"></div>
+        </div>
+      </section>
+
+      <section id="tabLabels" class="hidden">
+        <div class="card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <h2 style="margin:0;">🏷️ Gerador de Etiquetas Patrimoniais com Nº de Série e QR Code</h2>
+              <p style="margin:4px 0 0; font-size:0.84rem; color:var(--muted);">QR Code com Código + Número de Série.</p>
+            </div>
+            <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Etiquetas</button>
+          </div>
+          <div class="grid-4" style="margin-top:14px;">
+            <div>
+              <label>Modelo de Folha</label>
+              <select id="lblTemplateSelect" onchange="renderLabels()">
+                <option value="pimaco21">Pimaco 21/folha (3×7 • 63,5×38,1mm)</option>
+                <option value="pimaco30">Pimaco 30/folha (3×10 • 66,7×25,4mm)</option>
+                <option value="pimaco14">Pimaco 14/folha Larga (2×7 • 99,1×38,1mm)</option>
+                <option value="thermal">Etiqueta Térmica / Individual (60×40mm)</option>
+              </select>
+            </div>
+            <div><label>Marca / Equipamento</label><select id="lblBrandFilter" onchange="renderLabels()"></select></div>
+            <div><label>Departamento / Setor</label><select id="lblDeptFilter" onchange="renderLabels()"></select></div>
+            <div><label>Logo da Escola</label><input type="file" accept="image/*" onchange="uploadSchoolLogo(event)" /></div>
+          </div>
+          <div class="grid-4" style="margin-top:10px;">
+            <div><label>Nº Inicial (1-1000)</label><input type="number" id="lblNumStart" min="1" max="1000" value="1" onchange="renderLabels()" /></div>
+            <div><label>Nº Final (1-1000)</label><input type="number" id="lblNumEnd" min="1" max="1000" value="42" onchange="renderLabels()" /></div>
+            <div><label>Pular Etiquetas Usadas</label><input type="number" id="lblSkipSlots" min="0" max="29" value="0" onchange="renderLabels()" /></div>
+            <div><label>Buscar Série / Patrimônio</label><input type="text" id="lblSerialSearch" placeholder="Ex: 09X09QCW..." oninput="renderLabels()" /></div>
+          </div>
+        </div>
+        <div class="card">
+          <div id="labelsCountInfo" class="no-print" style="font-size:0.85rem; font-weight:600; color:var(--muted);"></div>
+          <div id="labelsContainer" class="labels-grid tpl-pimaco21"></div>
+        </div>
+      </section>
+
+      <section id="tabCards" class="hidden">
+        <div class="card no-print">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <h2 style="margin:0;">🪪 Carteirinha de Estudante com QR Code (Opcional)</h2>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
+              <label style="display:inline-flex; align-items:center; gap:6px; background:#0284c7; color:#fff; padding:8px 14px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; margin:0;">
+                📁 Carregar Pasta de Fotos (por RA)
+                <input type="file" id="folderPhotosInput" webkitdirectory directory multiple accept="image/*" style="display:none;" onchange="handleBatchOrSingleRaPhotos(this.files); this.value='';" />
+              </label>
+              <label style="display:inline-flex; align-items:center; gap:6px; background:#0f172a; color:#fff; padding:8px 14px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; margin:0;">
+                📷 Foto Individual (por RA)
+                <input type="file" id="singlePhotoInput" accept="image/*" multiple style="display:none;" onchange="handleBatchOrSingleRaPhotos(this.files); this.value='';" />
+              </label>
+              <span id="folderPhotosStatus" style="font-size:0.8rem; color:#475569; font-weight:600;"></span>
+              <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Carteirinhas</button>
+            </div>
+          </div>
+          <div class="grid-4" style="margin-top:14px;">
+            <div><label>Turma</label><select id="cardClassSelect" onchange="renderStudentCards()"></select></div>
+            <div><label>Filtrar Aluno</label><input type="text" id="cardStudentSearch" placeholder="Nome ou RA..." oninput="renderStudentCards()" /></div>
+            <div><label>Ano Letivo</label><input type="text" id="cardSchoolYear" value="2026" oninput="renderStudentCards()" /></div>
+            <div>
+              <label>Logo da Escola</label>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <input type="file" id="schoolLogoInput" accept="image/*" onchange="uploadSchoolLogo(event)" />
+                <button type="button" id="btnRemoveSchoolLogo" style="background:#dc2626; color:#fff; border:none; border-radius:6px; padding:5px 10px; font-size:0.78rem; font-weight:600; cursor:pointer;" onclick="if(confirm('Deseja remover o logo da escola?')) removeSchoolLogo();">
+                  🗑️ Remover Logo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div id="cardsCountInfo" class="no-print" style="font-size:0.85rem; font-weight:600; color:var(--muted);"></div>
+          <div id="cardsContainer" class="cards-grid"></div>
+        </div>
+      </section>
+
+      <section id="tabLogs" class="hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h2 style="margin:0;">🛡️ Log de Auditoria (Retenção de 12 Meses)</h2>
+            <div style="display:flex; gap:8px;" class="no-print"><input type="text" id="logSearchInput" placeholder="Buscar..." oninput="renderLogs()" style="width:240px;" /><button type="button" class="btn btn-success" onclick="exportLogsCSV()">📥 CSV</button></div>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Data/Hora</th><th>Ação</th><th>Equipamento</th><th>Aluno</th><th>Turma/Aula</th><th>Responsável</th><th>Detalhes</th></tr></thead><tbody id="logsTbody"></tbody></table></div>
+        </div>
+      </section>
+
+      <section id="tabAdmin" class="hidden">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Professores & Usuários (CSV)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('equipments')">📱 Equipamentos (CSV / 1-1000)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('classes')">🎓 Turmas & Alunos (CSV SED)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('sync')">🗄️ Banco Supabase & Backup</button>
+        </div>
+
+        <div id="adminSubUsers" class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="margin:0;">Professores & Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
+            <button type="button" class="btn btn-outline btn-sm" onclick="downloadUsersTemplateCSV()">⬇️ Modelo CSV</button>
+          </div>
+          <div class="grid-4" style="margin:12px 0;">
+            <div><label>Nome Completo *</label><input type="text" id="usrName" placeholder="Ex: Prof. Maria Oliveira" /></div>
+            <div><label>E-mail SEDUC *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
+            <div><label>Função</label><select id="usrRole" onchange="toggleNewUserClassPicker()"><option value="professor">Professor (@prof)</option><option value="administrativo">Administrativo (@educacao)</option><option value="gestao">Gestão Escolar</option><option value="proati">PROATI (Admin)</option></select></div>
+            <div><label>Senha Aleatória 1º Acesso</label><input type="text" id="usrTempPwd" readonly style="background:#f8fafc; font-weight:700;" /></div>
+          </div>
+
+          <div id="newUserClassesWrap" style="margin-bottom:12px; padding:10px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
+            <label style="margin-bottom:6px; color:var(--primary);">🎓 Turmas autorizadas para este professor (visualizará apenas estas turmas):</label>
+            <div id="newUserClassesCheckboxes" class="class-chip-box"></div>
+          </div>
+
+          <button type="button" class="btn btn-primary" onclick="addUser()">+ Incluir Professor / Usuário</button>
+
+          <div class="import-box">
+            <h4>📥 Importar CSV ou Planilha Google (Professores e Administrativo)</h4>
+            <div class="grid-2">
+              <div>
+                <label>Arquivo .CSV</label><input type="file" accept=".csv,.txt" onchange="handleUsersCsvUpload(event)" />
+                <label style="margin-top:8px;">Link CSV Planilha Google</label>
+                <div style="display:flex; gap:6px;"><input type="url" id="googleSheetUsersUrl" /><button type="button" class="btn btn-accent btn-sm" onclick="importUsersFromGoogleUrl()">Importar</button></div>
+              </div>
+              <div>
+                <label>Colar da Planilha (Nome | E-mail | Função)</label>
+                <textarea id="bulkUsersText" rows="3"></textarea>
+                <button type="button" class="btn btn-success btn-sm" style="margin-top:6px;" onclick="importUsersFromPaste()">Processar Colagem</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-wrap" style="margin-top:16px;">
+            <table>
+              <thead><tr><th>Nome e Turmas Vinculadas</th><th>E-mail</th><th>Função</th><th>Situação / Acesso</th><th>1º Acesso</th><th>Ações (Resetar Senha • Bloquear • Excluir)</th></tr></thead>
+              <tbody id="usersTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adminSubEquipments" class="card hidden">
+          <h3>Importar RELAÇÃO DE EQUIPAMENTOS (.CSV) ou Gerar em Lote (1-1000)</h3>
+          <div class="import-box" style="margin-bottom:16px;">
+            <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <h4 style="margin:0;">📥 Importar Planilha de Equipamentos da Escola (.CSV)</h4>
+              <label style="display:inline-flex; align-items:center; gap:6px; margin:0;"><input type="checkbox" id="impOnlyClassroom" style="width:auto;" /> Somente sala de aula</label>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+              <input type="file" accept=".csv,.txt" onchange="handleEquipmentsCsvUpload(event)" style="max-width:400px;" />
+              <label style="display:inline-flex; align-items:center; gap:6px; margin:0;"><input type="checkbox" id="impReplaceAllEquips" style="width:auto;" /> Substituir inventário atual</label>
+            </div>
+          </div>
+          <div class="grid-4" style="margin-bottom:10px;">
+            <div><label>Categoria</label><select id="eqCategory"><option value="CHROMEBOOK">Chromebook</option><option value="NETBOOK">Netbook</option><option value="NOTEBOOK">Notebook</option><option value="TABLETE">Tablete</option><option value="CELULAR">Celular</option><option value="COMPUTADOR">Computador Fixo</option></select></div>
+            <div><label>Marca / Modelo</label><input type="text" id="eqBrand" placeholder="Ex: CHROMEBOOK SAMSUNG XE310XBA" /></div>
+            <div><label>Prefixo</label><input type="text" id="eqPrefix" placeholder="Ex: CHR-XBA" /></div>
+            <div><label>Prefixo Patrimônio</label><input type="text" id="eqPatPrefix" placeholder="PAT-" /></div>
+          </div>
+          <div class="grid-4" style="margin-bottom:12px;">
+            <div><label>Nº Inicial (1-1000)</label><input type="number" id="eqStartNum" min="1" max="1000" value="1" /></div>
+            <div><label>Nº Final (1-1000)</label><input type="number" id="eqEndNum" min="1" max="1000" value="20" /></div>
+            <div><label>Prefixo Série</label><input type="text" id="eqSerialPrefix" placeholder="SN-" /></div>
+            <div style="display:flex; align-items:flex-end;"><button type="button" class="btn btn-success" style="width:100%;" onclick="batchCreateEquipments()">⚡ Gerar Lote</button></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin:12px 0 8px;"><strong>Total: <span id="invTotalCount">0</span></strong><input type="text" id="invSearchInput" placeholder="Buscar..." oninput="renderInventoryAdmin()" style="max-width:260px;" /></div>
+          <div class="table-wrap" style="max-height:400px;"><table><thead><tr><th>Código</th><th>Nº</th><th>Marca/Modelo</th><th>Depto</th><th>Sala?</th><th>Patrimônio/Série</th><th>Status</th><th>Ações</th></tr></thead><tbody id="invAdminTbody"></tbody></table></div>
+        </div>
+
+        <div id="adminSubClasses" class="card hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <h3 style="margin:0;">Turmas & Alunos (Importar CSV SED / Planilha Google)</h3>
+            <button type="button" class="btn btn-outline btn-sm" onclick="downloadStudentsTemplateCSV()">⬇️ Modelo CSV</button>
+          </div>
+          <div class="import-box" style="margin-bottom:16px;">
+            <div class="grid-2">
+              <div>
+                <label>Nome da Turma (para arquivo SED)</label><input type="text" id="csvDefaultClassName" placeholder="Ex: 1ª Série A Manhã" />
+                <label style="margin-top:8px;">Arquivo .CSV SED</label><input type="file" accept=".csv,.txt" onchange="handleStudentsCsvUpload(event)" />
+              </div>
+              <div>
+                <label>Link CSV Planilha Google</label>
+                <div style="display:flex; gap:6px;"><input type="url" id="googleSheetStudentsUrl" /><button type="button" class="btn btn-accent btn-sm" onclick="importStudentsFromGoogleUrl()">Importar</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label>Nome Nova Turma</label><input type="text" id="newClassName" />
+              <label style="margin-top:8px;">Colar Lista (Nome | RA | DG | UF)</label><textarea id="bulkStudentsText" rows="5"></textarea>
+              <button type="button" class="btn btn-primary" style="margin-top:8px;" onclick="importClassStudents()">Salvar Turma</button>
+            </div>
+            <div><h4>Turmas Ativas</h4><div id="adminClassesList"></div></div>
+          </div>
+        </div>
+
+        <div id="adminSubSync" class="card hidden">
+          <h3>🗄️ Conexão Banco de Dados Relacional (Supabase PostgreSQL) & Backup</h3>
+          <p style="font-size:0.84rem; color:var(--muted);">
+            Configure a <strong>Project URL</strong> e a <strong>anon public key</strong> do seu projeto Supabase para sincronizar todas as tabelas em tempo real.
+          </p>
+          <div class="grid-2" style="margin-bottom:12px;">
+            <div>
+              <label>Supabase Project URL</label>
+              <input type="url" id="sbUrlInput" placeholder="https://seu-projeto.supabase.co" />
+            </div>
+            <div>
+              <label>Supabase Anon Public Key</label>
+              <input type="text" id="sbKeyInput" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" onclick="saveSupabaseConfig()">💾 Salvar Chaves e Conectar</button>
+            <button type="button" class="btn btn-accent" onclick="pushFullSchoolToSupabase()">⬆️ Enviar Dados Locais para o Supabase</button>
+            <button type="button" class="btn btn-success" onclick="exportBackupJSON()">⬇️ Backup Completo (.JSON)</button>
+            <label class="btn btn-outline" style="margin:0; cursor:pointer;">⬆️ Restaurar JSON<input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" /></label>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="service-db.js?v=13"></script>
+  <script src="service-auth.js?v=13"></script>
+  <script src="service-classroom.js?v=13"></script>
+  <script src="service-inventory.js?v=13"></script>
+  <script src="service-media.js?v=13"></script>
+  <script>
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadState();
+      renderSchoolSelector();
+      if (hasSupabase()) await syncFromSupabase(false);
+    });
+  </script>
+</body>
+</html>
