@@ -2,13 +2,8 @@ let monthlyPage = 1;
 const MONTHLY_GROUPS_PER_PAGE = 25;
 const SYSTEM_PUBLIC_URL = 'https://sigetechescolas2026.github.io/controle-equipamentos/';
 
-function buildCredentialsEmailPayload(school, user, tempPwd, isReset = false) {
-  const subject = isReset
-    ? `SIGE-Tech (${school.name}) | Nova Senha Temporária de Acesso`
-    : `SIGE-Tech (${school.name}) | Credenciais de Primeiro Acesso`;
-
-  const body =
-`Olá, ${user.name}!
+function buildCredentialsMessage(school, user, tempPwd, isReset = false) {
+  return `Olá, ${user.name}!
 
 ${isReset ? 'Sua senha no sistema de Controle de Equipamentos (SIGE-Tech) foi redefinida.' : 'Seu cadastro no sistema de Controle de Equipamentos (SIGE-Tech) foi realizado.'}
 
@@ -17,18 +12,12 @@ ${isReset ? 'Sua senha no sistema de Controle de Equipamentos (SIGE-Tech) foi re
 • E-mail de login: ${user.email}
 • Senha temporária: ${tempPwd}
 
-Observação: No primeiro acesso, o sistema solicitará automaticamente a criação de uma nova senha forte (não é permitido repetir nenhuma das últimas 3 senhas utilizadas).
-
-Atenciosamente,
-Gestão / PROATI — ${school.name}`;
-
-  const mailtoUrl = `mailto:${encodeURIComponent(user.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  return { subject, body, mailtoUrl };
+Observação: No primeiro acesso, o sistema solicitará automaticamente a criação de uma nova senha forte (não é permitido repetir nenhuma das últimas 3 senhas utilizadas).`;
 }
 
-function openCredentialsDispatchModal(user, tempPwd, isReset = false, autoLaunchMailto = true) {
+function openCredentialsModal(user, tempPwd, isReset = false) {
   const school = getSchool();
-  const payload = buildCredentialsEmailPayload(school, user, tempPwd, isReset);
+  const fullMessage = buildCredentialsMessage(school, user, tempPwd, isReset);
 
   let modal = document.getElementById('credentialsDispatchModal');
   if (!modal) {
@@ -39,36 +28,46 @@ function openCredentialsDispatchModal(user, tempPwd, isReset = false, autoLaunch
   }
 
   modal.innerHTML = `
-    <div class="modal-box" style="max-width:560px;">
+    <div class="modal-box" style="max-width:540px;">
       <h3 style="margin-top:0; color:var(--primary);">
-        ${isReset ? '🔑 Nova Senha Gerada' : '✅ Usuário Cadastrado'} — Envio de Credenciais
+        ${isReset ? '🔑 Senha Temporária Gerada (Reset)' : '✅ Usuário Cadastrado com Sucesso'}
       </h3>
-      <p style="font-size:0.85rem; color:var(--muted); margin-top:-4px;">
-        Troca obrigatória no 1º acesso ativada para <strong>${user.name}</strong> (<code>${user.email}</code>).
+      <p style="font-size:0.86rem; color:#334155; margin-top:-4px;">
+        Usuário: <strong>${user.name}</strong> (<code>${user.email}</code>)<br/>
+        <span style="color:var(--warning); font-weight:600;">Troca obrigatória por nova senha forte no 1º acesso.</span>
       </p>
-      <div style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:12px;">
-        <div style="font-size:0.78rem; color:var(--muted); font-weight:700;">SENHA TEMPORÁRIA GERADA:</div>
-        <div style="font-size:1.25rem; font-weight:800; color:var(--primary); letter-spacing:0.5px; margin-top:2px;">${tempPwd}</div>
+
+      <div style="background:#eff6ff; border:2px solid var(--primary); border-radius:10px; padding:12px 14px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div>
+          <div style="font-size:0.75rem; color:var(--muted); font-weight:700; text-transform:uppercase;">Senha Temporária Gerada:</div>
+          <div id="credOnlyPasswordText" style="font-size:1.45rem; font-weight:900; color:var(--primary); letter-spacing:1px; font-family:monospace;">${tempPwd}</div>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" onclick="copyOnlyTempPassword()">📋 Copiar Senha</button>
       </div>
-      <div style="margin-bottom:12px;">
-        <label>Mensagem pronta para envio (E-mail ou WhatsApp):</label>
-        <textarea id="credMessagePreview" rows="9" readonly style="font-size:0.82rem; background:#f8fafc;">${payload.body}</textarea>
+
+      <div style="margin-bottom:14px;">
+        <label>Mensagem completa pronta para enviar ao usuário (WhatsApp / E-mail):</label>
+        <textarea id="credMessagePreview" rows="8" readonly style="font-size:0.82rem; background:#f8fafc;">${fullMessage}</textarea>
       </div>
+
       <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
-        <a id="credMailtoAnchor" href="${payload.mailtoUrl}" class="btn btn-primary" style="text-decoration:none;">📧 Abrir E-mail Pronto (mailto:)</a>
-        <button type="button" class="btn btn-success" onclick="copyCredentialsMessage()">📋 Copiar Mensagem</button>
+        <button type="button" class="btn btn-success" onclick="copyCredentialsMessage()">📋 Copiar Mensagem Completa</button>
         <button type="button" class="btn btn-outline" onclick="closeModal('credentialsDispatchModal')">Fechar</button>
       </div>
     </div>
   `;
   modal.classList.remove('hidden');
+}
 
-  if (autoLaunchMailto) {
-    setTimeout(() => {
-      try {
-        window.location.href = payload.mailtoUrl;
-      } catch (e) {}
-    }, 150);
+async function copyOnlyTempPassword() {
+  const el = document.getElementById('credOnlyPasswordText');
+  if (!el) return;
+  const pwd = el.textContent.trim();
+  try {
+    await navigator.clipboard.writeText(pwd);
+    notify(`Senha "${pwd}" copiada!`, 'success');
+  } catch (e) {
+    notify(`Senha temporária: ${pwd}`, 'info');
   }
 }
 
@@ -77,7 +76,7 @@ async function copyCredentialsMessage() {
   if (!ta) return;
   try {
     await navigator.clipboard.writeText(ta.value);
-    notify('Mensagem com link e senha copiada para a área de transferência!', 'success');
+    notify('Mensagem completa copiada para enviar ao usuário!', 'success');
   } catch (e) {
     ta.select();
     document.execCommand('copy');
@@ -328,7 +327,7 @@ async function addUser() {
     password: encodeUserPasswordForDb(uObj), active: true, must_change_pwd: true
   }]);
 
-  openCredentialsDispatchModal(uObj, pwd, false, true);
+  openCredentialsModal(uObj, pwd, false);
   notify(`Usuário incluído! Senha temporária: ${pwd}`, 'success');
 }
 
@@ -359,9 +358,9 @@ async function processUsersRows(rows) {
   renderUsersAdmin();
   await sbUpsert('users', toSync);
   if (generatedList.length) {
-    prompt('Senhas aleatórias geradas (troca obrigatória no 1º acesso):', generatedList.join(' | '));
+    prompt('Senhas temporárias geradas (troca obrigatória no 1º acesso):', generatedList.join(' | '));
   }
-  notify(`${toSync.length} usuário(s) importado(s) com senha aleatória!`, 'success');
+  notify(`${toSync.length} usuário(s) importado(s)!`, 'success');
 }
 
 function handleUsersCsvUpload(ev) { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = e => { processUsersRows(parseDelimitedText(e.target.result)); ev.target.value = ''; }; r.readAsText(f, 'UTF-8'); }
@@ -415,7 +414,7 @@ function renderUsersAdmin() {
       <td>${statusBadge}</td>
       <td>${u.mustChangePwd ? 'Troca Obrigatória' : 'OK'}</td>
       <td style="white-space:nowrap;">
-        <button type="button" class="btn btn-outline btn-sm" onclick="resetUserPassword('${u.id}')">🔑 Resetar & Enviar E-mail</button>
+        <button type="button" class="btn btn-primary btn-sm" onclick="resetUserPassword('${u.id}')">🔑 Resetar Senha</button>
         ${u.id !== state.currentUser.id ? `
           <button type="button" class="btn ${blockBtnClass} btn-sm" onclick="toggleUserActive('${u.id}')">${blockBtnLabel}</button>
           <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">🗑️ Excluir</button>
@@ -429,7 +428,7 @@ async function resetUserPassword(id) {
   const s = getSchool();
   const u = s.users.find(x => x.id === id);
   if (!u) return;
-  if (!confirm(`Gerar nova senha aleatória e abrir o e-mail para ${u.name} (${u.email})?`)) return;
+  if (!confirm(`Gerar nova senha temporária para ${u.name} (${u.email})? A troca será obrigatória no próximo acesso.`)) return;
 
   const newRandPwd = generateRandomPassword(10);
   const prevHistory = Array.isArray(u.passwordHistory) ? u.passwordHistory : [];
@@ -439,7 +438,7 @@ async function resetUserPassword(id) {
 
   saveStateLocalOnly();
   renderUsersAdmin();
-  addAuditLog('RESET DE SENHA', '-', u.name, '-', `Nova senha aleatória gerada para ${u.email}`);
+  addAuditLog('RESET DE SENHA', '-', u.name, '-', `Senha temporária gerada na tela para ${u.email}`);
 
   await sbUpsert('users', [{
     id: u.id, school_id: s.id, name: u.name, email: u.email,
@@ -447,8 +446,8 @@ async function resetUserPassword(id) {
     active: u.active, must_change_pwd: true
   }]);
 
-  openCredentialsDispatchModal(u, newRandPwd, true, true);
-  notify(`Nova senha gerada para ${u.name}!`, 'success');
+  openCredentialsModal(u, newRandPwd, true);
+  notify(`Senha temporária gerada para ${u.name}: ${newRandPwd}`, 'success');
 }
 
 async function toggleUserActive(id) {
