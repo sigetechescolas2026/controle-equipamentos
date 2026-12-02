@@ -75,32 +75,20 @@ function generateRealQrSvg(text) {
   return `<svg viewBox="0 0 ${total} ${total}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/>${rects}</svg>`;
 }
 
-const SEDUC_BRAND_BADGE_SVG = `
-  <svg width="78" height="16" viewBox="0 0 156 32" xmlns="http://www.w3.org/2000/svg" style="display:block; flex-shrink:0;">
-    <rect x="0" y="2" width="28" height="28" rx="4" fill="#0f172a"/>
-    <rect x="3" y="5" width="22" height="4" fill="#dc2626"/>
-    <rect x="3" y="11" width="22" height="4" fill="#ffffff"/>
-    <rect x="3" y="17" width="22" height="4" fill="#0f172a"/>
-    <rect x="3" y="23" width="22" height="4" fill="#ffffff"/>
-    <text x="33" y="14" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="10.5" fill="#0f172a">SECRETARIA DA</text>
-    <text x="33" y="26" font-family="Segoe UI, Arial, sans-serif" font-weight="900" font-size="11.5" fill="#0f3d68">EDUCAÇÃO • SP</text>
-  </svg>
-`;
+function getInstitutionalBadgesHtml(school) {
+  const seducSrc = school?.seducLogoDataUrl || localStorage.getItem(`sige_seduc_logo_${school?.id || ''}`) || '';
+  const sfSrc = school?.salaFuturoLogoDataUrl || localStorage.getItem(`sige_sf_logo_${school?.id || ''}`) || '';
 
-const SALA_FUTURO_BADGE_SVG = `
-  <svg width="84" height="16" viewBox="0 0 168 32" xmlns="http://www.w3.org/2000/svg" style="display:block; flex-shrink:0;">
-    <defs>
-      <linearGradient id="sfGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-        <stop offset="0%" stop-color="#0284c7"/>
-        <stop offset="100%" stop-color="#7c3aed"/>
-      </linearGradient>
-    </defs>
-    <rect x="2" y="2" width="164" height="28" rx="14" fill="url(#sfGrad)"/>
-    <circle cx="18" cy="16" r="7" fill="#fbbf24"/>
-    <path d="M15 16 L17.5 18.5 L22 13.5" stroke="#0f172a" stroke-width="2" fill="none" stroke-linecap="round"/>
-    <text x="31" y="20" font-family="Segoe UI, Arial, sans-serif" font-weight="800" font-size="11.5" fill="#ffffff" letter-spacing="0.4">SALA DO FUTURO</text>
-  </svg>
-`;
+  const seducHtml = seducSrc
+    ? `<img src="${seducSrc}" alt="Secretaria da Educação" style="max-height:4.2mm; max-width:26mm; object-fit:contain; display:block;" />`
+    : `<span style="font-size:5.4pt; color:#64748b; font-style:italic;">[Sem logo SEDUC]</span>`;
+
+  const sfHtml = sfSrc
+    ? `<img src="${sfSrc}" alt="Sala do Futuro" style="max-height:4.2mm; max-width:26mm; object-fit:contain; display:block;" />`
+    : `<span style="font-size:5.4pt; color:#64748b; font-style:italic;">[Sem logo Sala do Futuro]</span>`;
+
+  return `${seducHtml}${sfHtml}`;
+}
 
 (function injectCardPrintStyles() {
   if (document.getElementById('cardDuplexPrintCss')) return;
@@ -204,7 +192,7 @@ function printSingleStudentCard(pairDomId) {
   }, 100);
 }
 
-function compressImageDataUrl(file, maxW = 180, maxH = 220, quality = 0.75) {
+function compressImageDataUrl(file, maxW = 240, maxH = 140, quality = 0.82) {
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -215,7 +203,7 @@ function compressImageDataUrl(file, maxW = 180, maxH = 220, quality = 0.75) {
         canvas.width = Math.round(img.width * ratio);
         canvas.height = Math.round(img.height * ratio);
         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
+        resolve(canvas.toDataURL('image/png'));
       };
       img.onerror = () => resolve(null);
       img.src = e.target.result;
@@ -225,10 +213,58 @@ function compressImageDataUrl(file, maxW = 180, maxH = 220, quality = 0.75) {
   });
 }
 
+async function uploadSeducOfficialLogo(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const imgData = await compressImageDataUrl(f, 240, 90);
+  if (!imgData) return;
+  const s = getSchool();
+  s.seducLogoDataUrl = imgData;
+  try { localStorage.setItem(`sige_seduc_logo_${s.id}`, imgData); } catch (_) {}
+  saveStateLocalOnly();
+  renderStudentCards();
+  notify('Logo da Secretaria da Educação atualizado!', 'success');
+}
+
+function removeSeducOfficialLogo() {
+  const s = getSchool();
+  s.seducLogoDataUrl = '';
+  localStorage.removeItem(`sige_seduc_logo_${s.id}`);
+  const inp = document.getElementById('seducLogoInput');
+  if (inp) inp.value = '';
+  saveStateLocalOnly();
+  renderStudentCards();
+  notify('Logo da Secretaria da Educação removido!', 'success');
+}
+
+async function uploadSalaFuturoOfficialLogo(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const imgData = await compressImageDataUrl(f, 240, 90);
+  if (!imgData) return;
+  const s = getSchool();
+  s.salaFuturoLogoDataUrl = imgData;
+  try { localStorage.setItem(`sige_sf_logo_${s.id}`, imgData); } catch (_) {}
+  saveStateLocalOnly();
+  renderStudentCards();
+  notify('Logo da Sala do Futuro atualizado!', 'success');
+}
+
+function removeSalaFuturoOfficialLogo() {
+  const s = getSchool();
+  s.salaFuturoLogoDataUrl = '';
+  localStorage.removeItem(`sige_sf_logo_${s.id}`);
+  const inp = document.getElementById('salaFuturoLogoInput');
+  if (inp) inp.value = '';
+  saveStateLocalOnly();
+  renderStudentCards();
+  notify('Logo da Sala do Futuro removido!', 'success');
+}
+
 async function uploadSchoolLogo(ev) {
   const f = ev.target.files[0];
   if (!f) return;
-  const compressed = await compressImageDataUrl(f, 200, 140, 0.82);
+  const compressed = await compressImageDataUrl(f, 200, 140);
   if (!compressed) return;
   const s = getSchool();
   s.logoDataUrl = compressed;
@@ -304,32 +340,65 @@ function renderLabels() {
   container.innerHTML = html;
 }
 
-function ensureCardSideSelector() {
+function ensureCardControls() {
   const yrInput = document.getElementById('cardSchoolYear');
-  if (!yrInput || document.getElementById('cardPrintSideSelect')) return;
-  const parentCol = yrInput.parentElement;
-  if (!parentCol) return;
+  if (!yrInput) return;
 
-  const wrap = document.createElement('div');
-  wrap.style.marginTop = '8px';
-  wrap.innerHTML = `
-    <label style="margin-bottom:3px;">Modo de Impressão</label>
-    <select id="cardPrintSideSelect" onchange="renderStudentCards()">
-      <option value="duplex">Frente e Verso (Com Regras de Uso)</option>
-      <option value="front">Somente Frente</option>
-    </select>
-  `;
-  parentCol.appendChild(wrap);
+  if (!document.getElementById('cardPrintSideSelect')) {
+    const parentCol = yrInput.parentElement;
+    if (parentCol) {
+      const wrap = document.createElement('div');
+      wrap.style.marginTop = '8px';
+      wrap.innerHTML = `
+        <label style="margin-bottom:3px;">Modo de Impressão</label>
+        <select id="cardPrintSideSelect" onchange="renderStudentCards()">
+          <option value="duplex">Frente e Verso (Com Regras de Uso)</option>
+          <option value="front">Somente Frente</option>
+        </select>
+      `;
+      parentCol.appendChild(wrap);
+    }
+  }
+
+  if (!document.getElementById('officialLogosUploaderBox')) {
+    const cardsCard = document.getElementById('cardsContainer')?.parentElement?.previousElementSibling;
+    if (cardsCard) {
+      const box = document.createElement('div');
+      box.id = 'officialLogosUploaderBox';
+      box.className = 'import-box no-print';
+      box.style.marginTop = '12px';
+      box.innerHTML = `
+        <h4 style="margin:0 0 8px; color:var(--primary);">🏛️ Logos Institucionais nas Carteirinhas (Arquivos do Computador)</h4>
+        <div class="grid-2">
+          <div>
+            <label>Secretaria da Educação (Arquivo do PC)</label>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <input type="file" id="seducLogoInput" accept="image/*" onchange="uploadSeducOfficialLogo(event)" />
+              <button type="button" class="btn btn-danger btn-sm" onclick="removeSeducOfficialLogo()">🗑️ Remover</button>
+            </div>
+          </div>
+          <div>
+            <label>Sala do Futuro (Arquivo do PC)</label>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <input type="file" id="salaFuturoLogoInput" accept="image/*" onchange="uploadSalaFuturoOfficialLogo(event)" />
+              <button type="button" class="btn btn-danger btn-sm" onclick="removeSalaFuturoOfficialLogo()">🗑️ Remover</button>
+            </div>
+          </div>
+        </div>
+      `;
+      cardsCard.appendChild(box);
+    }
+  }
 }
 
 function initCardsTab() {
-  ensureCardSideSelector();
+  ensureCardControls();
   document.getElementById('cardClassSelect').innerHTML = getSchool().classes.map(c => `<option value="${c.id}">${c.name} (${c.students.length} alunos)</option>`).join('');
   renderStudentCards();
 }
 
 function renderStudentCards() {
-  ensureCardSideSelector();
+  ensureCardControls();
   const school = getSchool();
   const cid = document.getElementById('cardClassSelect').value;
   const q = document.getElementById('cardStudentSearch').value.trim().toLowerCase();
@@ -348,6 +417,8 @@ function renderStudentCards() {
   const logoImg = school.logoDataUrl
     ? `<img src="${school.logoDataUrl}" alt="Logo" title="Clique no logo para remover" style="cursor:pointer;" onclick="if(confirm('Deseja remover o logo da escola das carteirinhas?')) removeSchoolLogo();" />`
     : '';
+
+  const badgesHtml = getInstitutionalBadgesHtml(school);
 
   container.innerHTML = filtered.map((st, idx) => {
     const raClean = String(st.ra || '').replace(/^0+/, '').toUpperCase();
@@ -382,8 +453,7 @@ function renderStudentCards() {
           <div class="id-card-qr" style="width:21.5mm; height:21.5mm;">${generateRealQrSvg(`ALUNO|${school.cie}|${st.ra}`)}</div>
         </div>
         <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm; background:#f8fafc;">
-          ${SEDUC_BRAND_BADGE_SVG}
-          ${SALA_FUTURO_BADGE_SVG}
+          ${badgesHtml}
         </div>
       </div>
     `;
@@ -403,8 +473,7 @@ function renderStudentCards() {
           </ul>
         </div>
         <div class="id-card-footer" style="display:flex; align-items:center; justify-content:space-between; padding:1mm 2.8mm; background:#f8fafc;">
-          ${SEDUC_BRAND_BADGE_SVG}
-          ${SALA_FUTURO_BADGE_SVG}
+          ${badgesHtml}
         </div>
       </div>
     ` : '';
@@ -437,7 +506,7 @@ function pickSingleStudentPhoto(ra) {
 directCardPhotoPicker.addEventListener('change', async (e) => {
   const file = e.target.files && e.target.files[0];
   if (!file || !pendingSingleCardRa) return;
-  const compressed = await compressImageDataUrl(file, 180, 220, 0.75);
+  const compressed = await compressImageDataUrl(file, 180, 220);
   if (compressed) {
     try {
       localStorage.setItem('sige_foto_' + pendingSingleCardRa, compressed);
@@ -460,7 +529,7 @@ async function handleBatchOrSingleRaPhotos(fileList) {
     const rawName = file.name.replace(/\.[^/.]+$/, '').trim();
     const ra = rawName.split(/[\s_-]+/)[0].replace(/^0+/, '').toUpperCase();
     if (!ra) continue;
-    const compressed = await compressImageDataUrl(file, 180, 220, 0.75);
+    const compressed = await compressImageDataUrl(file, 180, 220);
     if (compressed) {
       try {
         localStorage.setItem('sige_foto_' + ra, compressed);
