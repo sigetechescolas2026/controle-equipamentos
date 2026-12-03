@@ -25,6 +25,8 @@ let state = {
   schools: [],
   currentSchoolId: null,
   currentUser: null,
+  sessionUserId: null,
+  sessionActiveTab: null,
   pendingPwdUserId: null
 };
 
@@ -46,8 +48,17 @@ function safeSetStorage(k, v) {
   memoryFallback = v;
   try { window.localStorage.setItem(k, v); } catch (e) {
     pruneOldRecords12Months();
-    try { window.localStorage.setItem(k, JSON.stringify(state)); } catch (err) {}
+    try { window.localStorage.setItem(k, JSON.stringify(buildPersistableState())); } catch (err) {}
   }
+}
+
+function buildPersistableState() {
+  return {
+    ...state,
+    sessionUserId: state.currentUser ? state.currentUser.id : state.sessionUserId,
+    sessionActiveTab: state.currentUser ? activeTabName : state.sessionActiveTab,
+    currentUser: null
+  };
 }
 
 function generateRandomPassword(length = 10) {
@@ -132,7 +143,7 @@ function pruneOldRecords12Months() {
 
 function saveStateLocalOnly() {
   pruneOldRecords12Months();
-  safeSetStorage(STORAGE_KEY, JSON.stringify(state));
+  safeSetStorage(STORAGE_KEY, JSON.stringify(buildPersistableState()));
 }
 
 function loadState() {
@@ -141,7 +152,11 @@ function loadState() {
     try {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.schools) && parsed.schools.length > 0) {
-        state = parsed;
+        state = {
+          ...state,
+          ...parsed,
+          currentUser: null
+        };
         if (!state.sbUrl && DEFAULT_SUPABASE_URL) state.sbUrl = DEFAULT_SUPABASE_URL;
         if (!state.sbKey && DEFAULT_SUPABASE_ANON_KEY) state.sbKey = DEFAULT_SUPABASE_ANON_KEY;
         state.schools.forEach(sc => {
@@ -288,12 +303,16 @@ async function syncFromSupabase(manual = false) {
       }));
 
       const targetSchoolMeta = schoolsRows.find(s => s.id === state.currentSchoolId) || schoolsRows[0];
+      const existingLocalSchool = state.schools.find(x => x.id === targetSchoolMeta.id);
+
       const hydratedSchool = {
         id: targetSchoolMeta.id,
         name: targetSchoolMeta.name,
         cie: targetSchoolMeta.cie,
         de: targetSchoolMeta.de,
         logoDataUrl: targetSchoolMeta.logo_data_url || '',
+        seducLogoDataUrl: existingLocalSchool?.seducLogoDataUrl || localStorage.getItem(`sige_seduc_logo_${targetSchoolMeta.id}`) || '',
+        salaFuturoLogoDataUrl: existingLocalSchool?.salaFuturoLogoDataUrl || localStorage.getItem(`sige_sf_logo_${targetSchoolMeta.id}`) || '',
         users: (usersRows || []).map(decodeUserFromDb),
         classes: mappedClasses,
         equipments: (equipsRows || []).map(e => ({
@@ -318,6 +337,10 @@ async function syncFromSupabase(manual = false) {
         const existing = state.schools.find(x => x.id === sr.id);
         return existing || { id: sr.id, name: sr.name, cie: sr.cie, de: sr.de, logoDataUrl: sr.logo_data_url || '', users: [], classes: [], equipments: [], loans: [], logs: [] };
       });
+
+      if (!state.currentUser && state.sessionUserId && typeof restoreSavedSessionIfValid === 'function') {
+        restoreSavedSessionIfValid();
+      }
 
       if (state.currentUser) {
         const freshUser = hydratedSchool.users.find(u => u.id === state.currentUser.id);
@@ -391,7 +414,7 @@ async function saveSupabaseConfig() {
 
 function exportBackupJSON() {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(buildPersistableState(), null, 2)], { type: 'application/json' }));
   a.download = 'backup_sige_tech_supabase.json';
   a.click();
 }
@@ -402,7 +425,7 @@ function importBackupJSON(ev) {
   r.onload = e => {
     try {
       const p = JSON.parse(e.target.result);
-      if (p.schools) { state = p; pruneOldRecords12Months(); saveStateLocalOnly(); renderSchoolSelector(); notify('Backup restaurado!', 'success'); }
+      if (p.schools) { state = { ...state, ...p, currentUser: null }; pruneOldRecords12Months(); saveStateLocalOnly(); renderSchoolSelector(); notify('Backup restaurado!', 'success'); }
     } catch (err) {}
   };
   r.readAsText(f);
