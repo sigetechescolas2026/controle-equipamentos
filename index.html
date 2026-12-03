@@ -29,8 +29,8 @@
     .status-pill { padding: 4px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; }
     .status-online { background: #dcfce7; color: #166534; }
     .status-offline { background: #fef3c7; color: #92400e; }
-    nav { background: #fff; border-bottom: 1px solid var(--border); padding: 0 20px; display: flex; gap: 6px; overflow-x: auto; }
-    nav button { background: none; border: none; border-bottom: 3px solid transparent; padding: 13px 16px; font-size: 0.92rem; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+    nav { background: #fff; border-bottom: 1px solid var(--border); padding: 4px 16px; display: flex; flex-wrap: wrap; gap: 4px; }
+    nav button { background: none; border: none; border-bottom: 3px solid transparent; padding: 10px 11px; font-size: 0.85rem; font-weight: 600; color: var(--muted); cursor: pointer; }
     nav button.active { color: var(--primary); border-bottom-color: var(--primary); }
     .container { max-width: 1400px; margin: 20px auto; padding: 0 16px; }
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 18px; }
@@ -71,10 +71,12 @@
     .bar-head { display: flex; justify-content: space-between; font-size: 0.84rem; font-weight: 600; margin-bottom: 4px; }
     .bar-track { background: #e2e8f0; height: 12px; border-radius: 999px; overflow: hidden; }
     .bar-fill { height: 100%; background: var(--primary); border-radius: 999px; }
+
     .monthly-group-block { border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 14px; overflow: hidden; page-break-inside: avoid; }
     .monthly-group-head { background: #0f3d68; color: #fff; padding: 8px 12px; font-size: 0.86rem; font-weight: 700; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
     .monthly-group-table th { background: #f1f5f9; font-size: 0.78rem; padding: 6px 8px; }
     .monthly-group-table td { font-size: 0.8rem; padding: 6px 8px; }
+
     .labels-grid { display: grid; justify-content: center; margin-top: 14px; }
     .labels-grid.tpl-pimaco21 { grid-template-columns: repeat(3, 63.5mm); column-gap: 2.5mm; row-gap: 0mm; }
     .labels-grid.tpl-pimaco21 .label-item { width: 63.5mm; height: 38.1mm; }
@@ -87,6 +89,7 @@
     .labels-grid.tpl-pimaco14 .label-item { width: 99.1mm; height: 38.1mm; }
     .labels-grid.tpl-thermal { grid-template-columns: repeat(3, 60mm); gap: 4mm; }
     .labels-grid.tpl-thermal .label-item { width: 60mm; height: 40mm; }
+
     .label-item { border: 1px dashed #94a3b8; border-radius: 3px; padding: 1.8mm 2.2mm; display: flex; flex-direction: column; justify-content: space-between; background: #fff; overflow: hidden; page-break-inside: avoid; }
     .label-top-logo { width: 100%; height: 10.5mm; background: #071e46; display: flex; align-items: center; justify-content: center; border-radius: 2px; overflow: hidden; }
     .label-top-logo img { max-height: 9.8mm; max-width: 96%; object-fit: contain; }
@@ -97,6 +100,7 @@
     .label-num { font-weight: 900; font-size: 8.6pt; margin-top: 1px; }
     .label-qr { width: 21mm; height: 21mm; padding: 1mm; background: #fff; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
     .label-qr svg { width: 100%; height: 100%; display: block; }
+
     .cards-grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 6mm; justify-content: center; margin-top: 14px; }
     .student-id-card { width: 85.6mm; height: 54mm; border: 1.5px solid #0f3d68; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; background: #fff; page-break-inside: avoid; position: relative; }
     .id-card-header { background: linear-gradient(135deg, #071e46, #0f3d68); color: #fff; padding: 2.2mm 3mm; display: flex; align-items: center; justify-content: space-between; height: 12mm; }
@@ -109,15 +113,18 @@
     .id-card-qr { width: 24mm; height: 24mm; flex-shrink: 0; border: 1px solid #cbd5e1; padding: 1.2mm; border-radius: 4px; background: #fff; display: flex; align-items: center; justify-content: center; }
     .id-card-qr svg { width: 100%; height: 100%; display: block; }
     .id-card-footer { background: #f1f5f9; border-top: 1px solid #cbd5e1; font-size: 5.8pt; color: #475569; text-align: center; padding: 1mm; font-weight: 600; }
+
     .class-chip-box { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .class-chip { display: inline-flex; align-items: center; gap: 5px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 9px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin: 0; user-select: none; }
     .class-chip input { width: auto; margin: 0; }
+
     @media (max-width: 768px) {
       .labels-grid, .cards-grid { grid-template-columns: 1fr !important; justify-items: center; }
       header { padding: 10px 14px; }
       .container { padding: 0 10px; margin: 12px auto; }
       .card { padding: 14px; }
     }
+
     @media print {
       @page { size: A4 portrait; margin: 12mm 7.2mm; }
       body { background: #fff; margin: 0; }
@@ -156,6 +163,7 @@
         <div style="display:flex; gap:6px;">
           <select id="loginSchoolSelect"></select>
           <button type="button" class="btn btn-outline btn-sm" onclick="openNewSchoolModal()">+ Escola</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="deleteSelectedSchool()">🗑️ Excluir</button>
         </div>
       </div>
       <form id="loginForm" onsubmit="handleLogin(event)">
@@ -258,7 +266,7 @@
       <button type="button" id="tabBtnInventory" class="hidden" onclick="switchTab('inventory')">📦 Inventário Geral</button>
       <button type="button" id="tabBtnReports" class="hidden" onclick="switchTab('reports')">📊 Relatórios & Backup PDF</button>
       <button type="button" id="tabBtnLabels" class="hidden" onclick="switchTab('labels')">🏷️ Etiquetas & QR Code</button>
-      <button type="button" id="tabBtnCards" class="hidden" onclick="switchTab('cards')">🪪 Carteirinhas (Opcional)</button>
+      <button type="button" id="tabBtnCards" class="hidden" onclick="switchTab('cards')">🪪 Carteirinhas</button>
       <button type="button" id="tabBtnLogs" class="hidden" onclick="switchTab('logs')">🛡️ Log de Auditoria (12m)</button>
       <button type="button" id="tabBtnAdmin" class="hidden" onclick="switchTab('admin')">⚙️ Administração (Gestão/PROATI)</button>
     </nav>
@@ -289,7 +297,7 @@
               </div>
             </div>
             <div style="flex:1; min-width:220px;">
-              <label>2. Carteirinha QR (Opcional) ou Nº Chamada / RA</label>
+              <label>2. Carteirinha QR ou Nº Chamada / RA</label>
               <div style="display:flex; gap:5px;">
                 <input type="text" id="quickStudentInput" placeholder="Bipe carteirinha OU digite Nº / RA" onkeydown="if(event.key==='Enter') handleQuickScan()" />
                 <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('student')">🪪📷</button>
@@ -445,7 +453,7 @@
       <section id="tabCards" class="hidden">
         <div class="card no-print">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <h2 style="margin:0;">🪪 Carteirinha de Estudante com QR Code (Opcional)</h2>
+            <h2 style="margin:0;">🪪 Carteirinha de Estudante com QR Code</h2>
             <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px;">
               <label style="display:inline-flex; align-items:center; gap:6px; background:#0284c7; color:#fff; padding:8px 14px; border-radius:8px; font-weight:600; font-size:0.85rem; cursor:pointer; margin:0;">
                 📁 Carregar Pasta de Fotos (por RA)
@@ -622,15 +630,16 @@
     </div>
   </div>
 
- <script src="service-db.js?v=16"></script>
-  <script src="service-auth.js?v=16"></script>
-  <script src="service-classroom.js?v=16"></script>
-  <script src="service-inventory.js?v=16"></script>
-  <script src="service-media.js?v=16"></script>
+  <script src="service-db.js?v=19"></script>
+  <script src="service-auth.js?v=19"></script>
+  <script src="service-classroom.js?v=19"></script>
+  <script src="service-inventory.js?v=19"></script>
+  <script src="service-media.js?v=19"></script>
   <script>
     window.addEventListener('DOMContentLoaded', async () => {
       loadState();
       renderSchoolSelector();
+      restoreSavedSessionIfValid();
       if (hasSupabase()) await syncFromSupabase(false);
     });
   </script>
