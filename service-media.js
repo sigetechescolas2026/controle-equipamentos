@@ -72,7 +72,7 @@ function generateRealQrSvg(text) {
   const N = matrix.length, quiet = 3, total = N + quiet * 2;
   let rects = '';
   for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (matrix[r][c] === 1) rects += `<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1" fill="#000"/>`;
-  return `<svg viewBox="0 0 ${total} ${total}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/>${rects}</svg>`;
+  return `<svg viewBox="0 0 ${total} ${total}" xmlns="[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#fff"/>${rects}</svg>`;
 }
 
 function getInstitutionalBadgesHtml(school) {
