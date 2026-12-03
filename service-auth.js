@@ -145,8 +145,10 @@ async function confirmNewPassword() {
   completeLogin(user);
 }
 
-function completeLogin(user) {
+function completeLogin(user, preferredTab = null) {
   state.currentUser = user;
+  state.sessionUserId = user.id;
+
   const school = getSchool();
   document.getElementById('authScreen').classList.add('hidden');
   document.getElementById('appShell').classList.remove('hidden');
@@ -178,13 +180,40 @@ function completeLogin(user) {
 
   if (syncTimer) clearInterval(syncTimer);
   syncTimer = setInterval(() => syncFromSupabase(false), 8000);
-  switchTab(isAdm ? 'live' : 'classroom');
+
+  const allowedTabs = isAdm
+    ? ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin']
+    : ['classroom', 'live'];
+  const initialTab = (preferredTab && allowedTabs.includes(preferredTab))
+    ? preferredTab
+    : (isAdm ? 'live' : 'classroom');
+
+  switchTab(initialTab);
+  saveStateLocalOnly();
+}
+
+function restoreSavedSessionIfValid() {
+  if (!state.sessionUserId || state.currentUser) return false;
+  const school = getSchool();
+  if (!school || !Array.isArray(school.users)) return false;
+  const savedUser = school.users.find(u => u.id === state.sessionUserId);
+  if (!savedUser || !savedUser.active || savedUser.mustChangePwd) {
+    state.sessionUserId = null;
+    state.sessionActiveTab = null;
+    saveStateLocalOnly();
+    return false;
+  }
+  completeLogin(savedUser, state.sessionActiveTab);
+  return true;
 }
 
 function logout() {
   stopQrCamera();
   if (syncTimer) clearInterval(syncTimer);
   state.currentUser = null;
+  state.sessionUserId = null;
+  state.sessionActiveTab = null;
+  saveStateLocalOnly();
   document.getElementById('appShell').classList.add('hidden');
   document.getElementById('authScreen').classList.remove('hidden');
   document.getElementById('loginPassword').value = '';
@@ -240,8 +269,31 @@ async function createSchool() {
   notify(`Escola cadastrada! Senha gerada: ${tempPwd}`, 'success');
 }
 
+async function deleteSelectedSchool() {
+  const sel = document.getElementById('loginSchoolSelect');
+  const schoolId = sel ? sel.value : state.currentSchoolId;
+  const school = state.schools.find(s => s.id === schoolId);
+  if (!school) return;
+  if (!confirm(`Deseja realmente excluir a escola "${school.name}" (CIE: ${school.cie}) e todos os seus dados?`)) return;
+
+  for (const t of ['loans', 'audit_logs', 'students', 'classes', 'equipments', 'users']) {
+    await sbDelete(t, `school_id=eq.${encodeURIComponent(school.id)}`);
+  }
+  await sbDelete('schools', `id=eq.${encodeURIComponent(school.id)}`);
+
+  state.schools = state.schools.filter(s => s.id !== school.id);
+  state.currentSchoolId = state.schools[0]?.id || null;
+  saveStateLocalOnly();
+  renderSchoolSelector();
+  notify('Unidade escolar excluída!', 'success');
+}
+
 function switchTab(tab) {
   activeTabName = tab;
+  if (state.currentUser) {
+    state.sessionActiveTab = tab;
+    saveStateLocalOnly();
+  }
   document.body.classList.remove('print-monthly-pdf');
   ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'].forEach(t => {
     const cap = t.charAt(0).toUpperCase() + t.slice(1);
