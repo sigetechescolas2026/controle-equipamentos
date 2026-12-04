@@ -1,5 +1,7 @@
+const APP_VERSION = 'v19';
 const DEFAULT_SUPABASE_URL = 'https://dzkosudyzwogrtfrumxh.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_CuUs3Yd-dAx11idq3ervzg_x-7UCLYy';
+const DEFAULT_EDIT_LOCK_PWD = 'Sige@19';
 
 const STORAGE_KEY = 'SIGE_TECH_SEDUC_SUPABASE_V21';
 const RETENTION_DAYS = 365;
@@ -22,6 +24,7 @@ let pendingIncident = null;
 let state = {
   sbUrl: DEFAULT_SUPABASE_URL,
   sbKey: DEFAULT_SUPABASE_ANON_KEY,
+  editLockPwd: DEFAULT_EDIT_LOCK_PWD,
   schools: [],
   currentSchoolId: null,
   currentUser: null,
@@ -59,6 +62,31 @@ function buildPersistableState() {
     sessionActiveTab: state.currentUser ? activeTabName : state.sessionActiveTab,
     currentUser: null
   };
+}
+
+function requireEditPermission(actionLabel = 'realizar esta alteração') {
+  const expected = String(state.editLockPwd || DEFAULT_EDIT_LOCK_PWD);
+  const typed = prompt(`🔒 Proteção de Alteração (${APP_VERSION}): digite a senha para ${actionLabel}:`);
+  if (typed === null) return false;
+  if (typed !== expected) {
+    notify('Senha de permissão incorreta. Alteração bloqueada.', 'error');
+    return false;
+  }
+  return true;
+}
+
+function saveEditLockPassword() {
+  const inp = document.getElementById('editLockPwdInput');
+  const nextPwd = (inp?.value || '').trim();
+  if (nextPwd.length < 4) {
+    notify('A senha de alteração deve ter pelo menos 4 caracteres.', 'warning');
+    return;
+  }
+  if (!requireEditPermission('alterar a senha de proteção')) return;
+  state.editLockPwd = nextPwd;
+  if (inp) inp.value = '';
+  saveStateLocalOnly();
+  notify('Senha de permissão atualizada com sucesso!', 'success');
 }
 
 function generateRandomPassword(length = 10) {
@@ -159,9 +187,13 @@ function loadState() {
         };
         if (!state.sbUrl && DEFAULT_SUPABASE_URL) state.sbUrl = DEFAULT_SUPABASE_URL;
         if (!state.sbKey && DEFAULT_SUPABASE_ANON_KEY) state.sbKey = DEFAULT_SUPABASE_ANON_KEY;
+        if (!state.editLockPwd) state.editLockPwd = DEFAULT_EDIT_LOCK_PWD;
         state.schools.forEach(sc => {
           (sc.users || []).forEach(u => {
             if (!Array.isArray(u.passwordHistory)) u.passwordHistory = [];
+          });
+          (sc.classes || []).forEach(c => {
+            if (!c.period) c.period = 'Manhã';
           });
         });
         pruneOldRecords12Months();
@@ -294,13 +326,30 @@ async function syncFromSupabase(manual = false) {
         sbFetch(`audit_logs?school_id=eq.${sid}&select=*&order=iso_date.desc&limit=500`)
       ]);
 
-      const mappedClasses = (classesRows || []).map(c => ({
-        id: c.id,
-        name: c.name,
-        students: (studentsRows || [])
-          .filter(st => st.class_id === c.id)
-          .map(st => ({ callNum: st.call_num, name: st.name, ra: st.ra, dg: st.dg, uf: st.uf }))
-      }));
+      const localClassesPrev = (state.schools.find(x => x.id === state.currentSchoolId)?.classes) || [];
+      const mappedClasses = (classesRows || []).map(c => {
+        const localMatch = localClassesPrev.find(lc => lc.id === c.id);
+        let period = c.period || localMatch?.period || '';
+        let cleanName = c.name || '';
+        const matchSuffix = cleanName.match(/\s*\((Manhã|Tarde|Noite)\)\s*$/i);
+        if (!period && matchSuffix) {
+          period = matchSuffix[1].charAt(0).toUpperCase() + matchSuffix[1].slice(1).toLowerCase();
+          cleanName = cleanName.replace(/\s*\((Manhã|Tarde|Noite)\)\s*$/i, '').trim();
+        }
+        if (!period) {
+          if (/noturno|noite/i.test(cleanName)) period = 'Noite';
+          else if (/vespertino|tarde/i.test(cleanName)) period = 'Tarde';
+          else period = 'Manhã';
+        }
+        return {
+          id: c.id,
+          name: cleanName,
+          period,
+          students: (studentsRows || [])
+            .filter(st => st.class_id === c.id)
+            .map(st => ({ callNum: st.call_num, name: st.name, ra: st.ra, dg: st.dg, uf: st.uf }))
+        };
+      });
 
       const targetSchoolMeta = schoolsRows.find(s => s.id === state.currentSchoolId) || schoolsRows[0];
       const existingLocalSchool = state.schools.find(x => x.id === targetSchoolMeta.id);
@@ -372,6 +421,7 @@ async function syncFromSupabase(manual = false) {
 }
 
 async function pushFullSchoolToSupabase() {
+  if (!requireEditPermission('enviar dados completos para o Supabase')) return;
   if (!hasSupabase()) { notify('Salve a URL e a Chave Anon do Supabase primeiro.', 'warning'); return; }
   const s = getSchool();
   notify('Enviando dados da escola para o Supabase...', 'info');
@@ -381,7 +431,7 @@ async function pushFullSchoolToSupabase() {
       id: u.id, school_id: s.id, name: u.name, email: u.email, role: encodeUserRoleForDb(u),
       password: encodeUserPasswordForDb(u), active: u.active, must_change_pwd: u.mustChangePwd
     })));
-    await sbUpsert('classes', s.classes.map(c => ({ id: c.id, school_id: s.id, name: c.name })));
+    await sbUpsert('classes', s.classes.map(c => ({ id: c.id, school_id: s.id, name: `${c.name} (${c.period || 'Manhã'})` })));
     const allStudents = [];
     s.classes.forEach(c => c.students.forEach((st, idx) => {
       allStudents.push({ id: `${c.id}_${st.ra}`, school_id: s.id, class_id: c.id, call_num: st.callNum || (idx + 1), name: st.name, ra: st.ra, dg: st.dg || '0', uf: st.uf || 'SP' });
@@ -405,6 +455,7 @@ async function pushFullSchoolToSupabase() {
 }
 
 async function saveSupabaseConfig() {
+  if (!requireEditPermission('alterar as chaves do Supabase')) return;
   state.sbUrl = document.getElementById('sbUrlInput').value.trim();
   state.sbKey = document.getElementById('sbKeyInput').value.trim();
   saveStateLocalOnly();
@@ -415,11 +466,12 @@ async function saveSupabaseConfig() {
 function exportBackupJSON() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(buildPersistableState(), null, 2)], { type: 'application/json' }));
-  a.download = 'backup_sige_tech_supabase.json';
+  a.download = `backup_sige_tech_${APP_VERSION}.json`;
   a.click();
 }
 
 function importBackupJSON(ev) {
+  if (!requireEditPermission('restaurar backup JSON')) { ev.target.value = ''; return; }
   const f = ev.target.files[0]; if (!f) return;
   const r = new FileReader();
   r.onload = e => {
