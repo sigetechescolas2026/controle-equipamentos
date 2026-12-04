@@ -7,6 +7,7 @@ function applySchoolBranding() {
   const school = getSchool();
   const hdrLogo = document.getElementById('hdrSchoolLogo');
   const loginLogo = document.getElementById('loginSchoolLogo');
+  const footerInfo = document.getElementById('footerSchoolInfo');
   const hasLogo = Boolean(school && school.logoDataUrl);
 
   if (hdrLogo) {
@@ -16,6 +17,9 @@ function applySchoolBranding() {
   if (loginLogo) {
     loginLogo.src = hasLogo ? school.logoDataUrl : '';
     loginLogo.classList.toggle('hidden', !hasLogo);
+  }
+  if (footerInfo && school) {
+    footerInfo.textContent = `${school.name} (CIE: ${school.cie}) • ${APP_VERSION} • Supabase Tempo Real`;
   }
 }
 
@@ -160,7 +164,7 @@ function completeLogin(user, preferredTab = null) {
     professor: 'Professor'
   };
   document.getElementById('hdrSchoolName').textContent = `${school.name} (CIE: ${school.cie})`;
-  document.getElementById('hdrUserInfo').textContent = `${user.name} (${user.email}) • ${roleLabels[user.role] || user.role}`;
+  document.getElementById('hdrUserInfo').textContent = `${user.name} (${user.email}) • ${roleLabels[user.role] || user.role} • ${APP_VERSION}`;
   applySchoolBranding();
 
   const isProati = user.role === 'proati';
@@ -274,6 +278,7 @@ async function deleteSelectedSchool() {
   const schoolId = sel ? sel.value : state.currentSchoolId;
   const school = state.schools.find(s => s.id === schoolId);
   if (!school) return;
+  if (!requireEditPermission(`excluir a escola "${school.name}"`)) return;
   if (!confirm(`Deseja realmente excluir a escola "${school.name}" (CIE: ${school.cie}) e todos os seus dados?`)) return;
 
   for (const t of ['loans', 'audit_logs', 'students', 'classes', 'equipments', 'users']) {
