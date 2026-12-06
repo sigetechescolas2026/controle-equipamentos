@@ -19,7 +19,9 @@ function saveStudentPhotosForSchool(schoolId) {
   try {
     localStorage.setItem(getStudentPhotosKey(schoolId), JSON.stringify(studentPhotoCache));
   } catch (e) {
-    notify('Limite de armazenamento local atingido para fotos. Use fotos menores ou menos turmas por vez.', 'warning');
+    if (typeof notify === 'function') {
+      notify('Limite de armazenamento local atingido para fotos. Use fotos menores ou menos turmas por vez.', 'warning');
+    }
   }
 }
 
@@ -199,6 +201,13 @@ function renderLabels() {
   document.getElementById('labelsCountInfo').textContent = `${items.length} etiqueta(s) gerada(s) • ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'v19'} • Modelo: ${tpl}`;
 }
 
+function updateFolderPhotosStatus() {
+  const el = document.getElementById('folderPhotosStatus');
+  if (!el) return;
+  const total = Object.keys(studentPhotoCache || {}).length;
+  el.textContent = total > 0 ? `✅ ${total} foto(s) vinculada(s) por RA` : 'Nenhuma foto de aluno carregada';
+}
+
 function initCardsTab() {
   const s = getSchool();
   loadStudentPhotosForSchool(s.id);
@@ -207,13 +216,6 @@ function initCardsTab() {
   updateFolderPhotosStatus();
   updateInstitutionalLogoStatusUI();
   renderStudentCards();
-}
-
-function updateFolderPhotosStatus() {
-  const el = document.getElementById('folderPhotosStatus');
-  if (!el) return;
-  const total = Object.keys(studentPhotoCache || {}).length;
-  el.textContent = total > 0 ? `✅ ${total} foto(s) vinculada(s) por RA` : 'Nenhuma foto de aluno carregada';
 }
 
 function compressImageToDataUrl(file, maxW = 240, maxH = 300, quality = 0.78) {
