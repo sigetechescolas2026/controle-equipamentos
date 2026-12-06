@@ -478,3 +478,11 @@ function notify(message, type = 'info') {
     setTimeout(() => el.remove(), 260);
   }, 3600);
 }
+```[cite: 11]
+
+### Próximos passos:
+1. Cole este código no arquivo **`service-db.js`** do seu repositório e salve (**Commit changes**).
+2. Aguarde cerca de 1 minuto para o GitHub Pages atualizar e recarregue a página com **Ctrl + Shift + R**.
+3. Abra a **Console** (**F12**) e confirme que o `SyntaxError` sumiu antes de testar **Criar Escola**.
+
+Se surgir algum novo aviso no console após salvar, cole aqui que eu ajusto em seguida.
