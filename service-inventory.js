@@ -1,139 +1,694 @@
-async function processImportedStudents(rawText) {
-  const rows = parseDelimitedText(rawText);
-  if (!rows.length) return;
+function renderAdminAll() {
+  refreshNewUserTempPwd();
+  toggleNewUserClassPicker();
+  renderUsersAdmin();
+  renderInventoryAdmin();
+  renderAdminClassesList();
+  populateSyncFields();
+}
+
+function showAdminSub(sub) {
+  const subs = ['users', 'equipments', 'classes', 'sync'];
+  subs.forEach(key => {
+    const cap = key.charAt(0).toUpperCase() + key.slice(1);
+    const card = document.getElementById('adminSub' + cap);
+    if (card) card.classList.toggle('hidden', key !== sub);
+  });
+  const btns = document.querySelectorAll('#tabAdmin > div:first-child button');
+  btns.forEach((b, idx) => {
+    const isActive = subs[idx] === sub;
+    b.className = `btn btn-sm ${isActive ? 'btn-primary' : 'btn-outline'}`;
+  });
+
+  if (sub === 'users') {
+    refreshNewUserTempPwd();
+    toggleNewUserClassPicker();
+    renderUsersAdmin();
+  } else if (sub === 'equipments') {
+    renderInventoryAdmin();
+  } else if (sub === 'classes') {
+    renderAdminClassesList();
+  } else if (sub === 'sync') {
+    populateSyncFields();
+  }
+}
+
+function getRoleBadgeHtml(role) {
+  const r = String(role || 'professor').toLowerCase();
+  const label = formatRoleLabel(r);
+  if (r === 'proati') return `<span class="badge b-purple">${label}</span>`;
+  if (r === 'gestao') return `<span class="badge b-dark">${label}</span>`;
+  if (r === 'administrativo') return `<span class="badge b-amber">${label}</span>`;
+  return `<span class="badge b-green">${label}</span>`;
+}
+
+function renderUsersAdmin() {
+  const tbody = document.getElementById('usersTbody');
+  if (!tbody) return;
   const s = getSchool();
-  const defaultClass = document.getElementById('csvDefaultClassName').value.trim();
-  const defaultPeriod = document.getElementById('csvDefaultClassPeriod')?.value || '';
+  const users = (s && Array.isArray(s.users)) ? s.users : [];
+  const classes = (s && Array.isArray(s.classes)) ? s.classes : [];
 
-  const detectPeriod = (txt, fallback) => {
-    if (fallback) return fallback;
-    if (/noturno|noite/i.test(txt)) return 'Noite';
-    if (/vespertino|tarde/i.test(txt)) return 'Tarde';
-    return 'Manhã';
-  };
-
-  const sedHeaderIdx = rows.findIndex(r => r.some(c => c.toUpperCase().includes('NOME DO ALUNO')) && r.some(c => c.toUpperCase() === 'RA'));
-  if (sedHeaderIdx >= 0) {
-    let className = defaultClass;
-    let rawMetaText = defaultClass;
-    for (let i = 0; i < sedHeaderIdx; i++) {
-      const line = rows[i].join(' ');
-      rawMetaText += ' ' + line;
-      const m = line.match(/Turma:\s*([^;]+)/i);
-      if (m && !className) className = m[1].trim();
-    }
-    if (!className) className = 'Turma SED Importada';
-    const period = detectPeriod(`${className} ${rawMetaText}`, defaultPeriod);
-    className = className.replace(/\s*-\s*(Manhã|Manha|Tarde|Noite|Matutino|Vespertino|Noturno)\s*$/i, '').trim() || className;
-
-    const headers = rows[sedHeaderIdx].map(h => h.toUpperCase());
-    const colNum = headers.findIndex(h => h.includes('CHAMADA'));
-    const colName = headers.findIndex(h => h.includes('NOME'));
-    const colRa = headers.findIndex(h => h === 'RA');
-    const colDg = headers.findIndex(h => h.includes('DÍG') || h.includes('DIG'));
-    const colUf = headers.findIndex(h => h === 'UF');
-    const colSit = headers.findIndex(h => h.includes('SITUA'));
-
-    let cls = s.classes.find(c => c.name.toLowerCase() === className.toLowerCase() && (c.period || 'Manhã') === period);
-    if (!cls) {
-      cls = { id: 'c-' + Date.now(), name: className, period, students: [] };
-      s.classes.push(cls);
-      await sbUpsert('classes', [{ id: cls.id, school_id: s.id, name: `${cls.name} (${cls.period})` }]);
-    }
-
-    let added = 0;
-    const studentUpserts = [];
-    for (let i = sedHeaderIdx + 1; i < rows.length; i++) {
-      const cols = rows[i];
-      const name = (cols[colName] || '').trim();
-      const ra = (cols[colRa] || '').trim();
-      const sit = colSit >= 0 ? (cols[colSit] || '').trim().toUpperCase() : 'ATIVO';
-      if (!name || !ra || (sit && sit !== 'ATIVO')) continue;
-      if (!cls.students.some(st => st.ra === ra)) {
-        const callNum = colNum >= 0 ? (parseInt(cols[colNum], 10) || (cls.students.length + 1)) : (cls.students.length + 1);
-        const dg = (cols[colDg] || '0').trim();
-        const uf = (cols[colUf] || 'SP').trim();
-        cls.students.push({ callNum, name, ra, dg, uf });
-        studentUpserts.push({ id: `${cls.id}_${ra}`, school_id: s.id, class_id: cls.id, call_num: callNum, name, ra, dg, uf });
-        added++;
-      }
-    }
-    saveStateLocalOnly();
-    renderClassesAdmin();
-    populateClassSelect();
-    if (studentUpserts.length) await sbUpsert('students', studentUpserts);
-    notify(`Turma "${className}" (${period}): ${added} aluno(s) ativo(s) importado(s)!`, 'success');
+  if (!users.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);">Nenhum usuário cadastrado nesta unidade escolar.</td></tr>';
     return;
   }
 
-  let added = 0;
-  const studentUpserts = [];
-  for (let i = 0; i < rows.length; i++) {
-    const cols = rows[i];
-    if (cols.length < 3) continue;
-    const cName = cols[0] || defaultClass;
-    const stName = cols[1];
-    const ra = cols[2];
-    if (i === 0 && (stName.toLowerCase().includes('aluno') || ra.toLowerCase() === 'ra')) continue;
-    const period = detectPeriod(cName, defaultPeriod);
-    const cleanCName = cName.replace(/\s*-\s*(Manhã|Manha|Tarde|Noite|Matutino|Vespertino|Noturno)\s*$/i, '').trim() || cName;
-    let cls = s.classes.find(c => c.name.toLowerCase() === cleanCName.toLowerCase() && (c.period || 'Manhã') === period);
-    if (!cls) {
-      cls = { id: 'c-' + Date.now() + Math.random().toString(36).slice(2, 5), name: cleanCName, period, students: [] };
-      s.classes.push(cls);
-      await sbUpsert('classes', [{ id: cls.id, school_id: s.id, name: `${cls.name} (${cls.period})` }]);
-    }
-    if (!cls.students.some(st => st.ra === ra)) {
-      const callNum = cls.students.length + 1;
-      const dg = cols[3] || '0', uf = cols[4] || 'SP';
-      cls.students.push({ callNum, name: stName, ra, dg, uf });
-      studentUpserts.push({ id: `${cls.id}_${ra}`, school_id: s.id, class_id: cls.id, call_num: callNum, name: stName, ra, dg, uf });
-      added++;
-    }
-  }
-  saveStateLocalOnly();
-  renderClassesAdmin();
-  populateClassSelect();
-  if (studentUpserts.length) await sbUpsert('students', studentUpserts);
-  notify(`${added} aluno(s) importado(s)!`, 'success');
-}
+  tbody.innerHTML = users.map(u => {
+    const clsNames = (u.allowedClassIds || [])
+      .map(cid => classes.find(c => c.id === cid))
+      .filter(Boolean)
+      .map(c => `${c.name}${c.period ? ' (' + c.period + ')' : ''}`);
 
-async function importClassStudents() {
-  const name = document.getElementById('newClassName').value.trim();
-  const period = document.getElementById('newClassPeriod')?.value || 'Manhã';
-  const lines = document.getElementById('bulkStudentsText').value.trim().split('\n').filter(l => l.trim());
-  if (!name || !lines.length) { notify('Preencha o nome da turma e a lista de alunos.', 'warning'); return; }
-  const s = getSchool();
-  const students = lines.map((l, idx) => {
-    const p = l.split('|').map(x => x.trim());
-    return { callNum: idx + 1, name: p[0], ra: p[1] || String(100000 + idx), dg: p[2] || '0', uf: p[3] || 'SP' };
-  });
-  const cls = { id: 'c-' + Date.now(), name, period, students };
-  s.classes.push(cls);
-  saveStateLocalOnly();
-  renderClassesAdmin();
-  populateClassSelect();
-  await sbUpsert('classes', [{ id: cls.id, school_id: s.id, name: `${cls.name} (${cls.period})` }]);
-  await sbUpsert('students', students.map(st => ({ id: `${cls.id}_${st.ra}`, school_id: s.id, class_id: cls.id, call_num: st.callNum, name: st.name, ra: st.ra, dg: st.dg, uf: st.uf })));
-  document.getElementById('newClassName').value = '';
-  document.getElementById('bulkStudentsText').value = '';
-  notify(`Turma "${name}" (${period}) salva!`, 'success');
-}
+    const clsLine = (u.role === 'professor')
+      ? `<div style="font-size:0.75rem; color:var(--muted); margin-top:3px;">Turmas: ${clsNames.length ? clsNames.join(', ') : 'Todas / Não restrito'}</div>`
+      : '';
 
-function renderClassesAdmin() {
-  document.getElementById('adminClassesList').innerHTML = getSchool().classes.map(c => {
-    const periodBadge = `<span class="badge b-gray">${c.period || 'Manhã'}</span>`;
-    return `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px; border:1px solid var(--border); border-radius:8px; margin-bottom:6px;"><div><strong>${c.name}</strong> ${periodBadge} (${c.students.length} alunos)</div><button type="button" class="btn btn-danger btn-sm" onclick="deleteClass('${c.id}')">Excluir</button></div>`;
+    const statusBadge = u.blocked
+      ? '<span class="badge b-red">Bloqueado</span>'
+      : '<span class="badge b-green">Ativo</span>';
+
+    const firstAccessBadge = u.mustChangePassword
+      ? `<span class="badge b-amber">Pendente (${u.password || '-'})</span>`
+      : '<span class="badge b-gray">Concluído</span>';
+
+    return `
+      <tr>
+        <td><strong>${u.name || '-'}</strong>${clsLine}</td>
+        <td>${u.email || '-'}</td>
+        <td>${getRoleBadgeHtml(u.role)}</td>
+        <td>${statusBadge}</td>
+        <td>${firstAccessBadge}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="resetUserPassword('${u.id}')">🔑 Resetar</button>
+          <button type="button" class="btn btn-warning btn-sm" onclick="toggleBlockUser('${u.id}')">${u.blocked ? '🔓 Desbloquear' : '🔒 Bloquear'}</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">🗑️</button>
+        </td>
+      </tr>`;
   }).join('');
 }
 
-async function deleteClass(cid) {
-  if (!requireEditPermission('excluir esta turma')) return;
+async function addUser() {
+  const name = (document.getElementById('usrName')?.value || '').trim();
+  const email = (document.getElementById('usrEmail')?.value || '').trim().toLowerCase();
+  const role = (document.getElementById('usrRole')?.value || 'professor').toLowerCase();
+  const tempPwd = (document.getElementById('usrTempPwd')?.value || '').trim() || generateTempPassword();
+  const allowedClassIds = role === 'professor' ? getSelectedNewUserClassIds() : [];
+
+  if (!name || !email) {
+    notify('Informe Nome Completo e E-mail institucional.', 'warning');
+    return;
+  }
+
   const s = getSchool();
-  s.classes = s.classes.filter(c => c.id !== cid);
+  if (!s.users) s.users = [];
+  if (s.users.some(x => String(x.email || '').toLowerCase() === email)) {
+    notify('Este e-mail já está cadastrado nesta unidade escolar.', 'warning');
+    return;
+  }
+
+  const newUser = {
+    id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    name,
+    email,
+    role,
+    password: tempPwd,
+    mustChangePassword: true,
+    blocked: false,
+    allowedClassIds
+  };
+
+  s.users.push(newUser);
   saveStateLocalOnly();
-  renderClassesAdmin();
-  populateClassSelect();
-  await sbDelete('students', `class_id=eq.${encodeURIComponent(cid)}`);
-  await sbDelete('classes', `id=eq.${encodeURIComponent(cid)}`);
+
+  if (typeof hasSupabase === 'function' && hasSupabase()) {
+    try {
+      await sbUpsert('users', [{
+        id: newUser.id,
+        school_id: s.id,
+        name: newUser.name,
+        email: newUser.email,
+        role: newUser.role,
+        password_hash: newUser.password,
+        must_change_password: true,
+        blocked: false
+      }]);
+    } catch (e) {}
+  }
+
+  if (document.getElementById('usrName')) document.getElementById('usrName').value = '';
+  if (document.getElementById('usrEmail')) document.getElementById('usrEmail').value = '';
+  refreshNewUserTempPwd();
+  renderNewUserClassCheckboxes([]);
+  renderUsersAdmin();
+  if (typeof populateTeacherSelect === 'function') populateTeacherSelect();
+  notify(`Usuário (${formatRoleLabel(role)}) incluído! Senha 1º acesso: ${tempPwd}`, 'success');
+}
+
+function resetUserPassword(userId) {
+  const s = getSchool();
+  const u = (s.users || []).find(x => x.id === userId);
+  if (!u) return;
+  const pwd = generateTempPassword();
+  u.password = pwd;
+  u.mustChangePassword = true;
+  saveStateLocalOnly();
+  renderUsersAdmin();
+  notify(`Nova senha temporária de ${u.name}: ${pwd}`, 'success');
+}
+
+function toggleBlockUser(userId) {
+  const s = getSchool();
+  const u = (s.users || []).find(x => x.id === userId);
+  if (!u) return;
+  u.blocked = !u.blocked;
+  saveStateLocalOnly();
+  renderUsersAdmin();
+  notify(`${u.name} ${u.blocked ? 'bloqueado' : 'desbloqueado'}.`, 'info');
+}
+
+function deleteUser(userId) {
+  const s = getSchool();
+  const u = (s.users || []).find(x => x.id === userId);
+  if (!u) return;
+  if (appState.currentUser && appState.currentUser.email === u.email) {
+    notify('Você não pode excluir o usuário atualmente logado.', 'warning');
+    return;
+  }
+  if (!confirm(`Excluir o usuário "${u.name}" (${u.email})?`)) return;
+  s.users = (s.users || []).filter(x => x.id !== userId);
+  saveStateLocalOnly();
+  renderUsersAdmin();
+  notify('Usuário excluído.', 'info');
+}
+
+function downloadUsersTemplateCSV() {
+  const csv = 'Nome;Email;Funcao\nProf. João Silva;joao@prof.educacao.sp.gov.br;professor\nCoord. Maria Souza;maria@educacao.sp.gov.br;gestao\nApoio Carlos Lima;carlos@educacao.sp.gov.br;proati\nSec. Ana Costa;ana@educacao.sp.gov.br;administrativo\n';
+  triggerDownload(csv, 'modelo_usuarios.csv', 'text/csv;charset=utf-8;');
+}
+
+function parseRoleFromText(rawRole) {
+  const val = String(rawRole || '').trim().toLowerCase();
+  if (val.includes('gest')) return 'gestao';
+  if (val.includes('adm') || val.includes('sec') || val.includes('escrit')) return 'administrativo';
+  if (val.includes('proati') || val.includes('tech') || val.includes('coord') || val.includes('apoio') || val.includes('admin')) return 'proati';
+  return 'professor';
+}
+
+function processUsersRows(lines) {
+  const s = getSchool();
+  if (!s.users) s.users = [];
+  let added = 0;
+
+  lines.forEach(line => {
+    const clean = String(line || '').trim();
+    if (!clean) return;
+    const parts = clean.includes(';') ? clean.split(';') : (clean.includes('|') ? clean.split('|') : clean.split(','));
+    if (parts.length < 2) return;
+    const name = String(parts[0] || '').trim();
+    const email = String(parts[1] || '').trim().toLowerCase();
+    if (!email || email === 'email' || email === 'e-mail' || !email.includes('@')) return;
+    if (s.users.some(u => String(u.email || '').toLowerCase() === email)) return;
+
+    const role = parts[2]
+      ? parseRoleFromText(parts[2])
+      : (email.includes('@prof.') ? 'professor' : 'gestao');
+
+    s.users.push({
+      id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
+      name: name || email.split('@')[0],
+      email,
+      role,
+      password: generateTempPassword(),
+      mustChangePassword: true,
+      blocked: false,
+      allowedClassIds: []
+    });
+    added++;
+  });
+
+  saveStateLocalOnly();
+  renderUsersAdmin();
+  notify(`${added} usuário(s) importado(s)!`, added ? 'success' : 'warning');
+}
+
+function handleUsersCsvUpload(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = e => {
+    const rows = String(e.target.result || '').split(/\r?\n/).slice(1);
+    processUsersRows(rows);
+  };
+  r.readAsText(f, 'UTF-8');
+  ev.target.value = '';
+}
+
+function importUsersFromPaste() {
+  const txt = document.getElementById('bulkUsersText')?.value || '';
+  if (!txt.trim()) {
+    notify('Cole os dados antes de processar.', 'warning');
+    return;
+  }
+  processUsersRows(txt.split(/\r?\n/));
+  document.getElementById('bulkUsersText').value = '';
+}
+
+async function importUsersFromGoogleUrl() {
+  const url = (document.getElementById('googleSheetUsersUrl')?.value || '').trim();
+  if (!url) {
+    notify('Informe a URL CSV da planilha.', 'warning');
+    return;
+  }
+  try {
+    const resp = await fetch(url);
+    const txt = await resp.text();
+    processUsersRows(txt.split(/\r?\n/).slice(1));
+  } catch (e) {
+    notify('Não foi possível acessar a URL da planilha.', 'error');
+  }
+}
+
+function batchCreateEquipments() {
+  const s = getSchool();
+  if (!s.equipments) s.equipments = [];
+  const cat = document.getElementById('eqCategory')?.value || 'CHROMEBOOK';
+  const brand = (document.getElementById('eqBrand')?.value || '').trim() || cat;
+  const prefix = (document.getElementById('eqPrefix')?.value || 'EQ').trim().toUpperCase();
+  const patPrefix = (document.getElementById('eqPatPrefix')?.value || '').trim();
+  const serPrefix = (document.getElementById('eqSerialPrefix')?.value || '').trim();
+  const startNum = Math.max(1, Math.min(1000, parseInt(document.getElementById('eqStartNum')?.value, 10) || 1));
+  const endNum = Math.max(startNum, Math.min(1000, parseInt(document.getElementById('eqEndNum')?.value, 10) || startNum));
+
+  let created = 0;
+  for (let n = startNum; n <= endNum; n++) {
+    const pad = String(n).padStart(3, '0');
+    const code = `${prefix}-${pad}`;
+    if (s.equipments.some(e => e.id === code)) continue;
+    s.equipments.push({
+      id: code,
+      num: n,
+      category: cat,
+      brand,
+      department: 'SALA DE AULA',
+      classroomOnly: true,
+      patrimonio: patPrefix ? `${patPrefix}${pad}` : '-',
+      serial: serPrefix ? `${serPrefix}${pad}` : '-',
+      status: 'disponivel',
+      note: ''
+    });
+    created++;
+  }
+
+  saveStateLocalOnly();
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  notify(`${created} equipamento(s) criado(s) em lote!`, created ? 'success' : 'warning');
+}
+
+function handleEquipmentsCsvUpload(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const onlyClassroom = !!document.getElementById('impOnlyClassroom')?.checked;
+  const replaceAll = !!document.getElementById('impReplaceAllEquips')?.checked;
+
+  const r = new FileReader();
+  r.onload = e => {
+    const s = getSchool();
+    const lines = String(e.target.result || '').split(/\r?\n/).filter(l => l.trim());
+    if (!lines.length) return;
+    const list = replaceAll ? [] : [...(s.equipments || [])];
+    let added = 0;
+
+    lines.slice(1).forEach((line, idx) => {
+      const cols = line.includes(';') ? line.split(';') : line.split(',');
+      const code = String(cols[0] || `EQ-${String(idx + 1).padStart(3, '0')}`).trim();
+      const num = parseInt(cols[1], 10) || (idx + 1);
+      const brand = String(cols[2] || 'EQUIPAMENTO').trim();
+      const dept = String(cols[3] || (onlyClassroom ? 'SALA DE AULA' : 'GERAL')).trim();
+      const pat = String(cols[4] || '-').trim();
+      const ser = String(cols[5] || '-').trim();
+      const stRaw = String(cols[6] || 'disponivel').trim().toLowerCase();
+      const status = ['disponivel', 'em_uso', 'manutencao', 'danificado', 'desaparecido'].includes(stRaw) ? stRaw : 'disponivel';
+
+      const existingIdx = list.findIndex(x => x.id === code);
+      const item = {
+        id: code,
+        num,
+        category: brand.split(' ')[0] || 'EQUIPAMENTO',
+        brand,
+        department: dept,
+        classroomOnly: onlyClassroom ? true : !/adm|secret|diret|coord|fixo/i.test(dept),
+        patrimonio: pat || '-',
+        serial: ser || '-',
+        status,
+        note: ''
+      };
+      if (existingIdx >= 0) list[existingIdx] = item;
+      else list.push(item);
+      added++;
+    });
+
+    s.equipments = list;
+    saveStateLocalOnly();
+    renderInventoryAdmin();
+    renderGeneralInventory();
+    notify(`${added} equipamento(s) importado(s)!`, 'success');
+  };
+  r.readAsText(f, 'UTF-8');
+  ev.target.value = '';
+}
+
+function renderInventoryAdmin() {
+  const tbody = document.getElementById('invAdminTbody');
+  const cntEl = document.getElementById('invTotalCount');
+  if (!tbody) return;
+  const s = getSchool();
+  const q = (document.getElementById('invSearchInput')?.value || '').trim().toLowerCase();
+  const items = (s.equipments || []).filter(e => {
+    if (!q) return true;
+    return `${e.id} ${e.num} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial}`.toLowerCase().includes(q);
+  });
+  if (cntEl) cntEl.textContent = String(items.length);
+
+  tbody.innerHTML = items.map(e => `
+    <tr>
+      <td><strong>${e.id}</strong></td>
+      <td>${e.num}</td>
+      <td>${e.brand || '-'}</td>
+      <td>${e.department || '-'}</td>
+      <td>${e.classroomOnly ? '<span class="badge b-green">Sim</span>' : '<span class="badge b-gray">Não</span>'}</td>
+      <td>Pat: ${e.patrimonio || '-'}<br/><small>Série: ${e.serial || '-'}</small></td>
+      <td>${renderEquipStatusBadge(e.status)}</td>
+      <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteEquipmentItem('${e.id}')">🗑️</button></td>
+    </tr>`).join('') || '<tr><td colspan="8" style="text-align:center; color:var(--muted);">Nenhum equipamento encontrado.</td></tr>';
+}
+
+function deleteEquipmentItem(eqId) {
+  const s = getSchool();
+  if (!confirm(`Excluir o equipamento ${eqId}?`)) return;
+  s.equipments = (s.equipments || []).filter(e => e.id !== eqId);
+  saveStateLocalOnly();
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  notify('Equipamento removido.', 'info');
+}
+
+function renderEquipStatusBadge(status) {
+  const map = {
+    disponivel: '<span class="badge b-green">🟢 Disponível</span>',
+    em_uso: '<span class="badge b-amber">🟡 Em Uso</span>',
+    manutencao: '<span class="badge b-purple">🟣 Manutenção</span>',
+    danificado: '<span class="badge b-red">🔴 Danificado</span>',
+    desaparecido: '<span class="badge b-dark">⚫ Desaparecido</span>'
+  };
+  return map[status] || `<span class="badge b-gray">${status || '-'}</span>`;
+}
+
+function renderGeneralInventory() {
+  const tbody = document.getElementById('invGeneralTbody');
+  if (!tbody) return;
+  const s = getSchool();
+  const all = s.equipments || [];
+
+  const setText = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(v);
+  };
+  setText('cntInvAvail', all.filter(e => e.status === 'disponivel').length);
+  setText('cntInvInUse', all.filter(e => e.status === 'em_uso').length);
+  setText('cntInvMaint', all.filter(e => e.status === 'manutencao').length);
+  setText('cntInvDamaged', all.filter(e => e.status === 'danificado').length);
+  setText('cntInvMissing', all.filter(e => e.status === 'desaparecido').length);
+
+  const brandSel = document.getElementById('invBrandFilter');
+  if (brandSel) {
+    const cur = brandSel.value || 'ALL';
+    const brands = [...new Set(all.map(e => e.brand).filter(Boolean))];
+    brandSel.innerHTML = '<option value="ALL">Todas</option>' + brands.map(b => `<option value="${b}" ${b === cur ? 'selected' : ''}>${b}</option>`).join('');
+  }
+
+  const stF = document.getElementById('invStatusFilter')?.value || 'ALL';
+  const usF = document.getElementById('invUsageFilter')?.value || 'ALL';
+  const brF = document.getElementById('invBrandFilter')?.value || 'ALL';
+  const q = (document.getElementById('invGeneralSearch')?.value || '').trim().toLowerCase();
+
+  const filtered = all.filter(e => {
+    if (stF !== 'ALL' && e.status !== stF) return false;
+    if (usF === 'CLASSROOM' && !e.classroomOnly) return false;
+    if (usF === 'FIXED' && e.classroomOnly) return false;
+    if (brF !== 'ALL' && e.brand !== brF) return false;
+    if (q && !`${e.id} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.note || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  tbody.innerHTML = filtered.map(e => {
+    const activeLoan = (s.loans || []).find(l => l.equipId === e.id && l.status === 'em_uso');
+    const obs = activeLoan
+      ? `Em uso por ${activeLoan.studentName} (${activeLoan.className})`
+      : (e.note || '-');
+    return `
+      <tr>
+        <td><strong>${e.id}</strong></td>
+        <td>${e.num}</td>
+        <td>${e.brand || '-'}</td>
+        <td>${e.department || '-'}</td>
+        <td>Pat: ${e.patrimonio || '-'} • Série: ${e.serial || '-'}</td>
+        <td>${renderEquipStatusBadge(e.status)}</td>
+        <td>${obs}</td>
+        <td class="no-print">
+          <select onchange="changeEquipmentStatus('${e.id}', this.value)" style="width:auto; padding:4px 8px; font-size:0.8rem;">
+            <option value="">-- Situação --</option>
+            <option value="disponivel">🟢 Disponível</option>
+            <option value="manutencao">🟣 Manutenção</option>
+            <option value="danificado">🔴 Danificado</option>
+            <option value="desaparecido">⚫ Desaparecido</option>
+          </select>
+        </td>
+      </tr>`;
+  }).join('') || '<tr><td colspan="8" style="text-align:center; color:var(--muted);">Nenhum item encontrado para os filtros.</td></tr>';
+}
+
+function changeEquipmentStatus(eqId, newStatus) {
+  if (!newStatus) return;
+  const s = getSchool();
+  const eq = (s.equipments || []).find(e => e.id === eqId);
+  if (!eq) return;
+  eq.status = newStatus;
+  if (newStatus === 'disponivel') eq.note = '';
+  saveStateLocalOnly();
+  renderGeneralInventory();
+  renderInventoryAdmin();
+  notify(`Situação de ${eq.id} alterada para ${newStatus}.`, 'success');
+}
+
+function exportInventoryCSV() {
+  const s = getSchool();
+  const header = 'Codigo;Numero;Marca_Modelo;Departamento;Sala_Aula;Patrimonio;Serie;Status;Observacao\n';
+  const rows = (s.equipments || []).map(e =>
+    [e.id, e.num, e.brand, e.department, e.classroomOnly ? 'SIM' : 'NAO', e.patrimonio, e.serial, e.status, (e.note || '').replace(/;/g, ',')]
+      .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')
+  ).join('\n');
+  triggerDownload(header + rows, `inventario_${s.cie || 'escola'}.csv`, 'text/csv;charset=utf-8;');
+}
+
+function downloadStudentsTemplateCSV() {
+  const csv = 'Numero;Nome;RA;DG;UF\n1;ALUNO EXEMPLO UM;100200300;4;SP\n2;ALUNA EXEMPLO DOIS;100200301;5;SP\n';
+  triggerDownload(csv, 'modelo_alunos_sed.csv', 'text/csv;charset=utf-8;');
+}
+
+function parseStudentsLines(lines, className, period) {
+  const students = [];
+  lines.forEach((line, idx) => {
+    const clean = String(line || '').trim();
+    if (!clean) return;
+    const parts = clean.includes(';') ? clean.split(';') : (clean.includes('|') ? clean.split('|') : clean.split(','));
+    if (!parts.length) return;
+    let callNum = idx + 1;
+    let name = '';
+    let ra = '';
+    let dg = '';
+    let uf = 'SP';
+
+    if (/^\d+$/.test(String(parts[0] || '').trim()) && parts.length >= 2) {
+      callNum = parseInt(parts[0], 10) || (idx + 1);
+      name = String(parts[1] || '').trim();
+      ra = String(parts[2] || '').trim();
+      dg = String(parts[3] || '').trim();
+      uf = String(parts[4] || 'SP').trim() || 'SP';
+    } else {
+      name = String(parts[0] || '').trim();
+      ra = String(parts[1] || '').trim();
+      dg = String(parts[2] || '').trim();
+      uf = String(parts[3] || 'SP').trim() || 'SP';
+    }
+
+    if (!name || /^nome$/i.test(name) || /^aluno$/i.test(name)) return;
+    students.push({ callNum, name: name.toUpperCase(), ra, dg, uf });
+  });
+
+  const s = getSchool();
+  if (!s.classes) s.classes = [];
+  const existingIdx = s.classes.findIndex(c => String(c.name || '').toLowerCase() === String(className).toLowerCase() && String(c.period || '').toLowerCase() === String(period || '').toLowerCase());
+  const clsObj = {
+    id: existingIdx >= 0 ? s.classes[existingIdx].id : ('cls_' + Date.now() + '_' + Math.floor(Math.random() * 1000)),
+    name: className,
+    period: period || 'Manhã',
+    students
+  };
+  if (existingIdx >= 0) s.classes[existingIdx] = clsObj;
+  else s.classes.push(clsObj);
+
+  saveStateLocalOnly();
+  renderAdminClassesList();
+  renderNewUserClassCheckboxes();
+  if (typeof initClassroomTab === 'function') initClassroomTab();
+  notify(`Turma "${className}" (${clsObj.period}) salva com ${students.length} aluno(s)!`, 'success');
+}
+
+function handleStudentsCsvUpload(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const explicitName = (document.getElementById('csvDefaultClassName')?.value || '').trim();
+  const explicitPeriod = (document.getElementById('csvDefaultClassPeriod')?.value || '').trim();
+  const fallbackName = explicitName || f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Turma Importada';
+
+  const r = new FileReader();
+  r.onload = e => {
+    const lines = String(e.target.result || '').split(/\r?\n/);
+    parseStudentsLines(lines, fallbackName, explicitPeriod || 'Manhã');
+  };
+  r.readAsText(f, 'UTF-8');
+  ev.target.value = '';
+}
+
+async function importStudentsFromGoogleUrl() {
+  const url = (document.getElementById('googleSheetStudentsUrl')?.value || '').trim();
+  if (!url) {
+    notify('Informe a URL CSV da planilha de alunos.', 'warning');
+    return;
+  }
+  const clsName = (document.getElementById('csvDefaultClassName')?.value || '').trim() || 'Turma Planilha';
+  const period = (document.getElementById('csvDefaultClassPeriod')?.value || '').trim() || 'Manhã';
+  try {
+    const resp = await fetch(url);
+    const txt = await resp.text();
+    parseStudentsLines(txt.split(/\r?\n/), clsName, period);
+  } catch (e) {
+    notify('Falha ao importar planilha do Google.', 'error');
+  }
+}
+
+function importClassStudents() {
+  const name = (document.getElementById('newClassName')?.value || '').trim();
+  const period = document.getElementById('newClassPeriod')?.value || 'Manhã';
+  const rawList = document.getElementById('bulkStudentsText')?.value || '';
+  if (!name) {
+    notify('Informe o nome da turma.', 'warning');
+    return;
+  }
+  parseStudentsLines(rawList.split(/\r?\n/), name, period);
+  if (document.getElementById('newClassName')) document.getElementById('newClassName').value = '';
+  if (document.getElementById('bulkStudentsText')) document.getElementById('bulkStudentsText').value = '';
+}
+
+function renderAdminClassesList() {
+  const box = document.getElementById('adminClassesList');
+  if (!box) return;
+  const s = getSchool();
+  const classes = s.classes || [];
+  if (!classes.length) {
+    box.innerHTML = '<p style="color:var(--muted); font-size:0.85rem;">Nenhuma turma cadastrada.</p>';
+    return;
+  }
+  box.innerHTML = classes.map(c => `
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; background:#f8fafc;">
+      <div>
+        <strong>${c.name}</strong> <span class="badge b-gray">${c.period || 'Manhã'}</span>
+        <div style="font-size:0.78rem; color:var(--muted);">${(c.students || []).length} aluno(s)</div>
+      </div>
+      <button type="button" class="btn btn-danger btn-sm" onclick="deleteClassById('${c.id}')">🗑️</button>
+    </div>`).join('');
+}
+
+function deleteClassById(classId) {
+  const s = getSchool();
+  if (!confirm('Deseja excluir esta turma?')) return;
+  s.classes = (s.classes || []).filter(c => c.id !== classId);
+  saveStateLocalOnly();
+  renderAdminClassesList();
+  renderNewUserClassCheckboxes();
+  if (typeof initClassroomTab === 'function') initClassroomTab();
+  notify('Turma removida.', 'info');
+}
+
+function populateSyncFields() {
+  const urlInp = document.getElementById('sbUrlInput');
+  const keyInp = document.getElementById('sbKeyInput');
+  if (urlInp && appState.supabaseUrl) urlInp.value = appState.supabaseUrl;
+  if (keyInp && appState.supabaseKey) keyInp.value = appState.supabaseKey;
+}
+
+function saveSupabaseConfig() {
+  const url = (document.getElementById('sbUrlInput')?.value || '').trim();
+  const key = (document.getElementById('sbKeyInput')?.value || '').trim();
+  appState.supabaseUrl = url;
+  appState.supabaseKey = key;
+  saveStateLocalOnly();
+  notify('Configuração do Supabase salva!', 'success');
+}
+
+function saveEditLockPassword() {
+  const pwd = (document.getElementById('editLockPwdInput')?.value || '').trim();
+  if (!pwd) {
+    notify('Digite uma senha de alteração.', 'warning');
+    return;
+  }
+  appState.editLockPassword = pwd;
+  saveStateLocalOnly();
+  const badge = document.getElementById('editLockStatusBadge');
+  if (badge) badge.textContent = 'Proteção Atualizada';
+  notify('Senha de permissão de alteração salva!', 'success');
+}
+
+function exportBackupJSON() {
+  const s = getSchool();
+  const payload = JSON.stringify(s, null, 2);
+  triggerDownload(payload, `backup_${s.cie || 'sige'}_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
+}
+
+function importBackupJSON(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = e => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed || !parsed.id) throw new Error('JSON inválido');
+      const idx = (appState.schools || []).findIndex(x => x.id === parsed.id);
+      if (idx >= 0) appState.schools[idx] = parsed;
+      else appState.schools.push(parsed);
+      appState.activeSchoolId = parsed.id;
+      saveStateLocalOnly();
+      renderAdminAll();
+      applySchoolBranding();
+      notify('Backup restaurado com sucesso!', 'success');
+    } catch (err) {
+      notify('Arquivo de backup JSON inválido.', 'error');
+    }
+  };
+  r.readAsText(f, 'UTF-8');
+  ev.target.value = '';
+}
+
+function triggerDownload(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
