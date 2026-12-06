@@ -3,6 +3,7 @@ const DB_STORAGE_KEY = 'SIGE_TECH_DB_V19_STATE';
 const TWELVE_MONTHS_MS = 365 * 24 * 60 * 60 * 1000;
 const DEFAULT_SUPABASE_URL = 'https://yfnwbokqwfajlmxkmwgk.supabase.co';
 const DEFAULT_SUPABASE_KEY = 'sb_publishable_IkTlivlInQE6vUJw0ebXlQ_JCvusSYG';
+const USER_SUBJECT_META_PREFIX = '__SUBJ__:';
 
 let appState = {
   version: APP_VERSION,
@@ -23,6 +24,36 @@ function escapeHtml(val) {
     .replace(/'/g, '&#39;');
 }
 
+function serializeUserAllowedClasses(user) {
+  const ids = Array.isArray(user?.allowedClassIds)
+    ? [...new Set(user.allowedClassIds.filter(x => x && !String(x).startsWith(USER_SUBJECT_META_PREFIX)))]
+    : [];
+  const subj = String(user?.subject || '').trim();
+  if (subj) {
+    ids.push(`${USER_SUBJECT_META_PREFIX}${subj}`);
+  }
+  return ids;
+}
+
+function parseUserAllowedClasses(rawList, fallbackSubject = '') {
+  const arr = Array.isArray(rawList) ? rawList : [];
+  let subject = String(fallbackSubject || '').trim();
+  const allowedClassIds = [];
+  arr.forEach(item => {
+    const str = String(item || '');
+    if (str.startsWith(USER_SUBJECT_META_PREFIX)) {
+      const extracted = str.slice(USER_SUBJECT_META_PREFIX.length).trim();
+      if (extracted) subject = extracted;
+    } else if (str) {
+      allowedClassIds.push(str);
+    }
+  });
+  return {
+    allowedClassIds: [...new Set(allowedClassIds)],
+    subject
+  };
+}
+
 function createDefaultDemoSchool() {
   return {
     id: 'sch_default_01',
@@ -38,6 +69,7 @@ function createDefaultDemoSchool() {
         name: 'Apoio Tech / Gestão',
         email: 'gestao@educacao.sp.gov.br',
         role: 'gestao',
+        subject: '',
         password: 'Sige@2026',
         mustChangePassword: false,
         blocked: false,
@@ -48,6 +80,7 @@ function createDefaultDemoSchool() {
         name: 'Docente Exemplo',
         email: 'docente@prof.educacao.sp.gov.br',
         role: 'professor',
+        subject: 'Tecnologia',
         password: 'Sige@2026',
         mustChangePassword: false,
         blocked: false,
@@ -133,7 +166,14 @@ function loadState() {
     appState.schools = [createDefaultDemoSchool()];
     appState.activeSchoolId = appState.schools[0].id;
   }
-  appState.schools.forEach(pruneOldRecords);
+  appState.schools.forEach(s => {
+    pruneOldRecords(s);
+    (s.users || []).forEach(u => {
+      const parsed = parseUserAllowedClasses(u.allowedClassIds, u.subject);
+      u.allowedClassIds = parsed.allowedClassIds;
+      u.subject = parsed.subject;
+    });
+  });
   getSchool();
 }
 
@@ -214,7 +254,7 @@ async function syncSchoolEntitiesToSupabase(school) {
         password_hash: u.password || '',
         must_change_password: !!u.mustChangePassword,
         blocked: !!u.blocked,
-        allowed_class_ids: u.allowedClassIds || []
+        allowed_class_ids: serializeUserAllowedClasses(u)
       })));
     }
 
@@ -333,16 +373,32 @@ async function syncFromSupabase(showToast = false) {
       try {
         const remoteUsers = await sbRequest('users', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
         if (Array.isArray(remoteUsers) && remoteUsers.length) {
-          activeSchool.users = remoteUsers.map(ru => ({
-            id: ru.id,
-            name: ru.name || ru.email,
-            email: ru.email,
-            role: ru.role || 'professor',
-            password: ru.password_hash ?? '',
-            mustChangePassword: !!ru.must_change_password,
-            blocked: !!ru.blocked,
-            allowedClassIds: Array.isArray(ru.allowed_class_ids) ? ru.allowed_class_ids : []
-          }));
+          activeSchool.users = remoteUsers.map(ru => {
+            const parsedMeta = parseUserAllowedClasses(ru.allowed_class_ids, ru.subject || '');
+            return {
+              id: ru.id,
+              name: ru.name || ru.email,
+              email: ru.email,
+              role: ru.role || 'professor',
+              subject: parsedMeta.subject,
+              password: ru.password_hash ?? '',
+              mustChangePassword: !!ru.must_change_password,
+              blocked: !!ru.blocked,
+              allowedClassIds: parsedMeta.allowedClassIds
+            };
+          });
+
+          if (appState.currentUser) {
+            const updatedMe = activeSchool.users.find(u =>
+              u.id === appState.currentUser.id ||
+              String(u.email || '').toLowerCase() === String(appState.currentUser.email || '').toLowerCase()
+            );
+            if (updatedMe) {
+              appState.currentUser.allowedClassIds = updatedMe.allowedClassIds || [];
+              appState.currentUser.subject = updatedMe.subject || '';
+              if (typeof saveSession === 'function') saveSession(appState.currentUser);
+            }
+          }
         }
       } catch (e) {}
 
@@ -420,8 +476,11 @@ async function syncFromSupabase(showToast = false) {
       saveStateLocalOnly();
       if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
       if (typeof applySchoolBranding === 'function' && appState.currentUser) applySchoolBranding();
-      if (typeof renderClassroom === 'function' && appState.currentUser) renderClassroom();
+      if (typeof initClassroomTab === 'function' && appState.currentUser) initClassroomTab();
       if (typeof renderLivePosse === 'function' && appState.currentUser) renderLivePosse();
+      if (typeof renderAdminAll === 'function' && appState.currentUser && typeof isAdminLikeRole === 'function' && isAdminLikeRole(appState.currentUser.role)) {
+        renderAdminAll();
+      }
     }
 
     if (showToast) notify('Sincronização com o banco concluída!', 'success');
@@ -478,6 +537,7 @@ function appendAuditLog(action, equipId, studentName, classLabel, details) {
     }]);
   }
 }
+
 function notify(message, type = 'info') {
   const container = document.getElementById('toastContainer');
   if (!container) {
