@@ -74,6 +74,62 @@ function buildQrSvgMarkup(payloadText, sizePx = 120) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" width="${sizePx}" height="${sizePx}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#ffffff"/>${rects}</svg>`;
 }
 
+function getInstitutionalLogos(school) {
+  const sid = school?.id || 'default';
+  const seduc = school?.seducLogoDataUrl || localStorage.getItem(`sige_seduc_logo_${sid}`) || '';
+  const salaFuturo = school?.salaFuturoLogoDataUrl || localStorage.getItem(`sige_sf_logo_${sid}`) || '';
+  return { seduc, salaFuturo };
+}
+
+function updateInstitutionalLogoStatusUI() {
+  const s = getSchool();
+  const { seduc, salaFuturo } = getInstitutionalLogos(s);
+  const stSeduc = document.getElementById('seducLogoStatus');
+  const stSf = document.getElementById('salaFuturoLogoStatus');
+  if (stSeduc) stSeduc.textContent = seduc ? '✅ Logo SEDUC carregado' : 'Não carregado';
+  if (stSf) stSf.textContent = salaFuturo ? '✅ Logo Sala do Futuro carregado' : 'Não carregado';
+}
+
+function uploadInstitutionalLogo(ev, kind) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = e => {
+    const s = getSchool();
+    const dataUrl = e.target.result;
+    if (kind === 'seduc') {
+      s.seducLogoDataUrl = dataUrl;
+      try { localStorage.setItem(`sige_seduc_logo_${s.id}`, dataUrl); } catch (err) {}
+      notify('Logo da Secretaria da Educação (SEDUC-SP) salvo!', 'success');
+    } else {
+      s.salaFuturoLogoDataUrl = dataUrl;
+      try { localStorage.setItem(`sige_sf_logo_${s.id}`, dataUrl); } catch (err) {}
+      notify('Logo da Sala do Futuro salvo!', 'success');
+    }
+    saveStateLocalOnly();
+    updateInstitutionalLogoStatusUI();
+    renderStudentCards();
+  };
+  r.readAsDataURL(f);
+  ev.target.value = '';
+}
+
+function removeInstitutionalLogo(kind) {
+  const s = getSchool();
+  if (kind === 'seduc') {
+    s.seducLogoDataUrl = '';
+    try { localStorage.removeItem(`sige_seduc_logo_${s.id}`); } catch (err) {}
+    notify('Logo SEDUC-SP removido.', 'info');
+  } else {
+    s.salaFuturoLogoDataUrl = '';
+    try { localStorage.removeItem(`sige_sf_logo_${s.id}`); } catch (err) {}
+    notify('Logo Sala do Futuro removido.', 'info');
+  }
+  saveStateLocalOnly();
+  updateInstitutionalLogoStatusUI();
+  renderStudentCards();
+}
+
 function initLabelsTab() {
   const s = getSchool();
   const brands = [...new Set(s.equipments.map(e => e.brand).filter(Boolean))];
@@ -140,7 +196,7 @@ function renderLabels() {
   });
 
   container.innerHTML = html;
-  document.getElementById('labelsCountInfo').textContent = `${items.length} etiqueta(s) gerada(s) • ${APP_VERSION} • Modelo: ${tpl}`;
+  document.getElementById('labelsCountInfo').textContent = `${items.length} etiqueta(s) gerada(s) • ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'v19'} • Modelo: ${tpl}`;
 }
 
 function initCardsTab() {
@@ -149,6 +205,7 @@ function initCardsTab() {
   const cSel = document.getElementById('cardClassSelect');
   cSel.innerHTML = '<option value="ALL">Todas as Turmas</option>' + s.classes.map(c => `<option value="${c.id}">${c.name}${c.period ? ' (' + c.period + ')' : ''}</option>`).join('');
   updateFolderPhotosStatus();
+  updateInstitutionalLogoStatusUI();
   renderStudentCards();
 }
 
@@ -210,9 +267,11 @@ async function handleBatchOrSingleRaPhotos(fileList) {
 function renderStudentCards() {
   const s = getSchool();
   loadStudentPhotosForSchool(s.id);
+  const { seduc, salaFuturo } = getInstitutionalLogos(s);
   const clsF = document.getElementById('cardClassSelect').value || 'ALL';
   const q = (document.getElementById('cardStudentSearch').value || '').trim().toLowerCase();
   const year = document.getElementById('cardSchoolYear').value || '2026';
+  const ver = typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'v19';
 
   const list = [];
   s.classes.forEach(c => {
@@ -224,7 +283,12 @@ function renderStudentCards() {
     });
   });
 
-  const logoHtml = s.logoDataUrl ? `<img src="${s.logoDataUrl}" alt="Logo" />` : '';
+  const headerLogosHtml = [
+    s.logoDataUrl ? `<img src="${s.logoDataUrl}" alt="Logo Escola" style="max-height:8.5mm; max-width:20mm; object-fit:contain; background:#fff; border-radius:3px; padding:1px 2px;" />` : '',
+    seduc ? `<img src="${seduc}" alt="Logo SEDUC" style="max-height:8.5mm; max-width:20mm; object-fit:contain; background:#fff; border-radius:3px; padding:1px 2px;" />` : '',
+    salaFuturo ? `<img src="${salaFuturo}" alt="Logo Sala do Futuro" style="max-height:8.5mm; max-width:20mm; object-fit:contain; background:#fff; border-radius:3px; padding:1px 2px;" />` : ''
+  ].filter(Boolean).join('');
+
   document.getElementById('cardsContainer').innerHTML = list.map(st => {
     const raDigits = normalizeRaKey(st.ra);
     const photoUrl = studentPhotoCache[raDigits] || '';
@@ -237,9 +301,9 @@ function renderStudentCards() {
         <div class="id-card-header">
           <div>
             <div class="id-card-school">${s.name}</div>
-            <div class="id-card-subtitle">CIE: ${s.cie} • Ano Letivo ${year} • ${APP_VERSION}</div>
+            <div class="id-card-subtitle">CIE: ${s.cie} • Ano Letivo ${year} • ${ver}</div>
           </div>
-          ${logoHtml}
+          <div style="display:flex; align-items:center; gap:3px;">${headerLogosHtml}</div>
         </div>
         <div class="id-card-body">
           ${photoBox}
@@ -255,7 +319,7 @@ function renderStudentCards() {
       </div>`;
   }).join('') || '<p style="color:var(--muted);">Nenhum aluno encontrado para os filtros atuais.</p>';
 
-  document.getElementById('cardsCountInfo').textContent = `${list.length} carteirinha(s) exibida(s) • ${APP_VERSION}`;
+  document.getElementById('cardsCountInfo').textContent = `${list.length} carteirinha(s) exibida(s) • ${ver}`;
 }
 
 function uploadSchoolLogo(ev) {
@@ -273,6 +337,7 @@ function uploadSchoolLogo(ev) {
     notify('Logo da escola atualizado!', 'success');
   };
   r.readAsDataURL(f);
+  ev.target.value = '';
 }
 
 async function removeSchoolLogo() {
