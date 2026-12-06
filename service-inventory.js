@@ -131,7 +131,8 @@ async function addUser() {
         role: newUser.role,
         password_hash: newUser.password,
         must_change_password: true,
-        blocked: false
+        blocked: false,
+        allowed_class_ids: newUser.allowedClassIds
       }]);
     } catch (e) {}
   }
@@ -153,6 +154,12 @@ function resetUserPassword(userId) {
   u.password = pwd;
   u.mustChangePassword = true;
   saveStateLocalOnly();
+  if (hasSupabase()) {
+    sbUpsert('users', [{
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: u.password, must_change_password: true, blocked: !!u.blocked
+    }]);
+  }
   renderUsersAdmin();
   notify(`Nova senha temporária de ${u.name}: ${pwd}`, 'success');
 }
@@ -163,11 +170,17 @@ function toggleBlockUser(userId) {
   if (!u) return;
   u.blocked = !u.blocked;
   saveStateLocalOnly();
+  if (hasSupabase()) {
+    sbUpsert('users', [{
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: u.password || '', must_change_password: !!u.mustChangePassword, blocked: !!u.blocked
+    }]);
+  }
   renderUsersAdmin();
   notify(`${u.name} ${u.blocked ? 'bloqueado' : 'desbloqueado'}.`, 'info');
 }
 
-function deleteUser(userId) {
+async function deleteUser(userId) {
   const s = getSchool();
   const u = (s.users || []).find(x => x.id === userId);
   if (!u) return;
@@ -178,6 +191,9 @@ function deleteUser(userId) {
   if (!confirm(`Excluir o usuário "${u.name}" (${u.email})?`)) return;
   s.users = (s.users || []).filter(x => x.id !== userId);
   saveStateLocalOnly();
+  if (hasSupabase()) {
+    try { await sbRequest('users', 'DELETE', null, `id=eq.${encodeURIComponent(userId)}`); } catch (e) {}
+  }
   renderUsersAdmin();
   notify('Usuário excluído.', 'info');
 }
@@ -228,6 +244,12 @@ function processUsersRows(lines) {
   });
 
   saveStateLocalOnly();
+  if (hasSupabase() && added) {
+    sbUpsert('users', s.users.map(u => ({
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: u.password || '', must_change_password: !!u.mustChangePassword, blocked: !!u.blocked
+    })));
+  }
   renderUsersAdmin();
   notify(`${added} usuário(s) importado(s)!`, added ? 'success' : 'warning');
 }
@@ -301,6 +323,12 @@ function batchCreateEquipments() {
   }
 
   saveStateLocalOnly();
+  if (hasSupabase() && created) {
+    sbUpsert('equipments', s.equipments.map(e => ({
+      id: e.id, school_id: s.id, num: e.num, brand: e.brand, department: e.department,
+      classroom_only: !!e.classroomOnly, patrimonio: e.patrimonio, serial: e.serial, status: e.status, note: e.note || ''
+    })));
+  }
   renderInventoryAdmin();
   renderGeneralInventory();
   notify(`${created} equipamento(s) criado(s) em lote!`, created ? 'success' : 'warning');
@@ -351,6 +379,12 @@ function handleEquipmentsCsvUpload(ev) {
 
     s.equipments = list;
     saveStateLocalOnly();
+    if (hasSupabase() && s.equipments.length) {
+      sbUpsert('equipments', s.equipments.map(eq => ({
+        id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+        classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial, status: eq.status, note: eq.note || ''
+      })));
+    }
     renderInventoryAdmin();
     renderGeneralInventory();
     notify(`${added} equipamento(s) importado(s)!`, 'success');
@@ -384,11 +418,14 @@ function renderInventoryAdmin() {
     </tr>`).join('') || '<tr><td colspan="8" style="text-align:center; color:var(--muted);">Nenhum equipamento encontrado.</td></tr>';
 }
 
-function deleteEquipmentItem(eqId) {
+async function deleteEquipmentItem(eqId) {
   const s = getSchool();
   if (!confirm(`Excluir o equipamento ${eqId}?`)) return;
   s.equipments = (s.equipments || []).filter(e => e.id !== eqId);
   saveStateLocalOnly();
+  if (hasSupabase()) {
+    try { await sbRequest('equipments', 'DELETE', null, `id=eq.${encodeURIComponent(eqId)}`); } catch (e) {}
+  }
   renderInventoryAdmin();
   renderGeneralInventory();
   notify('Equipamento removido.', 'info');
@@ -477,6 +514,12 @@ function changeEquipmentStatus(eqId, newStatus) {
   eq.status = newStatus;
   if (newStatus === 'disponivel') eq.note = '';
   saveStateLocalOnly();
+  if (hasSupabase()) {
+    sbUpsert('equipments', [{
+      id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+      classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial, status: eq.status, note: eq.note || ''
+    }]);
+  }
   renderGeneralInventory();
   renderInventoryAdmin();
   notify(`Situação de ${eq.id} alterada para ${newStatus}.`, 'success');
@@ -540,6 +583,15 @@ function parseStudentsLines(lines, className, period) {
   else s.classes.push(clsObj);
 
   saveStateLocalOnly();
+  if (hasSupabase()) {
+    sbUpsert('classes', [{
+      id: clsObj.id,
+      school_id: s.id,
+      name: clsObj.name,
+      period: clsObj.period,
+      students: clsObj.students
+    }]);
+  }
   renderAdminClassesList();
   renderNewUserClassCheckboxes();
   if (typeof initClassroomTab === 'function') initClassroomTab();
@@ -611,11 +663,14 @@ function renderAdminClassesList() {
     </div>`).join('');
 }
 
-function deleteClassById(classId) {
+async function deleteClassById(classId) {
   const s = getSchool();
   if (!confirm('Deseja excluir esta turma?')) return;
   s.classes = (s.classes || []).filter(c => c.id !== classId);
   saveStateLocalOnly();
+  if (hasSupabase()) {
+    try { await sbRequest('classes', 'DELETE', null, `id=eq.${encodeURIComponent(classId)}`); } catch (e) {}
+  }
   renderAdminClassesList();
   renderNewUserClassCheckboxes();
   if (typeof initClassroomTab === 'function') initClassroomTab();
@@ -636,6 +691,7 @@ function saveSupabaseConfig() {
   appState.supabaseKey = key;
   saveStateLocalOnly();
   notify('Configuração do Supabase salva!', 'success');
+  if (hasSupabase()) syncFromSupabase(false);
 }
 
 function saveEditLockPassword() {
