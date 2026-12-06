@@ -21,15 +21,27 @@ function encodeJsArg(val) {
   return encodeURIComponent(String(val ?? '')).replace(/'/g, '%27');
 }
 
+function isProfessorWithoutClasses() {
+  const u = appState.currentUser;
+  if (!u || String(u.role || '').toLowerCase() !== 'professor') return false;
+  return getAuthorizedClassesForCurrentUser().length === 0;
+}
+
 function getAuthorizedClassesForCurrentUser() {
   const s = getSchool();
   const all = s.classes || [];
   const u = appState.currentUser;
   if (!u || String(u.role || '').toLowerCase() !== 'professor') return all;
-  const allowed = Array.isArray(u.allowedClassIds) ? u.allowedClassIds : [];
-  if (!allowed.length) return all;
-  const filtered = all.filter(c => allowed.includes(c.id));
-  return filtered.length ? filtered : all;
+
+  const liveUser = (s.users || []).find(x =>
+    x.id === u.id || String(x.email || '').toLowerCase() === String(u.email || '').toLowerCase()
+  );
+  const allowed = Array.isArray(liveUser?.allowedClassIds)
+    ? liveUser.allowedClassIds
+    : (Array.isArray(u.allowedClassIds) ? u.allowedClassIds : []);
+
+  if (!allowed.length) return [];
+  return all.filter(c => allowed.includes(c.id));
 }
 
 function syncLoanAndEquipToSb(school, loan, eq) {
@@ -73,6 +85,7 @@ function syncLoanAndEquipToSb(school, loan, eq) {
 function initClassroomTab() {
   const s = getSchool();
   const classes = getAuthorizedClassesForCurrentUser();
+  const blockedProf = isProfessorWithoutClasses();
   const clsSel = document.getElementById('clsSelect');
   const dateInp = document.getElementById('clsDate');
   const teachSel = document.getElementById('clsTeacherSelect');
@@ -83,9 +96,14 @@ function initClassroomTab() {
 
   if (clsSel) {
     const prev = clsSel.value;
-    if (!classes.length) {
+    if (blockedProf) {
+      clsSel.innerHTML = '<option value="">🔒 Nenhuma turma vinculada ao seu perfil</option>';
+      clsSel.disabled = true;
+    } else if (!classes.length) {
       clsSel.innerHTML = '<option value="">Nenhuma turma cadastrada</option>';
+      clsSel.disabled = false;
     } else {
+      clsSel.disabled = false;
       clsSel.innerHTML = classes.map(c =>
         `<option value="${escapeHtml(c.id)}" ${c.id === prev ? 'selected' : ''}>${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}</option>`
       ).join('');
@@ -127,7 +145,8 @@ function isEquipmentCurrentlyInUse(equipId) {
 
 function renderClassroom() {
   const s = getSchool();
-  const clsId = document.getElementById('clsSelect')?.value || '';
+  const blockedProf = isProfessorWithoutClasses();
+  const clsId = blockedProf ? '' : (document.getElementById('clsSelect')?.value || '');
   const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
   const periodVal = document.getElementById('clsPeriod')?.value || '1ª Aula';
   const teacherVal = document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente';
@@ -135,27 +154,32 @@ function renderClassroom() {
 
   const printTitle = document.getElementById('printSchoolTitle');
   const printMeta = document.getElementById('printMetaLine');
-  const clsObj = (s.classes || []).find(c => c.id === clsId);
+  const clsObj = blockedProf ? null : (s.classes || []).find(c => c.id === clsId);
 
   if (printTitle) printTitle.textContent = `${s.name} (CIE ${s.cie || '-'})`;
   if (printMeta) printMeta.textContent = `Turma: ${clsObj ? clsObj.name : '-'} | Data: ${dateVal} | Aula: ${periodVal} | Professor: ${teacherVal}`;
 
   const alertBox = document.getElementById('otherTeachersAlert');
   if (alertBox) {
-    const otherActive = (s.loans || []).filter(l =>
-      l.status === 'em_uso' &&
-      l.date === dateVal &&
-      l.period === periodVal &&
-      l.teacherName &&
-      l.teacherName !== teacherVal
-    );
-    if (otherActive.length) {
-      const byTeacher = [...new Set(otherActive.map(x => `${escapeHtml(x.teacherName)} (${escapeHtml(x.className)})`))];
-      alertBox.classList.remove('hidden');
-      alertBox.innerHTML = `<strong>📡 Uso simultâneo nesta aula:</strong> ${byTeacher.join(' • ')}`;
+    if (blockedProf) {
+      alertBox.className = 'live-banner blocked-alert no-print';
+      alertBox.innerHTML = '<strong>🔒 Acesso às turmas bloqueado:</strong> Nenhuma turma está vinculada ao seu perfil no momento. Solicite à <strong>Gestão Escolar ou Apoio Tech</strong> a associação das suas turmas.';
     } else {
-      alertBox.classList.add('hidden');
-      alertBox.innerHTML = '';
+      alertBox.className = 'live-banner hidden no-print';
+      const otherActive = (s.loans || []).filter(l =>
+        l.status === 'em_uso' &&
+        l.date === dateVal &&
+        l.period === periodVal &&
+        l.teacherName &&
+        l.teacherName !== teacherVal
+      );
+      if (otherActive.length) {
+        const byTeacher = [...new Set(otherActive.map(x => `${escapeHtml(x.teacherName)} (${escapeHtml(x.className)})`))];
+        alertBox.classList.remove('hidden');
+        alertBox.innerHTML = `<strong>📡 Uso simultâneo nesta aula:</strong> ${byTeacher.join(' • ')}`;
+      } else {
+        alertBox.innerHTML = '';
+      }
     }
   }
 
@@ -166,9 +190,9 @@ function renderClassroom() {
     return `${st.name || ''} ${st.ra || ''} ${callNum}`.toLowerCase().includes(filterText);
   });
 
-  const sessionLoans = (s.loans || []).filter(l =>
-    l.classId === clsId && l.date === dateVal && l.period === periodVal
-  );
+  const sessionLoans = clsObj
+    ? (s.loans || []).filter(l => l.classId === clsId && l.date === dateVal && l.period === periodVal)
+    : [];
 
   const classEqs = getClassroomEquipments();
   const availableEqs = classEqs.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id));
@@ -188,6 +212,11 @@ function renderClassroom() {
 
   const tbody = document.getElementById('classroomTbody');
   if (!tbody) return;
+
+  if (blockedProf) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:22px; color:#991b1b; font-weight:600;">🔒 Nenhuma turma vinculada ao seu perfil — procure a Gestão / Apoio Tech para liberar suas turmas.</td></tr>';
+    return;
+  }
 
   if (!clsObj) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--muted);">Cadastre ou selecione uma turma para iniciar o controle em sala.</td></tr>';
@@ -247,6 +276,10 @@ function renderClassroom() {
 }
 
 function assignEquipmentToRow(rowIdx, encodedName, encodedRa, callNum) {
+  if (isProfessorWithoutClasses()) {
+    notify('Seu perfil não possui turmas vinculadas. Procure a Gestão / Apoio Tech.', 'error');
+    return;
+  }
   const sel = document.getElementById(`rowEqSel_${rowIdx}`);
   const equipId = sel ? sel.value : '';
   if (!equipId) {
@@ -259,15 +292,20 @@ function assignEquipmentToRow(rowIdx, encodedName, encodedRa, callNum) {
 }
 
 function createLoanRecord(equipId, studentObj) {
+  if (isProfessorWithoutClasses()) {
+    notify('Seu perfil não possui turmas vinculadas. Procure a Gestão / Apoio Tech.', 'error');
+    return false;
+  }
   const s = getSchool();
   const clsId = document.getElementById('clsSelect')?.value || '';
-  const clsObj = (s.classes || []).find(c => c.id === clsId);
+  const authorizedClasses = getAuthorizedClassesForCurrentUser();
+  const clsObj = authorizedClasses.find(c => c.id === clsId);
   const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
   const periodVal = document.getElementById('clsPeriod')?.value || '1ª Aula';
   const teacherVal = document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente';
 
   if (!clsObj) {
-    notify('Selecione uma turma antes de registrar a retirada.', 'warning');
+    notify('Selecione uma turma autorizada antes de registrar a retirada.', 'warning');
     return false;
   }
 
@@ -346,6 +384,10 @@ function returnLoanById(loanId) {
 }
 
 function returnAllPending() {
+  if (isProfessorWithoutClasses()) {
+    notify('Seu perfil não possui turmas vinculadas. Procure a Gestão / Apoio Tech.', 'error');
+    return;
+  }
   const s = getSchool();
   const clsId = document.getElementById('clsSelect')?.value || '';
   const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
@@ -428,6 +470,10 @@ function parseScannedCode(rawText) {
 }
 
 function handleQuickScan() {
+  if (isProfessorWithoutClasses()) {
+    notify('Seu perfil não possui turmas vinculadas. Procure a Gestão / Apoio Tech.', 'error');
+    return;
+  }
   const eqInp = document.getElementById('quickEqCode');
   const stInp = document.getElementById('quickStudentInput');
   const eqRaw = parseScannedCode(eqInp?.value || '');
