@@ -45,7 +45,7 @@ function initClassroomTab() {
       clsSel.innerHTML = '<option value="">Nenhuma turma cadastrada</option>';
     } else {
       clsSel.innerHTML = classes.map(c =>
-        `<option value="${c.id}" ${c.id === prev ? 'selected' : ''}>${c.name}${c.period ? ' (' + c.period + ')' : ''}</option>`
+        `<option value="${escapeHtml(c.id)}" ${c.id === prev ? 'selected' : ''}>${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}</option>`
       ).join('');
       if (!classes.some(c => c.id === clsSel.value)) {
         clsSel.value = classes[0].id;
@@ -61,7 +61,7 @@ function initClassroomTab() {
     const list = Array.from(options);
     const prevTeach = teachSel.value || currentUserName || (list[0] || '');
     teachSel.innerHTML = list.length
-      ? list.map(name => `<option value="${name}" ${name === prevTeach ? 'selected' : ''}>${name}</option>`).join('')
+      ? list.map(name => `<option value="${escapeHtml(name)}" ${name === prevTeach ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')
       : '<option value="Docente">Docente</option>';
     if (prevTeach && list.includes(prevTeach)) teachSel.value = prevTeach;
   }
@@ -108,7 +108,7 @@ function renderClassroom() {
       l.teacherName !== teacherVal
     );
     if (otherActive.length) {
-      const byTeacher = [...new Set(otherActive.map(x => `${x.teacherName} (${x.className})`))];
+      const byTeacher = [...new Set(otherActive.map(x => `${escapeHtml(x.teacherName)} (${escapeHtml(x.className)})`))];
       alertBox.classList.remove('hidden');
       alertBox.innerHTML = `<strong>📡 Uso simultâneo nesta aula:</strong> ${byTeacher.join(' • ')}`;
     } else {
@@ -172,30 +172,30 @@ function renderClassroom() {
 
     if (activeLoan) {
       const eq = (s.equipments || []).find(e => e.id === activeLoan.equipId);
-      brandModelCell = eq ? `${eq.brand} (${eq.id})` : activeLoan.equipId;
-      statusBadge = `<span class="badge b-amber">🟡 Em Uso (${activeLoan.equipId})</span>`;
+      brandModelCell = eq ? `${escapeHtml(eq.brand)} (${escapeHtml(eq.id)})` : escapeHtml(activeLoan.equipId);
+      statusBadge = `<span class="badge b-amber">🟡 Em Uso (${escapeHtml(activeLoan.equipId)})</span>`;
       actionsHtml = `
-        <button type="button" class="btn btn-success btn-sm" onclick="returnLoanById('${activeLoan.id}')">✔ Devolver</button>
-        <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncident('${activeLoan.id}')">⚠️ Ocorrência</button>
+        <button type="button" class="btn btn-success btn-sm" onclick="returnLoanById('${escapeHtml(activeLoan.id)}')">✔ Devolver</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncident('${escapeHtml(activeLoan.id)}')">⚠️ Ocorrência</button>
       `;
     } else {
-      const opts = availableEqs.map(e => `<option value="${e.id}">${e.brand} — ${e.id} (Nº ${e.num})</option>`).join('');
+      const opts = availableEqs.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.brand)} — ${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})</option>`).join('');
       freeEqSelect = opts
         ? `<select id="rowEqSel_${idx}" style="width:auto; min-width:190px; padding:5px 8px; font-size:0.82rem;"><option value="">-- Selecionar --</option>${opts}</select>`
         : '<span style="font-size:0.78rem; color:var(--danger);">Sem saldo livre</span>';
 
       if (lastReturned) {
-        brandModelCell = `${lastReturned.equipBrand || ''} (${lastReturned.equipId})`;
-        statusBadge = `<span class="badge b-green">🟢 Devolvido OK (${lastReturned.equipId})</span>`;
+        brandModelCell = `${escapeHtml(lastReturned.equipBrand || '')} (${escapeHtml(lastReturned.equipId)})`;
+        statusBadge = `<span class="badge b-green">🟢 Devolvido OK (${escapeHtml(lastReturned.equipId)})</span>`;
       }
       actionsHtml = `<button type="button" class="btn btn-primary btn-sm" onclick="assignEquipmentToRow(${idx}, '${encodeURIComponent(st.name)}', '${encodeURIComponent(st.ra || '')}', ${callNum})">📤 Retirar</button>`;
     }
 
     return `
       <tr>
-        <td><strong>${callNum}</strong></td>
-        <td><strong>${st.name}</strong></td>
-        <td>${st.ra || '-'}${st.dg ? '-' + st.dg : ''}</td>
+        <td><strong>${escapeHtml(callNum)}</strong></td>
+        <td><strong>${escapeHtml(st.name)}</strong></td>
+        <td>${escapeHtml(st.ra || '-')}${st.dg ? '-' + escapeHtml(st.dg) : ''}</td>
         <td>${brandModelCell}</td>
         <td class="no-print">${freeEqSelect}</td>
         <td>${statusBadge}</td>
@@ -517,7 +517,7 @@ function renderLivePosse() {
   if (brandSel) {
     const cur = brandSel.value || 'ALL';
     const brands = [...new Set(classEqs.map(e => e.brand).filter(Boolean))];
-    brandSel.innerHTML = '<option value="ALL">Todas as Marcas</option>' + brands.map(b => `<option value="${b}" ${b === cur ? 'selected' : ''}>${b}</option>`).join('');
+    brandSel.innerHTML = '<option value="ALL">Todas as Marcas</option>' + brands.map(b => `<option value="${escapeHtml(b)}" ${b === cur ? 'selected' : ''}>${escapeHtml(b)}</option>`).join('');
   }
 
   const brandF = brandSel ? brandSel.value : 'ALL';
@@ -536,7 +536,7 @@ function renderLivePosse() {
     });
     const entries = Object.entries(counts);
     teacherBox.innerHTML = entries.length
-      ? entries.map(([k, v]) => `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #e2e8f0; font-size:0.84rem;"><span>${k}</span><strong>${v} em uso</strong></div>`).join('')
+      ? entries.map(([k, v]) => `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #e2e8f0; font-size:0.84rem;"><span>${escapeHtml(k)}</span><strong>${v} em uso</strong></div>`).join('')
       : '<p style="color:var(--muted); font-size:0.84rem; margin:0;">Nenhum equipamento em uso no momento.</p>';
   }
 
@@ -552,7 +552,7 @@ function renderLivePosse() {
     });
     const rows = Object.entries(byBrand);
     availBox.innerHTML = rows.length
-      ? rows.map(([b, st]) => `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #e2e8f0; font-size:0.84rem;"><span>${b}</span><strong>${st.free} / ${st.total} livres</strong></div>`).join('')
+      ? rows.map(([b, st]) => `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #e2e8f0; font-size:0.84rem;"><span>${escapeHtml(b)}</span><strong>${st.free} / ${st.total} livres</strong></div>`).join('')
       : '<p style="color:var(--muted); font-size:0.84rem; margin:0;">Sem equipamentos de sala cadastrados.</p>';
   }
 
@@ -560,14 +560,14 @@ function renderLivePosse() {
   if (!tbody) return;
   tbody.innerHTML = activeLoans.map(l => `
     <tr>
-      <td>${l.equipBrand || '-'}</td>
-      <td>${l.equipNum || '-'}</td>
-      <td><strong>${l.equipId}</strong></td>
-      <td>${l.teacherName || '-'}</td>
-      <td>${l.className || '-'}</td>
-      <td>${l.period || '-'}</td>
-      <td>${l.date || '-'}</td>
-      <td><strong>${l.studentName || '-'}</strong></td>
+      <td>${escapeHtml(l.equipBrand || '-')}</td>
+      <td>${escapeHtml(l.equipNum || '-')}</td>
+      <td><strong>${escapeHtml(l.equipId)}</strong></td>
+      <td>${escapeHtml(l.teacherName || '-')}</td>
+      <td>${escapeHtml(l.className || '-')}</td>
+      <td>${escapeHtml(l.period || '-')}</td>
+      <td>${escapeHtml(l.date || '-')}</td>
+      <td><strong>${escapeHtml(l.studentName || '-')}</strong></td>
       <td><span class="badge b-amber">🟡 Em Uso</span></td>
     </tr>`).join('') || '<tr><td colspan="9" style="text-align:center; color:var(--muted);">Nenhum equipamento em posse no momento.</td></tr>';
 }
@@ -582,21 +582,21 @@ function initReportsTab() {
   const clsSel = document.getElementById('repClassFilter');
   if (clsSel) {
     const cur = clsSel.value || 'ALL';
-    clsSel.innerHTML = '<option value="ALL">Todas</option>' + (s.classes || []).map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${c.name}</option>`).join('');
+    clsSel.innerHTML = '<option value="ALL">Todas</option>' + (s.classes || []).map(c => `<option value="${escapeHtml(c.id)}" ${c.id === cur ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
   }
 
   const tchSel = document.getElementById('repTeacherFilter');
   if (tchSel) {
     const cur = tchSel.value || 'ALL';
     const teachers = [...new Set((s.loans || []).map(l => l.teacherName).filter(Boolean))];
-    tchSel.innerHTML = '<option value="ALL">Todos</option>' + teachers.map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${t}</option>`).join('');
+    tchSel.innerHTML = '<option value="ALL">Todos</option>' + teachers.map(t => `<option value="${escapeHtml(t)}" ${t === cur ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
   }
 
   const brdSel = document.getElementById('repBrandFilter');
   if (brdSel) {
     const cur = brdSel.value || 'ALL';
     const brands = [...new Set((s.loans || []).map(l => l.equipBrand).filter(Boolean))];
-    brdSel.innerHTML = '<option value="ALL">Todas</option>' + brands.map(b => `<option value="${b}" ${b === cur ? 'selected' : ''}>${b}</option>`).join('');
+    brdSel.innerHTML = '<option value="ALL">Todas</option>' + brands.map(b => `<option value="${escapeHtml(b)}" ${b === cur ? 'selected' : ''}>${escapeHtml(b)}</option>`).join('');
   }
 
   monthlyReportPage = 1;
@@ -638,7 +638,7 @@ function renderBars(containerId, countMap) {
     const pct = Math.round((val / maxVal) * 100);
     return `
       <div class="bar-row">
-        <div class="bar-head"><span>${label}</span><span>${val}</span></div>
+        <div class="bar-head"><span>${escapeHtml(label)}</span><span>${val}</span></div>
         <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
       </div>`;
   }).join('');
@@ -703,18 +703,18 @@ function renderReports() {
     container.innerHTML = pageItems.length
       ? pageItems.map(([head, items]) => `
           <div class="monthly-group-block">
-            <div class="monthly-group-head"><span>${head}</span><span>${items.length} retirada(s)</span></div>
+            <div class="monthly-group-head"><span>${escapeHtml(head)}</span><span>${items.length} retirada(s)</span></div>
             <div class="table-wrap">
               <table class="monthly-group-table">
                 <thead><tr><th>Aluno</th><th>RA</th><th>Equipamento</th><th>Status</th><th>Observação</th></tr></thead>
                 <tbody>
                   ${items.map(it => `
                     <tr>
-                      <td>${it.studentName || '-'}</td>
-                      <td>${it.studentRa || '-'}</td>
-                      <td>${it.equipId} (${it.equipBrand || '-'})</td>
+                      <td>${escapeHtml(it.studentName || '-')}</td>
+                      <td>${escapeHtml(it.studentRa || '-')}</td>
+                      <td>${escapeHtml(it.equipId)} (${escapeHtml(it.equipBrand || '-')})</td>
                       <td>${it.status === 'devolvido' ? 'Devolvido' : 'Em Uso'}</td>
-                      <td>${it.incidentNote || '-'}</td>
+                      <td>${escapeHtml(it.incidentNote || '-')}</td>
                     </tr>`).join('')}
                 </tbody>
               </table>
@@ -771,13 +771,13 @@ function renderLogs() {
     const dt = l.timestamp ? new Date(l.timestamp).toLocaleString('pt-BR') : '-';
     return `
       <tr>
-        <td>${dt}</td>
-        <td><span class="badge b-gray">${l.action || '-'}</span></td>
-        <td><strong>${l.equipId || '-'}</strong></td>
-        <td>${l.studentName || '-'}</td>
-        <td>${l.classLabel || '-'}</td>
-        <td>${l.actor || '-'}</td>
-        <td>${l.details || '-'}</td>
+        <td>${escapeHtml(dt)}</td>
+        <td><span class="badge b-gray">${escapeHtml(l.action || '-')}</span></td>
+        <td><strong>${escapeHtml(l.equipId || '-')}</strong></td>
+        <td>${escapeHtml(l.studentName || '-')}</td>
+        <td>${escapeHtml(l.classLabel || '-')}</td>
+        <td>${escapeHtml(l.actor || '-')}</td>
+        <td>${escapeHtml(l.details || '-')}</td>
       </tr>`;
   }).join('') || '<tr><td colspan="7" style="text-align:center; color:var(--muted);">Nenhum registro de auditoria encontrado.</td></tr>';
 }
