@@ -13,6 +13,10 @@ function isAdminLikeRole(role) {
   return r === 'proati' || r === 'gestao' || r === 'administrativo';
 }
 
+function isCurrentUserAdmin() {
+  return Boolean(appState.currentUser && isAdminLikeRole(appState.currentUser.role));
+}
+
 function generateTempPassword() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
   let out = '';
@@ -63,20 +67,27 @@ function getSelectedNewUserClassIds() {
 }
 
 function renderSchoolSelector() {
-  const sel = document.getElementById('loginSchoolSelect');
-  if (!sel) return;
   const schools = appState.schools || [];
-  if (!schools.length) {
-    sel.innerHTML = '<option value="">Nenhuma escola cadastrada</option>';
-    return;
+  const activeId = appState.activeSchoolId || (schools[0]?.id || '');
+  const optionsHtml = schools.length
+    ? schools.map(s => `<option value="${escapeHtml(s.id)}" ${s.id === activeId ? 'selected' : ''}>${escapeHtml(s.name)} (CIE ${escapeHtml(s.cie || '-')})</option>`).join('')
+    : '<option value="">Nenhuma escola cadastrada</option>';
+
+  const sel = document.getElementById('loginSchoolSelect');
+  if (sel) {
+    sel.innerHTML = optionsHtml;
+    sel.onchange = () => {
+      appState.activeSchoolId = sel.value;
+      saveStateLocalOnly();
+      updateLoginBranding();
+    };
   }
-  const activeId = appState.activeSchoolId || schools[0].id;
-  sel.innerHTML = schools.map(s => `<option value="${escapeHtml(s.id)}" ${s.id === activeId ? 'selected' : ''}>${escapeHtml(s.name)} (CIE ${escapeHtml(s.cie || '-')})</option>`).join('');
-  sel.onchange = () => {
-    appState.activeSchoolId = sel.value;
-    saveStateLocalOnly();
-    updateLoginBranding();
-  };
+
+  const adminSel = document.getElementById('adminSchoolManageSelect');
+  if (adminSel) {
+    adminSel.innerHTML = optionsHtml;
+  }
+
   updateLoginBranding();
 }
 
@@ -94,6 +105,10 @@ function updateLoginBranding() {
 }
 
 function openNewSchoolModal() {
+  if (!isCurrentUserAdmin()) {
+    notify('Apenas administradores autenticados podem incluir novas escolas.', 'error');
+    return;
+  }
   ['nsName', 'nsCie', 'nsDe', 'nsAdminEmail', 'nsErrorMsg'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
@@ -110,6 +125,10 @@ function closeModal(id) {
 }
 
 async function createSchool() {
+  if (!isCurrentUserAdmin()) {
+    notify('Apenas administradores autenticados podem incluir novas escolas.', 'error');
+    return;
+  }
   const name = (document.getElementById('nsName')?.value || '').trim();
   const cie = (document.getElementById('nsCie')?.value || '').trim();
   const de = (document.getElementById('nsDe')?.value || '').trim();
@@ -157,7 +176,6 @@ async function createSchool() {
   };
 
   appState.schools.push(newSchool);
-  appState.activeSchoolId = schoolId;
   saveStateLocalOnly();
 
   if (typeof hasSupabase === 'function' && hasSupabase()) {
@@ -179,16 +197,16 @@ async function createSchool() {
 
   closeModal('newSchoolModal');
   renderSchoolSelector();
-  const emailInp = document.getElementById('loginEmail');
-  const pwdInp = document.getElementById('loginPassword');
-  if (emailInp) emailInp.value = adminEmail;
-  if (pwdInp) pwdInp.value = tempPwd;
-  notify(`Escola criada! Senha temporária do 1º acesso: ${tempPwd}`, 'success');
+  notify(`Escola "${name}" criada! Senha temporária do 1º acesso (${adminEmail}): ${tempPwd}`, 'success');
 }
 
 async function deleteSelectedSchool() {
-  const sel = document.getElementById('loginSchoolSelect');
-  const sid = sel ? sel.value : appState.activeSchoolId;
+  if (!isCurrentUserAdmin()) {
+    notify('Apenas administradores autenticados podem excluir escolas.', 'error');
+    return;
+  }
+  const adminSel = document.getElementById('adminSchoolManageSelect');
+  const sid = adminSel ? adminSel.value : appState.activeSchoolId;
   if (!sid) return;
   const school = (appState.schools || []).find(x => x.id === sid);
   if (!school) return;
@@ -196,13 +214,31 @@ async function deleteSelectedSchool() {
     notify('É necessário manter ao menos uma unidade escolar.', 'warning');
     return;
   }
+  if (appState.editLockPassword) {
+    const typed = prompt('Digite a Senha de Permissão de Alteração para excluir esta unidade escolar:');
+    if (typed !== appState.editLockPassword) {
+      notify('Senha de permissão incorreta. Exclusão cancelada.', 'error');
+      return;
+    }
+  }
   if (!confirm(`Deseja realmente excluir a unidade "${school.name}"?`)) return;
 
+  const deletedActive = sid === appState.activeSchoolId;
   appState.schools = appState.schools.filter(x => x.id !== sid);
-  appState.activeSchoolId = appState.schools[0]?.id || '';
+  if (deletedActive) {
+    appState.activeSchoolId = appState.schools[0]?.id || '';
+  }
   saveStateLocalOnly();
+  if (typeof hasSupabase === 'function' && hasSupabase()) {
+    try { await sbRequest('schools', 'DELETE', null, `id=eq.${encodeURIComponent(sid)}`); } catch (e) {}
+  }
   renderSchoolSelector();
-  notify('Unidade escolar removida.', 'info');
+  if (deletedActive) {
+    logout();
+    notify('Unidade escolar ativa removida. Faça login na unidade desejada.', 'info');
+  } else {
+    notify(`Unidade escolar "${school.name}" removida.`, 'info');
+  }
 }
 
 function handleLogin(ev) {
@@ -214,7 +250,7 @@ function handleLogin(ev) {
 
   const school = getSchool();
   if (!school) {
-    if (errEl) errEl.textContent = 'Selecione ou cadastre uma unidade escolar.';
+    if (errEl) errEl.textContent = 'Selecione uma unidade escolar.';
     return;
   }
 
@@ -328,6 +364,7 @@ function enterAuthenticatedShell() {
 
   applySchoolBranding();
   applyRolePermissionsUI();
+  renderSchoolSelector();
   refreshNewUserTempPwd();
   toggleNewUserClassPicker();
   switchTab('classroom');
@@ -434,6 +471,12 @@ function logout() {
 
 function switchTab(tabName) {
   if (typeof stopQrCamera === 'function') stopQrCamera();
+  const adminTabs = ['inventory', 'reports', 'labels', 'cards', 'logs', 'admin'];
+  if (adminTabs.includes(tabName) && !isCurrentUserAdmin()) {
+    notify('Acesso restrito ao perfil cadastrado.', 'warning');
+    tabName = 'classroom';
+  }
+
   const sections = ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'];
   sections.forEach(t => {
     const sec = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
@@ -449,5 +492,8 @@ function switchTab(tabName) {
   if (tabName === 'labels' && typeof initLabelsTab === 'function') initLabelsTab();
   if (tabName === 'cards' && typeof initCardsTab === 'function') initCardsTab();
   if (tabName === 'logs' && typeof renderLogs === 'function') renderLogs();
-  if (tabName === 'admin' && typeof renderAdminAll === 'function') renderAdminAll();
+  if (tabName === 'admin' && typeof renderAdminAll === 'function') {
+    renderAdminAll();
+    renderSchoolSelector();
+  }
 }
