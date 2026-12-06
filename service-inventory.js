@@ -1,3 +1,5 @@
+let assocSelectedClassIds = new Set();
+
 function cleanCsvCell(val) {
   return String(val ?? '')
     .replace(/^\uFEFF/, '')
@@ -73,6 +75,7 @@ function findColumnIndex(headers, patterns) {
 function renderAdminAll() {
   refreshNewUserTempPwd();
   toggleNewUserClassPicker();
+  renderTeacherAssociationPanel();
   renderUsersAdmin();
   renderInventoryAdmin();
   renderAdminClassesList();
@@ -95,6 +98,7 @@ function showAdminSub(sub) {
   if (sub === 'users') {
     refreshNewUserTempPwd();
     toggleNewUserClassPicker();
+    renderTeacherAssociationPanel();
     renderUsersAdmin();
   } else if (sub === 'equipments') {
     renderInventoryAdmin();
@@ -114,6 +118,166 @@ function getRoleBadgeHtml(role) {
   return `<span class="badge b-green">${label}</span>`;
 }
 
+function renderTeacherAssociationPanel(preferredTeacherId = null) {
+  const sel = document.getElementById('assocTeacherSelect');
+  const subjInp = document.getElementById('assocTeacherSubject');
+  const box = document.getElementById('assocClassesCheckboxes');
+  if (!sel || !box) return;
+
+  const s = getSchool();
+  const professors = (s.users || []).filter(u => String(u.role || '').toLowerCase() === 'professor');
+  const prevId = preferredTeacherId || sel.value;
+
+  if (!professors.length) {
+    sel.innerHTML = '<option value="">Nenhum professor cadastrado ainda</option>';
+    if (subjInp) subjInp.value = '';
+    assocSelectedClassIds = new Set();
+    box.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">Cadastre ou importe professores primeiro para associar às turmas.</span>';
+    updateAssocSelectedCount();
+    return;
+  }
+
+  sel.innerHTML = professors.map(p => {
+    const count = (p.allowedClassIds || []).length;
+    const subjLabel = p.subject ? ` — ${p.subject}` : '';
+    const countLabel = count > 0 ? `${count} turma(s)` : 'Sem turmas';
+    return `<option value="${escapeHtml(p.id)}" ${p.id === prevId ? 'selected' : ''}>${escapeHtml(p.name)}${escapeHtml(subjLabel)} (${countLabel})</option>`;
+  }).join('');
+
+  if (!professors.some(p => p.id === sel.value)) {
+    sel.value = professors[0].id;
+  }
+
+  onAssocTeacherChange();
+}
+
+function onAssocTeacherChange() {
+  const sel = document.getElementById('assocTeacherSelect');
+  const subjInp = document.getElementById('assocTeacherSubject');
+  const s = getSchool();
+  const prof = (s.users || []).find(u => u.id === sel?.value);
+
+  assocSelectedClassIds = new Set(Array.isArray(prof?.allowedClassIds) ? prof.allowedClassIds : []);
+  if (subjInp) subjInp.value = prof?.subject || '';
+  renderAssocClassCheckboxes();
+}
+
+function onAssocClassCheckboxToggle(classId, isChecked) {
+  if (isChecked) assocSelectedClassIds.add(classId);
+  else assocSelectedClassIds.delete(classId);
+  updateAssocSelectedCount();
+}
+
+function updateAssocSelectedCount() {
+  const badge = document.getElementById('assocSelectedCount');
+  if (badge) {
+    const count = assocSelectedClassIds.size;
+    badge.textContent = `${count} selecionada(s)`;
+    badge.className = count > 0 ? 'badge b-green' : 'badge b-red';
+  }
+}
+
+function renderAssocClassCheckboxes() {
+  const box = document.getElementById('assocClassesCheckboxes');
+  if (!box) return;
+  const s = getSchool();
+  const classes = s.classes || [];
+  const periodF = document.getElementById('assocPeriodFilter')?.value || 'ALL';
+  const searchQ = (document.getElementById('assocClassSearch')?.value || '').trim().toLowerCase();
+
+  if (!classes.length) {
+    box.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">Nenhuma turma cadastrada ainda. Cadastre na aba "Turmas & Alunos".</span>';
+    updateAssocSelectedCount();
+    return;
+  }
+
+  const filtered = classes.filter(c => {
+    if (periodF !== 'ALL' && String(c.period || 'Manhã').toLowerCase() !== periodF.toLowerCase()) return false;
+    if (searchQ && !`${c.name || ''} ${c.period || ''}`.toLowerCase().includes(searchQ)) return false;
+    return true;
+  });
+
+  if (!filtered.length) {
+    box.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">Nenhuma turma encontrada para o filtro atual.</span>';
+    updateAssocSelectedCount();
+    return;
+  }
+
+  box.innerHTML = filtered.map(c => {
+    const checked = assocSelectedClassIds.has(c.id) ? 'checked' : '';
+    const label = `${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}`;
+    return `<label class="class-chip"><input type="checkbox" class="assoc-cls-chk" value="${escapeHtml(c.id)}" ${checked} onchange="onAssocClassCheckboxToggle('${escapeHtml(c.id)}', this.checked)" /> ${label}</label>`;
+  }).join('');
+
+  updateAssocSelectedCount();
+}
+
+function toggleAllAssocClasses(checkAll) {
+  const checks = document.querySelectorAll('.assoc-cls-chk');
+  checks.forEach(chk => {
+    chk.checked = !!checkAll;
+    if (checkAll) assocSelectedClassIds.add(chk.value);
+    else assocSelectedClassIds.delete(chk.value);
+  });
+  updateAssocSelectedCount();
+}
+
+async function saveTeacherClassAssociation() {
+  const sel = document.getElementById('assocTeacherSelect');
+  const subjInp = document.getElementById('assocTeacherSubject');
+  const teacherId = sel?.value;
+  if (!teacherId) {
+    notify('Selecione um professor para salvar a associação.', 'warning');
+    return;
+  }
+
+  const s = getSchool();
+  const prof = (s.users || []).find(u => u.id === teacherId);
+  if (!prof) return;
+
+  const validClassIds = new Set((s.classes || []).map(c => c.id));
+  prof.allowedClassIds = Array.from(assocSelectedClassIds).filter(id => validClassIds.has(id));
+  prof.subject = (subjInp?.value || '').trim();
+
+  if (appState.currentUser && (appState.currentUser.id === prof.id || appState.currentUser.email === prof.email)) {
+    appState.currentUser.allowedClassIds = [...prof.allowedClassIds];
+    appState.currentUser.subject = prof.subject;
+    if (typeof saveSession === 'function') saveSession(appState.currentUser);
+  }
+
+  saveStateLocalOnly();
+
+  if (hasSupabase()) {
+    await sbUpsert('users', [{
+      id: prof.id,
+      school_id: s.id,
+      name: prof.name,
+      email: prof.email,
+      role: prof.role,
+      password_hash: prof.password || '',
+      must_change_password: !!prof.mustChangePassword,
+      blocked: !!prof.blocked,
+      allowed_class_ids: serializeUserAllowedClasses(prof)
+    }]);
+  }
+
+  renderTeacherAssociationPanel(prof.id);
+  renderUsersAdmin();
+  renderAdminClassesList();
+  if (typeof initClassroomTab === 'function') initClassroomTab();
+  notify(`Associação salva para ${prof.name}: ${prof.allowedClassIds.length} turma(s) vinculada(s)!`, 'success');
+}
+
+function focusTeacherAssociation(userId) {
+  renderTeacherAssociationPanel(userId);
+  const panel = document.getElementById('teacherAssociationPanel');
+  if (panel) {
+    panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    panel.style.boxShadow = '0 0 0 3px rgba(2, 132, 199, 0.35)';
+    setTimeout(() => { panel.style.boxShadow = ''; }, 1400);
+  }
+}
+
 function renderUsersAdmin() {
   const tbody = document.getElementById('usersTbody');
   if (!tbody) return;
@@ -127,13 +291,20 @@ function renderUsersAdmin() {
   }
 
   tbody.innerHTML = users.map(u => {
+    const isProf = String(u.role || '').toLowerCase() === 'professor';
     const clsNames = (u.allowedClassIds || [])
       .map(cid => classes.find(c => c.id === cid))
       .filter(Boolean)
       .map(c => `${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}`);
 
-    const clsLine = (u.role === 'professor')
-      ? `<div style="font-size:0.75rem; color:var(--muted); margin-top:3px;">Turmas: ${clsNames.length ? clsNames.join(', ') : 'Todas / Não restrito'}</div>`
+    const subjBadge = u.subject
+      ? ` <span class="badge b-purple">${escapeHtml(u.subject)}</span>`
+      : '';
+
+    const clsLine = isProf
+      ? (clsNames.length
+          ? `<div style="font-size:0.75rem; color:#0f3d68; margin-top:3px;"><strong>Turmas (${clsNames.length}):</strong> ${clsNames.join(', ')}</div>`
+          : `<div style="font-size:0.75rem; color:var(--danger); font-weight:600; margin-top:3px;">🔒 Sem turmas vinculadas (bloqueado em sala)</div>`)
       : '';
 
     const statusBadge = u.blocked
@@ -144,15 +315,19 @@ function renderUsersAdmin() {
       ? `<span class="badge b-amber">Pendente (${escapeHtml(u.password || '-')})</span>`
       : '<span class="badge b-gray">Concluído</span>';
 
+    const turmasBtn = isProf
+      ? `<button type="button" class="btn btn-accent btn-sm" onclick="focusTeacherAssociation('${escapeHtml(u.id)}')">🎓 Turmas</button> `
+      : '';
+
     return `
       <tr>
-        <td><strong>${escapeHtml(u.name || '-')}</strong>${clsLine}</td>
+        <td><strong>${escapeHtml(u.name || '-')}</strong>${subjBadge}${clsLine}</td>
         <td>${escapeHtml(u.email || '-')}</td>
         <td>${getRoleBadgeHtml(u.role)}</td>
         <td>${statusBadge}</td>
         <td>${firstAccessBadge}</td>
         <td style="white-space:nowrap;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="resetUserPassword('${escapeHtml(u.id)}')">🔑 Resetar</button>
+          ${turmasBtn}<button type="button" class="btn btn-outline btn-sm" onclick="resetUserPassword('${escapeHtml(u.id)}')">🔑 Resetar</button>
           <button type="button" class="btn btn-warning btn-sm" onclick="toggleBlockUser('${escapeHtml(u.id)}')">${u.blocked ? '🔓 Desbloquear' : '🔒 Bloquear'}</button>
           <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${escapeHtml(u.id)}')">🗑️</button>
         </td>
@@ -164,6 +339,7 @@ async function addUser() {
   const name = (document.getElementById('usrName')?.value || '').trim();
   const email = (document.getElementById('usrEmail')?.value || '').trim().toLowerCase();
   const role = (document.getElementById('usrRole')?.value || 'professor').toLowerCase();
+  const subject = role === 'professor' ? (document.getElementById('usrSubject')?.value || '').trim() : '';
   const tempPwd = (document.getElementById('usrTempPwd')?.value || '').trim() || generateTempPassword();
   const allowedClassIds = role === 'professor' ? getSelectedNewUserClassIds() : [];
 
@@ -184,6 +360,7 @@ async function addUser() {
     name,
     email,
     role,
+    subject,
     password: tempPwd,
     mustChangePassword: true,
     blocked: false,
@@ -204,16 +381,19 @@ async function addUser() {
         password_hash: newUser.password,
         must_change_password: true,
         blocked: false,
-        allowed_class_ids: newUser.allowedClassIds
+        allowed_class_ids: serializeUserAllowedClasses(newUser)
       }]);
     } catch (e) {}
   }
 
   if (document.getElementById('usrName')) document.getElementById('usrName').value = '';
   if (document.getElementById('usrEmail')) document.getElementById('usrEmail').value = '';
+  if (document.getElementById('usrSubject')) document.getElementById('usrSubject').value = '';
   refreshNewUserTempPwd();
   renderNewUserClassCheckboxes([]);
+  renderTeacherAssociationPanel(role === 'professor' ? newUser.id : null);
   renderUsersAdmin();
+  renderAdminClassesList();
   if (typeof initClassroomTab === 'function') initClassroomTab();
   notify(`Usuário (${formatRoleLabel(role)}) incluído! Senha 1º acesso: ${tempPwd}`, 'success');
 }
@@ -229,7 +409,8 @@ function resetUserPassword(userId) {
   if (hasSupabase()) {
     sbUpsert('users', [{
       id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
-      password_hash: u.password, must_change_password: true, blocked: !!u.blocked
+      password_hash: u.password, must_change_password: true, blocked: !!u.blocked,
+      allowed_class_ids: serializeUserAllowedClasses(u)
     }]);
   }
   renderUsersAdmin();
@@ -245,7 +426,8 @@ function toggleBlockUser(userId) {
   if (hasSupabase()) {
     sbUpsert('users', [{
       id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
-      password_hash: u.password || '', must_change_password: !!u.mustChangePassword, blocked: !!u.blocked
+      password_hash: u.password || '', must_change_password: !!u.mustChangePassword, blocked: !!u.blocked,
+      allowed_class_ids: serializeUserAllowedClasses(u)
     }]);
   }
   renderUsersAdmin();
@@ -266,12 +448,14 @@ async function deleteUser(userId) {
   if (hasSupabase()) {
     try { await sbRequest('users', 'DELETE', null, `id=eq.${encodeURIComponent(userId)}`); } catch (e) {}
   }
+  renderTeacherAssociationPanel();
   renderUsersAdmin();
+  renderAdminClassesList();
   notify('Usuário excluído.', 'info');
 }
 
 function downloadUsersTemplateCSV() {
-  const csv = 'Nome;Email;Funcao\nProf. João Silva;joao@prof.educacao.sp.gov.br;professor\nCoord. Maria Souza;maria@educacao.sp.gov.br;gestao\nApoio Carlos Lima;carlos@educacao.sp.gov.br;proati\nSec. Ana Costa;ana@educacao.sp.gov.br;administrativo\n';
+  const csv = 'Nome;Email;Funcao;Disciplina\nProf. João Silva;joao@prof.educacao.sp.gov.br;professor;Matemática\nCoord. Maria Souza;maria@educacao.sp.gov.br;gestao;\nApoio Carlos Lima;carlos@educacao.sp.gov.br;proati;\nSec. Ana Costa;ana@educacao.sp.gov.br;administrativo;\n';
   triggerDownload(csv, 'modelo_usuarios.csv', 'text/csv;charset=utf-8;');
 }
 
@@ -298,6 +482,7 @@ function processUsersRows(lines) {
   let colName = 0;
   let colEmail = 1;
   let colRole = 2;
+  let colSubject = 3;
 
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
     const norm = rows[i].map(normalizeHeader);
@@ -308,6 +493,7 @@ function processUsersRows(lines) {
       colEmail = idxEmail;
       colName = idxName >= 0 ? idxName : (idxEmail === 0 ? 1 : 0);
       colRole = findColumnIndex(norm, [/funcao/, /cargo/, /perfil/, /role/, /tipo/]);
+      colSubject = findColumnIndex(norm, [/disciplina/, /materia/, /componente/, /area/]);
       break;
     }
   }
@@ -325,12 +511,14 @@ function processUsersRows(lines) {
     const role = rawRole
       ? parseRoleFromText(rawRole)
       : (email.includes('@prof.') ? 'professor' : 'gestao');
+    const subject = (role === 'professor' && colSubject >= 0) ? cleanCsvCell(parts[colSubject]) : '';
 
     s.users.push({
       id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
       name: name || email.split('@')[0],
       email,
       role,
+      subject,
       password: generateTempPassword(),
       mustChangePassword: true,
       blocked: false,
@@ -343,9 +531,11 @@ function processUsersRows(lines) {
   if (hasSupabase() && added) {
     sbUpsert('users', s.users.map(u => ({
       id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
-      password_hash: u.password || '', must_change_password: !!u.mustChangePassword, blocked: !!u.blocked
+      password_hash: u.password || '', must_change_password: !!u.mustChangePassword, blocked: !!u.blocked,
+      allowed_class_ids: serializeUserAllowedClasses(u)
     })));
   }
+  renderTeacherAssociationPanel();
   renderUsersAdmin();
   notify(`${added} usuário(s) importado(s)!`, added ? 'success' : 'warning');
 }
@@ -831,6 +1021,7 @@ function parseStudentsLines(lines, className, period) {
   }
   renderAdminClassesList();
   renderNewUserClassCheckboxes();
+  renderTeacherAssociationPanel();
   if (typeof initClassroomTab === 'function') initClassroomTab();
   notify(`Turma "${className}" (${clsObj.period}) salva com ${students.length} aluno(s)!`, students.length ? 'success' : 'warning');
 }
@@ -886,30 +1077,47 @@ function renderAdminClassesList() {
   if (!box) return;
   const s = getSchool();
   const classes = s.classes || [];
+  const professors = (s.users || []).filter(u => String(u.role || '').toLowerCase() === 'professor');
   if (!classes.length) {
     box.innerHTML = '<p style="color:var(--muted); font-size:0.85rem;">Nenhuma turma cadastrada.</p>';
     return;
   }
-  box.innerHTML = classes.map(c => `
-    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; background:#f8fafc;">
-      <div>
-        <strong>${escapeHtml(c.name)}</strong> <span class="badge b-gray">${escapeHtml(c.period || 'Manhã')}</span>
-        <div style="font-size:0.78rem; color:var(--muted);">${(c.students || []).length} aluno(s)</div>
-      </div>
-      <button type="button" class="btn btn-danger btn-sm" onclick="deleteClassById('${escapeHtml(c.id)}')">🗑️</button>
-    </div>`).join('');
+  box.innerHTML = classes.map(c => {
+    const linkedProfs = professors
+      .filter(p => Array.isArray(p.allowedClassIds) && p.allowedClassIds.includes(c.id))
+      .map(p => `${escapeHtml(p.name)}${p.subject ? ' (' + escapeHtml(p.subject) + ')' : ''}`);
+    const profsLine = linkedProfs.length
+      ? `<div style="font-size:0.75rem; color:#0f3d68; margin-top:3px;">👨‍🏫 Professores (${linkedProfs.length}): ${linkedProfs.join(' • ')}</div>`
+      : `<div style="font-size:0.75rem; color:var(--muted); margin-top:3px;">👨‍🏫 Nenhum professor vinculado ainda</div>`;
+    return `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:9px 11px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; background:#f8fafc;">
+        <div>
+          <strong>${escapeHtml(c.name)}</strong> <span class="badge b-gray">${escapeHtml(c.period || 'Manhã')}</span>
+          <div style="font-size:0.78rem; color:var(--muted);">${(c.students || []).length} aluno(s)</div>
+          ${profsLine}
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" onclick="deleteClassById('${escapeHtml(c.id)}')">🗑️</button>
+      </div>`;
+  }).join('');
 }
 
 async function deleteClassById(classId) {
   const s = getSchool();
   if (!confirm('Deseja excluir esta turma?')) return;
   s.classes = (s.classes || []).filter(c => c.id !== classId);
+  (s.users || []).forEach(u => {
+    if (Array.isArray(u.allowedClassIds)) {
+      u.allowedClassIds = u.allowedClassIds.filter(id => id !== classId);
+    }
+  });
   saveStateLocalOnly();
   if (hasSupabase()) {
     try { await sbRequest('classes', 'DELETE', null, `id=eq.${encodeURIComponent(classId)}`); } catch (e) {}
   }
   renderAdminClassesList();
   renderNewUserClassCheckboxes();
+  renderTeacherAssociationPanel();
+  renderUsersAdmin();
   if (typeof initClassroomTab === 'function') initClassroomTab();
   notify('Turma removida.', 'info');
 }
