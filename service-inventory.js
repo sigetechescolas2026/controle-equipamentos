@@ -291,7 +291,6 @@ function focusTeacherAssociation(userId) {
   panel.style.boxShadow = '0 0 0 3px rgba(2, 132, 199, 0.35)';
   setTimeout(() => { panel.style.boxShadow = ''; }, 1400);
 }
-}
 
 function renderUsersAdmin() {
   const tbody = document.getElementById('usersTbody');
