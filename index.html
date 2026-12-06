@@ -54,6 +54,7 @@
     .btn-purple { background: var(--purple); color: #fff; } .btn-outline { background: #fff; border: 1px solid var(--border); color: #0f172a; }
     .btn-sm { padding: 5px 9px; font-size: 0.78rem; }
     .import-box { background: #f8fafc; border: 1.5px dashed #94a3b8; border-radius: 10px; padding: 14px; margin-top: 12px; }
+    .assoc-panel { background: #eff6ff; border: 1.5px solid #93c5fd; border-left: 5px solid var(--primary); border-radius: 10px; padding: 16px; margin-top: 16px; }
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
@@ -63,6 +64,7 @@
     .b-red { background: var(--danger-bg); color: #991b1b; } .b-purple { background: var(--purple-bg); color: #5b21b6; }
     .b-dark { background: #1e293b; color: #fff; } .b-gray { background: #e2e8f0; color: #334155; }
     .live-banner { background: #fffbeb; border: 1px solid #fcd34d; border-left: 5px solid var(--warning); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
+    .live-banner.blocked-alert { background: #fef2f2; border-color: #fca5a5; border-left-color: var(--danger); color: #991b1b; }
     .auth-wrapper { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(135deg, #0f3d68 0%, #1e40af 100%); }
     .auth-box { background: #fff; width: 100%; max-width: 490px; border-radius: 16px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
@@ -127,7 +129,9 @@
     .id-card-back-rules { font-size: 6.9pt; line-height: 1.34; color: #f8fafc; margin: 0; padding-left: 3.4mm; flex: 1; }
     .id-card-back-rules li { margin-bottom: 0.8mm; }
     .id-card-back-footer { border-top: 1px solid rgba(255,255,255,0.25); padding-top: 1mm; font-size: 6.5pt; color: #e2e8f0; display: flex; align-items: center; justify-content: space-between; gap: 2mm; }
-    .class-chip { display: inline-flex; align-items: center; gap: 5px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 9px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin: 0; user-select: none; }
+    .class-chip-box { display: flex; flex-wrap: wrap; gap: 8px; }
+    .class-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 10px; font-size: 0.82rem; font-weight: 600; cursor: pointer; margin: 0; user-select: none; transition: border-color 0.15s, background 0.15s; }
+    .class-chip:hover { border-color: var(--accent); background: #f0f9ff; }
     .class-chip input { width: auto; margin: 0; }
     footer.app-footer { margin-top: 28px; padding: 14px 20px; background: #fff; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.8rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
     @media (max-width: 768px) {
@@ -525,42 +529,104 @@
           </div>
           <div class="table-wrap"><table><thead><tr><th>Data/Hora</th><th>Ação</th><th>Equipamento</th><th>Aluno</th><th>Turma/Aula</th><th>Responsável</th><th>Detalhes</th></tr></thead><tbody id="logsTbody"></tbody></table></div>
         </div>
-      </section>
-
-      <section id="tabAdmin" class="hidden">
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Professores & Usuários (CSV)</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('equipments')">📱 Equipamentos (CSV / 1-1000)</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('classes')">🎓 Turmas & Alunos (CSV SED)</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('sync')">🗄️ Banco Supabase & Backup</button>
-        </div>
-
-        <div id="adminSubUsers" class="card">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-            <h3 style="margin:0;">Professores & Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
-            <button type="button" class="btn btn-outline btn-sm" onclick="downloadUsersTemplateCSV()">⬇️ Modelo CSV</button>
-          </div>
-          <div class="grid-4" style="margin:12px 0;">
-            <div><label>Nome Completo *</label><input type="text" id="usrName" placeholder="Ex: Prof. Maria Oliveira" /></div>
-            <div><label>E-mail Institucional *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
-            <div>
-              <label>Função</label>
-              <select id="usrRole" onchange="toggleNewUserClassPicker()">
-                <option value="professor">Professor (@prof)</option>
-                <option value="administrativo">Administrativo (@educacao)</option>
-                <option value="gestao">Gestão Escolar</option>
-                <option value="proati">Apoio Tech / Coord. Tech (Admin)</option>
+            <div id="newUserSubjectWrap">
+              <label>Cargo / Disciplina</label>
+              <select id="usrSubject">
+                <option value="">-- Selecionar Disciplina / Cargo --</option>
+                <option value="Língua Portuguesa">Língua Portuguesa</option>
+                <option value="Matemática">Matemática</option>
+                <option value="História">História</option>
+                <option value="Geografia">Geografia</option>
+                <option value="Ciências">Ciências</option>
+                <option value="Biologia">Biologia</option>
+                <option value="Física">Física</option>
+                <option value="Química">Química</option>
+                <option value="Língua Inglesa">Língua Inglesa</option>
+                <option value="Arte">Arte</option>
+                <option value="Educação Física">Educação Física</option>
+                <option value="Filosofia">Filosofia</option>
+                <option value="Sociologia">Sociologia</option>
+                <option value="Tecnologia e Inovação">Tecnologia e Inovação</option>
+                <option value="Projeto de Vida">Projeto de Vida</option>
+                <option value="Redação e Leitura">Redação e Leitura</option>
+                <option value="Educação Financeira">Educação Financeira</option>
+                <option value="Anos Iniciais (PEB I)">Anos Iniciais (PEB I)</option>
+                <option value="Educação Especial / AEE">Educação Especial / AEE</option>
+                <option value="Sala de Leitura">Sala de Leitura</option>
+                <option value="Professor Eventual / Substituto">Professor Eventual / Substituto</option>
+                <option value="Itinerário Formativo / Eletiva">Itinerário Formativo / Eletiva</option>
               </select>
             </div>
             <div><label>Senha Aleatória 1º Acesso</label><input type="text" id="usrTempPwd" readonly style="background:#f8fafc; font-weight:700;" /></div>
           </div>
 
           <div id="newUserClassesWrap" style="margin-bottom:12px; padding:10px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
-            <label style="margin-bottom:6px; color:var(--primary);">🎓 Turmas autorizadas para este professor (visualizará apenas estas turmas):</label>
+            <label style="margin-bottom:6px; color:var(--primary);">🎓 Turmas autorizadas para este professor (obrigatório vincular ao menos 1 turma para liberar acesso em sala):</label>
             <div id="newUserClassesCheckboxes" class="class-chip-box"></div>
           </div>
 
           <button type="button" class="btn btn-primary" onclick="addUser()">+ Incluir Professor / Usuário</button>
+
+          <div id="teacherAssociationPanel" class="assoc-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div>
+                <h4 style="margin:0; color:var(--primary);">🎓 Associar Professores às Turmas (Múltiplos Professores por Turma)</h4>
+                <p style="margin:3px 0 0; font-size:0.8rem; color:#475569;">Selecione o professor, informe a disciplina e marque todas as turmas em que ele leciona. Uma mesma turma pode ter vários professores.</p>
+              </div>
+              <button type="button" class="btn btn-success" onclick="saveTeacherClassAssociation()">💾 Salvar Associação</button>
+            </div>
+            <div class="grid-2" style="margin-bottom:10px;">
+              <div>
+                <label>1. Selecionar Professor</label>
+                <select id="assocTeacherSelect" onchange="onAssocTeacherChange()"></select>
+              </div>
+              <div>
+                <label>2. Cargo / Disciplina do Professor</label>
+                <select id="assocTeacherSubject">
+                  <option value="">-- Selecionar Disciplina / Cargo --</option>
+                  <option value="Língua Portuguesa">Língua Portuguesa</option>
+                  <option value="Matemática">Matemática</option>
+                  <option value="História">História</option>
+                  <option value="Geografia">Geografia</option>
+                  <option value="Ciências">Ciências</option>
+                  <option value="Biologia">Biologia</option>
+                  <option value="Física">Física</option>
+                  <option value="Química">Química</option>
+                  <option value="Língua Inglesa">Língua Inglesa</option>
+                  <option value="Arte">Arte</option>
+                  <option value="Educação Física">Educação Física</option>
+                  <option value="Filosofia">Filosofia</option>
+                  <option value="Sociologia">Sociologia</option>
+                  <option value="Tecnologia e Inovação">Tecnologia e Inovação</option>
+                  <option value="Projeto de Vida">Projeto de Vida</option>
+                  <option value="Redação e Leitura">Redação e Leitura</option>
+                  <option value="Educação Financeira">Educação Financeira</option>
+                  <option value="Anos Iniciais (PEB I)">Anos Iniciais (PEB I)</option>
+                  <option value="Educação Especial / AEE">Educação Especial / AEE</option>
+                  <option value="Sala de Leitura">Sala de Leitura</option>
+                  <option value="Professor Eventual / Substituto">Professor Eventual / Substituto</option>
+                  <option value="Itinerário Formativo / Eletiva">Itinerário Formativo / Eletiva</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; margin-bottom:8px;">
+              <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                <select id="assocPeriodFilter" onchange="renderAssocClassCheckboxes()" style="width:auto; min-width:140px; padding:6px 10px; font-size:0.82rem;">
+                  <option value="ALL">Todos os Períodos</option>
+                  <option value="Manhã">Manhã</option>
+                  <option value="Tarde">Tarde</option>
+                  <option value="Noite">Noite</option>
+                </select>
+                <input type="text" id="assocClassSearch" placeholder="Filtrar turma..." oninput="renderAssocClassCheckboxes()" style="width:200px; padding:6px 10px; font-size:0.82rem;" />
+              </div>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <span id="assocSelectedCount" class="badge b-purple">0 selecionada(s)</span>
+                <button type="button" class="btn btn-outline btn-sm" onclick="toggleAllAssocClasses(true)">✔ Marcar Todas</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="toggleAllAssocClasses(false)">✖ Desmarcar Todas</button>
+              </div>
+            </div>
+            <div id="assocClassesCheckboxes" class="class-chip-box" style="padding:10px; background:#fff; border:1px solid #bfdbfe; border-radius:8px; min-height:48px;"></div>
+          </div>
 
           <div class="import-box">
             <h4>📥 Importar CSV ou Planilha Google (Professores, Gestão e Administrativo)</h4>
@@ -571,7 +637,7 @@
                 <div style="display:flex; gap:6px;"><input type="url" id="googleSheetUsersUrl" /><button type="button" class="btn btn-accent btn-sm" onclick="importUsersFromGoogleUrl()">Importar</button></div>
               </div>
               <div>
-                <label>Colar da Planilha (Nome | E-mail | Função)</label>
+                <label>Colar da Planilha (Nome | E-mail | Função | Disciplina)</label>
                 <textarea id="bulkUsersText" rows="3"></textarea>
                 <button type="button" class="btn btn-success btn-sm" style="margin-top:6px;" onclick="importUsersFromPaste()">Processar Colagem</button>
               </div>
@@ -580,7 +646,7 @@
 
           <div class="table-wrap" style="margin-top:16px;">
             <table>
-              <thead><tr><th>Nome e Turmas Vinculadas</th><th>E-mail</th><th>Função</th><th>Situação / Acesso</th><th>1º Acesso</th><th>Ações (Resetar Senha • Bloquear • Excluir)</th></tr></thead>
+              <thead><tr><th>Nome, Disciplina e Turmas Vinculadas</th><th>E-mail</th><th>Função</th><th>Situação / Acesso</th><th>1º Acesso</th><th>Ações (Turmas • Resetar • Bloquear • Excluir)</th></tr></thead>
               <tbody id="usersTbody"></tbody>
             </table>
           </div>
@@ -654,7 +720,7 @@
               <label style="margin-top:8px;">Colar Lista (Nome | RA | DG | UF)</label><textarea id="bulkStudentsText" rows="5"></textarea>
               <button type="button" class="btn btn-primary" style="margin-top:8px;" onclick="importClassStudents()">Salvar Turma</button>
             </div>
-            <div><h4>Turmas Ativas</h4><div id="adminClassesList"></div></div>
+            <div><h4>Turmas Ativas e Professores Vinculados</h4><div id="adminClassesList"></div></div>
           </div>
         </div>
 
@@ -699,11 +765,11 @@
     </footer>
   </div>
 
-  <script src="service-db.js?v=20"></script>
-  <script src="service-auth.js?v=20"></script>
-  <script src="service-classroom.js?v=20"></script>
-  <script src="service-inventory.js?v=20"></script>
-  <script src="service-media.js?v=20"></script>
+  <script src="service-db.js?v=21"></script>
+  <script src="service-auth.js?v=21"></script>
+  <script src="service-classroom.js?v=21"></script>
+  <script src="service-inventory.js?v=21"></script>
+  <script src="service-media.js?v=21"></script>
   <script>
     window.addEventListener('DOMContentLoaded', async () => {
       if (typeof loadState !== 'function') {
