@@ -35,7 +35,7 @@ function showAdminSub(sub) {
 
 function getRoleBadgeHtml(role) {
   const r = String(role || 'professor').toLowerCase();
-  const label = formatRoleLabel(r);
+  const label = escapeHtml(formatRoleLabel(r));
   if (r === 'proati') return `<span class="badge b-purple">${label}</span>`;
   if (r === 'gestao') return `<span class="badge b-dark">${label}</span>`;
   if (r === 'administrativo') return `<span class="badge b-amber">${label}</span>`;
@@ -58,7 +58,7 @@ function renderUsersAdmin() {
     const clsNames = (u.allowedClassIds || [])
       .map(cid => classes.find(c => c.id === cid))
       .filter(Boolean)
-      .map(c => `${c.name}${c.period ? ' (' + c.period + ')' : ''}`);
+      .map(c => `${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}`);
 
     const clsLine = (u.role === 'professor')
       ? `<div style="font-size:0.75rem; color:var(--muted); margin-top:3px;">Turmas: ${clsNames.length ? clsNames.join(', ') : 'Todas / Não restrito'}</div>`
@@ -69,20 +69,20 @@ function renderUsersAdmin() {
       : '<span class="badge b-green">Ativo</span>';
 
     const firstAccessBadge = u.mustChangePassword
-      ? `<span class="badge b-amber">Pendente (${u.password || '-'})</span>`
+      ? `<span class="badge b-amber">Pendente (${escapeHtml(u.password || '-')})</span>`
       : '<span class="badge b-gray">Concluído</span>';
 
     return `
       <tr>
-        <td><strong>${u.name || '-'}</strong>${clsLine}</td>
-        <td>${u.email || '-'}</td>
+        <td><strong>${escapeHtml(u.name || '-')}</strong>${clsLine}</td>
+        <td>${escapeHtml(u.email || '-')}</td>
         <td>${getRoleBadgeHtml(u.role)}</td>
         <td>${statusBadge}</td>
         <td>${firstAccessBadge}</td>
         <td style="white-space:nowrap;">
-          <button type="button" class="btn btn-outline btn-sm" onclick="resetUserPassword('${u.id}')">🔑 Resetar</button>
-          <button type="button" class="btn btn-warning btn-sm" onclick="toggleBlockUser('${u.id}')">${u.blocked ? '🔓 Desbloquear' : '🔒 Bloquear'}</button>
-          <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">🗑️</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="resetUserPassword('${escapeHtml(u.id)}')">🔑 Resetar</button>
+          <button type="button" class="btn btn-warning btn-sm" onclick="toggleBlockUser('${escapeHtml(u.id)}')">${u.blocked ? '🔓 Desbloquear' : '🔒 Bloquear'}</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="deleteUser('${escapeHtml(u.id)}')">🗑️</button>
         </td>
       </tr>`;
   }).join('');
@@ -141,7 +141,7 @@ async function addUser() {
   refreshNewUserTempPwd();
   renderNewUserClassCheckboxes([]);
   renderUsersAdmin();
-  if (typeof populateTeacherSelect === 'function') populateTeacherSelect();
+  if (typeof initClassroomTab === 'function') initClassroomTab();
   notify(`Usuário (${formatRoleLabel(role)}) incluído! Senha 1º acesso: ${tempPwd}`, 'success');
 }
 
@@ -373,14 +373,14 @@ function renderInventoryAdmin() {
 
   tbody.innerHTML = items.map(e => `
     <tr>
-      <td><strong>${e.id}</strong></td>
-      <td>${e.num}</td>
-      <td>${e.brand || '-'}</td>
-      <td>${e.department || '-'}</td>
+      <td><strong>${escapeHtml(e.id)}</strong></td>
+      <td>${escapeHtml(e.num)}</td>
+      <td>${escapeHtml(e.brand || '-')}</td>
+      <td>${escapeHtml(e.department || '-')}</td>
       <td>${e.classroomOnly ? '<span class="badge b-green">Sim</span>' : '<span class="badge b-gray">Não</span>'}</td>
-      <td>Pat: ${e.patrimonio || '-'}<br/><small>Série: ${e.serial || '-'}</small></td>
+      <td>Pat: ${escapeHtml(e.patrimonio || '-')}<br/><small>Série: ${escapeHtml(e.serial || '-')}</small></td>
       <td>${renderEquipStatusBadge(e.status)}</td>
-      <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteEquipmentItem('${e.id}')">🗑️</button></td>
+      <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteEquipmentItem('${escapeHtml(e.id)}')">🗑️</button></td>
     </tr>`).join('') || '<tr><td colspan="8" style="text-align:center; color:var(--muted);">Nenhum equipamento encontrado.</td></tr>';
 }
 
@@ -402,7 +402,7 @@ function renderEquipStatusBadge(status) {
     danificado: '<span class="badge b-red">🔴 Danificado</span>',
     desaparecido: '<span class="badge b-dark">⚫ Desaparecido</span>'
   };
-  return map[status] || `<span class="badge b-gray">${status || '-'}</span>`;
+  return map[status] || `<span class="badge b-gray">${escapeHtml(status || '-')}</span>`;
 }
 
 function renderGeneralInventory() {
@@ -425,7 +425,7 @@ function renderGeneralInventory() {
   if (brandSel) {
     const cur = brandSel.value || 'ALL';
     const brands = [...new Set(all.map(e => e.brand).filter(Boolean))];
-    brandSel.innerHTML = '<option value="ALL">Todas</option>' + brands.map(b => `<option value="${b}" ${b === cur ? 'selected' : ''}>${b}</option>`).join('');
+    brandSel.innerHTML = '<option value="ALL">Todas</option>' + brands.map(b => `<option value="${escapeHtml(b)}" ${b === cur ? 'selected' : ''}>${escapeHtml(b)}</option>`).join('');
   }
 
   const stF = document.getElementById('invStatusFilter')?.value || 'ALL';
@@ -445,19 +445,19 @@ function renderGeneralInventory() {
   tbody.innerHTML = filtered.map(e => {
     const activeLoan = (s.loans || []).find(l => l.equipId === e.id && l.status === 'em_uso');
     const obs = activeLoan
-      ? `Em uso por ${activeLoan.studentName} (${activeLoan.className})`
-      : (e.note || '-');
+      ? `Em uso por ${escapeHtml(activeLoan.studentName)} (${escapeHtml(activeLoan.className)})`
+      : escapeHtml(e.note || '-');
     return `
       <tr>
-        <td><strong>${e.id}</strong></td>
-        <td>${e.num}</td>
-        <td>${e.brand || '-'}</td>
-        <td>${e.department || '-'}</td>
-        <td>Pat: ${e.patrimonio || '-'} • Série: ${e.serial || '-'}</td>
+        <td><strong>${escapeHtml(e.id)}</strong></td>
+        <td>${escapeHtml(e.num)}</td>
+        <td>${escapeHtml(e.brand || '-')}</td>
+        <td>${escapeHtml(e.department || '-')}</td>
+        <td>Pat: ${escapeHtml(e.patrimonio || '-')} • Série: ${escapeHtml(e.serial || '-')}</td>
         <td>${renderEquipStatusBadge(e.status)}</td>
         <td>${obs}</td>
         <td class="no-print">
-          <select onchange="changeEquipmentStatus('${e.id}', this.value)" style="width:auto; padding:4px 8px; font-size:0.8rem;">
+          <select onchange="changeEquipmentStatus('${escapeHtml(e.id)}', this.value)" style="width:auto; padding:4px 8px; font-size:0.8rem;">
             <option value="">-- Situação --</option>
             <option value="disponivel">🟢 Disponível</option>
             <option value="manutencao">🟣 Manutenção</option>
@@ -604,10 +604,10 @@ function renderAdminClassesList() {
   box.innerHTML = classes.map(c => `
     <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; background:#f8fafc;">
       <div>
-        <strong>${c.name}</strong> <span class="badge b-gray">${c.period || 'Manhã'}</span>
+        <strong>${escapeHtml(c.name)}</strong> <span class="badge b-gray">${escapeHtml(c.period || 'Manhã')}</span>
         <div style="font-size:0.78rem; color:var(--muted);">${(c.students || []).length} aluno(s)</div>
       </div>
-      <button type="button" class="btn btn-danger btn-sm" onclick="deleteClassById('${c.id}')">🗑️</button>
+      <button type="button" class="btn btn-danger btn-sm" onclick="deleteClassById('${escapeHtml(c.id)}')">🗑️</button>
     </div>`).join('');
 }
 
