@@ -12,6 +12,15 @@ let appState = {
   schools: []
 };
 
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, ''');
+}
+
 function createDefaultDemoSchool() {
   return {
     id: 'sch_default_01',
