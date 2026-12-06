@@ -196,18 +196,172 @@ function setConnectionStatusUI(online, labelText) {
   }
 }
 
+function normalizeSupabaseBaseUrl(rawUrl) {
+  return String(rawUrl || '')
+    .trim()
+    .replace(/\/rest\/v1\/?$/i, '')
+    .replace(/\/+$/, '');
+}
+
 async function sbRequest(table, method = 'GET', body = null, query = '') {
   if (!hasSupabase()) return null;
-  const baseUrl = String(appState.supabaseUrl).replace(/\/+$/, '');
+  const baseUrl = normalizeSupabaseBaseUrl(appState.supabaseUrl);
+  const apiKey = String(appState.supabaseKey || '').trim();
   const endpoint = `${baseUrl}/rest/v1/${table}${query ? (query.startsWith('?') ? query : '?' + query) : ''}`;
   const headers = {
-    'apikey': appState.supabaseKey,
+    'apikey': apiKey,
     'Content-Type': 'application/json',
     'Prefer': 'resolution=merge-duplicates,return=representation'
   };
-  if (String(appState.supabaseKey || '').startsWith('eyJ')) {
-    headers['Authorization'] = `Bearer ${appState.supabaseKey}`;
+  if (apiKey.startsWith('eyJ')) {
+    headers['Authorization'] = `Bearer ${apiKey}`;
   }
+  const resp = await fetch(endpoint, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (!resp.ok) {
+    const txt = await resp.text().catch(() => '');
+    throw new Error(`Supabase ${table} (${resp.status}): ${txt || resp.statusText}`);
+  }
+  if (resp.status === 204) return [];
+  return resp.json().catch(() => []);
+}
+
+async function sbUpsert(table, rows) {
+  if (!hasSupabase() || !Array.isArray(rows) || !rows.length) return null;
+  try {
+    const data = await sbRequest(table, 'POST', rows);
+    setConnectionStatusUI(true, '● Supabase OK');
+    return data;
+  } catch (e) {
+    console.error(`[SIGE-Tech] Falha no upsert em ${table}:`, e);
+    setConnectionStatusUI(false, '● Pendente Sync');
+    return null;
+  }
+}
+
+async function syncSchoolEntitiesToSupabase(school) {
+  if (!hasSupabase() || !school) {
+    throw new Error('URL ou chave pública do Supabase não configurada.');
+  }
+
+  const summary = { schools: 0, users: 0, equipments: 0, classes: 0, loans: 0, logs: 0 };
+  const warnings = [];
+
+  await sbRequest('schools', 'POST', [{
+    id: school.id,
+    name: school.name,
+    cie: school.cie || '',
+    de: school.de || '',
+    logo_data_url: school.logoDataUrl || ''
+  }]);
+  summary.schools = 1;
+
+  if ((school.users || []).length) {
+    try {
+      await sbRequest('users', 'POST', school.users.map(u => ({
+        id: u.id,
+        school_id: school.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        password_hash: u.password || '',
+        must_change_password: !!u.mustChangePassword,
+        blocked: !!u.blocked,
+        allowed_class_ids: serializeUserAllowedClasses(u)
+      })));
+      summary.users = school.users.length;
+    } catch (e) {
+      warnings.push(e.message);
+    }
+  }
+
+  if ((school.equipments || []).length) {
+    try {
+      await sbRequest('equipments', 'POST', school.equipments.map(e => ({
+        id: e.id,
+        school_id: school.id,
+        num: e.num,
+        brand: e.brand,
+        department: e.department,
+        classroom_only: !!e.classroomOnly,
+        patrimonio: e.patrimonio,
+        serial: e.serial,
+        status: e.status,
+        note: e.note || ''
+      })));
+      summary.equipments = school.equipments.length;
+    } catch (e) {
+      warnings.push(e.message);
+    }
+  }
+
+  if ((school.classes || []).length) {
+    try {
+      await sbRequest('classes', 'POST', school.classes.map(c => ({
+        id: c.id,
+        school_id: school.id,
+        name: c.name,
+        period: c.period || 'Manhã',
+        students: c.students || []
+      })));
+      summary.classes = school.classes.length;
+    } catch (e) {
+      warnings.push(e.message);
+    }
+  }
+
+  if ((school.loans || []).length) {
+    try {
+      const slice = school.loans.slice(0, 500);
+      await sbRequest('loans', 'POST', slice.map(l => ({
+        id: l.id,
+        school_id: school.id,
+        loan_date: l.date,
+        period: l.period,
+        class_id: l.classId,
+        class_name: l.className,
+        teacher_name: l.teacherName,
+        student_name: l.studentName,
+        student_ra: l.studentRa || '',
+        equip_id: l.equipId,
+        equip_num: l.equipNum ?? null,
+        equip_brand: l.equipBrand || '',
+        status: l.status,
+        returned_at: l.returnedAt || null,
+        incident_note: l.incidentNote || '',
+        created_at: l.timestamp || new Date().toISOString()
+      })));
+      summary.loans = slice.length;
+    } catch (e) {
+      warnings.push(e.message);
+    }
+  }
+
+  if ((school.logs || []).length) {
+    try {
+      const slice = school.logs.slice(0, 500);
+      await sbRequest('logs', 'POST', slice.map(lg => ({
+        id: lg.id,
+        school_id: school.id,
+        action: lg.action,
+        equip_id: lg.equipId,
+        student_name: lg.studentName,
+        class_label: lg.classLabel,
+        actor: lg.actor,
+        details: lg.details || '',
+        created_at: lg.timestamp || new Date().toISOString()
+      })));
+      summary.logs = slice.length;
+    } catch (e) {
+      warnings.push(e.message);
+    }
+  }
+
+  return { summary, warnings };
+}
   const resp = await fetch(endpoint, {
     method,
     headers,
@@ -497,11 +651,18 @@ async function pushFullSchoolToSupabase() {
   }
   const s = getSchool();
   try {
-    await syncSchoolEntitiesToSupabase(s);
-    setConnectionStatusUI(true, '● Supabase OK');
-    notify('Dados da unidade escolar enviados ao Supabase!', 'success');
+    const { summary, warnings } = await syncSchoolEntitiesToSupabase(s);
+    if (warnings.length) {
+      setConnectionStatusUI(false, '● Sync Parcial');
+      notify(`Escola salva, mas houve erro em tabela(s): ${warnings[0]}`, 'warning');
+      console.error('[SIGE-Tech] Avisos no envio ao Supabase:', warnings);
+    } else {
+      setConnectionStatusUI(true, '● Supabase OK');
+      notify(`Enviado ao Supabase! Escola: ${summary.schools} | Usuários: ${summary.users} | Turmas: ${summary.classes} | Equipamentos: ${summary.equipments}`, 'success');
+    }
   } catch (e) {
     setConnectionStatusUI(false, '● Erro Sync');
+    console.error('[SIGE-Tech] Erro ao enviar escola ao Supabase:', e);
     notify(`Erro ao enviar dados: ${e.message}`, 'error');
   }
 }
