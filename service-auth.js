@@ -1,330 +1,435 @@
-function isValidSeducDomain(email) {
-  const e = email.trim().toLowerCase();
-  return e.endsWith(DOMAIN_PROF) || e.endsWith(DOMAIN_ADM);
+function formatRoleLabel(role) {
+  const map = {
+    professor: 'Professor',
+    administrativo: 'Administrativo',
+    gestao: 'Gestão Escolar',
+    proati: 'Apoio Tech / Coord. Tech'
+  };
+  return map[String(role || '').toLowerCase()] || role || 'Usuário';
 }
 
-function applySchoolBranding() {
-  const school = getSchool();
-  const hdrLogo = document.getElementById('hdrSchoolLogo');
-  const loginLogo = document.getElementById('loginSchoolLogo');
-  const footerInfo = document.getElementById('footerSchoolInfo');
-  const hasLogo = Boolean(school && school.logoDataUrl);
+function isAdminLikeRole(role) {
+  const r = String(role || '').toLowerCase();
+  return r === 'proati' || r === 'gestao' || r === 'administrativo';
+}
 
-  if (hdrLogo) {
-    hdrLogo.src = hasLogo ? school.logoDataUrl : '';
-    hdrLogo.classList.toggle('hidden', !hasLogo);
+function generateTempPassword() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+  let out = '';
+  for (let i = 0; i < 8; i++) {
+    out += chars.charAt(Math.floor(Math.random() * chars.length));
   }
-  if (loginLogo) {
-    loginLogo.src = hasLogo ? school.logoDataUrl : '';
-    loginLogo.classList.toggle('hidden', !hasLogo);
+  return out + 'A1!';
+}
+
+function refreshNewUserTempPwd() {
+  const inp = document.getElementById('usrTempPwd');
+  if (inp) inp.value = generateTempPassword();
+}
+
+function toggleNewUserClassPicker() {
+  const roleEl = document.getElementById('usrRole');
+  const box = document.getElementById('newUserClassesWrap');
+  if (!roleEl || !box) return;
+  if (roleEl.value === 'professor') {
+    box.classList.remove('hidden');
+    renderNewUserClassCheckboxes();
+  } else {
+    box.classList.add('hidden');
   }
-  if (footerInfo && school) {
-    footerInfo.textContent = `${school.name} (CIE: ${school.cie}) • ${APP_VERSION} • Supabase Tempo Real`;
+}
+
+function renderNewUserClassCheckboxes(selectedIds = []) {
+  const wrap = document.getElementById('newUserClassesCheckboxes');
+  if (!wrap) return;
+  const s = getSchool();
+  const classes = s?.classes || [];
+  if (!classes.length) {
+    wrap.innerHTML = '<span style="font-size:0.78rem; color:var(--muted);">Nenhuma turma cadastrada ainda.</span>';
+    return;
   }
+  wrap.innerHTML = classes.map(c => {
+    const checked = selectedIds.includes(c.id) ? 'checked' : '';
+    const label = `${c.name}${c.period ? ' (' + c.period + ')' : ''}`;
+    return `<label class="class-chip"><input type="checkbox" class="new-usr-cls-chk" value="${c.id}" ${checked} /> ${label}</label>`;
+  }).join('');
+}
+
+function getSelectedNewUserClassIds() {
+  return Array.from(document.querySelectorAll('.new-usr-cls-chk:checked')).map(el => el.value);
 }
 
 function renderSchoolSelector() {
   const sel = document.getElementById('loginSchoolSelect');
   if (!sel) return;
-  sel.innerHTML = state.schools.map(s => `<option value="${s.id}" ${s.id === state.currentSchoolId ? 'selected' : ''}>${s.name} (CIE: ${s.cie})</option>`).join('');
-  sel.onchange = async () => {
-    state.currentSchoolId = sel.value;
+  const schools = appState.schools || [];
+  if (!schools.length) {
+    sel.innerHTML = '<option value="">Nenhuma escola cadastrada</option>';
+    return;
+  }
+  const activeId = appState.activeSchoolId || schools[0].id;
+  sel.innerHTML = schools.map(s => `<option value="${s.id}" ${s.id === activeId ? 'selected' : ''}>${s.name} (CIE ${s.cie || '-'})</option>`).join('');
+  sel.onchange = () => {
+    appState.activeSchoolId = sel.value;
     saveStateLocalOnly();
-    applySchoolBranding();
-    if (hasSupabase()) await syncFromSupabase(false);
+    updateLoginBranding();
   };
-  applySchoolBranding();
+  updateLoginBranding();
 }
 
-async function handleLogin(ev) {
-  ev.preventDefault();
-  state.currentSchoolId = document.getElementById('loginSchoolSelect').value;
-  if (hasSupabase()) await syncFromSupabase(false);
-
-  const school = getSchool();
-  const email = document.getElementById('loginEmail').value.trim().toLowerCase();
-  const pwd = document.getElementById('loginPassword').value;
-  const errEl = document.getElementById('loginError');
-
-  if (!isValidSeducDomain(email)) {
-    errEl.textContent = 'Use e-mail @prof.educacao.sp.gov.br ou @educacao.sp.gov.br.';
-    return;
-  }
-  const user = school.users.find(u => u.email.toLowerCase() === email && u.password === pwd);
-  if (!user) {
-    errEl.textContent = 'E-mail ou senha inválidos para a escola selecionada.';
-    return;
-  }
-  if (!user.active) {
-    errEl.textContent = '🔒 Acesso temporariamente bloqueado (Férias / Licença Médica / Afastamento).';
-    return;
-  }
-  if (user.role === 'professor' && !email.endsWith(DOMAIN_PROF)) {
-    errEl.textContent = 'E-mails @educacao.sp.gov.br são exclusivos para Administrativo / Gestão.';
-    return;
-  }
-
-  errEl.textContent = '';
-  if (user.mustChangePwd) {
-    state.pendingPwdUserId = user.id;
-    document.getElementById('newPwdInput').value = '';
-    document.getElementById('confirmPwdInput').value = '';
-    validatePwdUI();
-    document.getElementById('forcePwdModal').classList.remove('hidden');
-    return;
-  }
-  completeLogin(user);
-}
-
-function checkStrongPassword(pwd) {
-  return {
-    len: pwd.length >= 8,
-    cases: /[a-z]/.test(pwd) && /[A-Z]/.test(pwd),
-    num: /[0-9]/.test(pwd),
-    spec: /[^A-Za-z0-9]/.test(pwd)
-  };
-}
-
-function validatePwdUI() {
+function updateLoginBranding() {
   const s = getSchool();
-  const user = s.users.find(u => u.id === state.pendingPwdUserId);
-  const p1 = document.getElementById('newPwdInput').value;
-  const p2 = document.getElementById('confirmPwdInput').value;
-  const r = checkStrongPassword(p1);
-  const match = p1.length > 0 && p1 === p2;
-  const recentPwds = user ? getRecentPasswordsList(user) : [];
-  const isRepeated = p1.length > 0 && recentPwds.includes(p1);
-
-  document.getElementById('ruleLen').className = r.len ? 'ok' : 'no';
-  document.getElementById('ruleCase').className = r.cases ? 'ok' : 'no';
-  document.getElementById('ruleNum').className = r.num ? 'ok' : 'no';
-  document.getElementById('ruleSpec').className = r.spec ? 'ok' : 'no';
-  document.getElementById('ruleMatch').className = match ? 'ok' : 'no';
-
-  let ruleHist = document.getElementById('ruleHist');
-  if (!ruleHist) {
-    const ul = document.querySelector('#forcePwdModal .pwd-rules');
-    if (ul) {
-      ruleHist = document.createElement('li');
-      ruleHist.id = 'ruleHist';
-      ruleHist.textContent = 'Não pode repetir nenhuma das últimas 3 senhas';
-      ul.appendChild(ruleHist);
-    }
+  const img = document.getElementById('loginSchoolLogo');
+  if (!img) return;
+  if (s && s.logoDataUrl) {
+    img.src = s.logoDataUrl;
+    img.classList.remove('hidden');
+  } else {
+    img.src = '';
+    img.classList.add('hidden');
   }
-  if (ruleHist) ruleHist.className = !isRepeated ? 'ok' : 'no';
-
-  document.getElementById('saveNewPwdBtn').disabled = !(r.len && r.cases && r.num && r.spec && match && !isRepeated);
-}
-
-async function confirmNewPassword() {
-  const s = getSchool();
-  const user = s.users.find(u => u.id === state.pendingPwdUserId);
-  if (!user) return;
-  const newPwd = document.getElementById('newPwdInput').value;
-  const recentPwds = getRecentPasswordsList(user);
-
-  if (recentPwds.includes(newPwd)) {
-    notify('Não é permitido usar a mesma senha utilizada nas últimas 3x.', 'error');
-    validatePwdUI();
-    return;
-  }
-
-  const prevHistory = Array.isArray(user.passwordHistory) ? user.passwordHistory : [];
-  const updatedHistory = [user.password, ...prevHistory]
-    .filter(p => p && p !== newPwd)
-    .slice(0, 2);
-
-  user.passwordHistory = updatedHistory;
-  user.password = newPwd;
-  user.mustChangePwd = false;
-  state.pendingPwdUserId = null;
-  document.getElementById('forcePwdModal').classList.add('hidden');
-  saveStateLocalOnly();
-
-  await sbUpsert('users', [{
-    id: user.id, school_id: s.id, name: user.name, email: user.email,
-    role: encodeUserRoleForDb(user), password: encodeUserPasswordForDb(user),
-    active: user.active, must_change_pwd: false
-  }]);
-  completeLogin(user);
-}
-
-function completeLogin(user, preferredTab = null) {
-  state.currentUser = user;
-  state.sessionUserId = user.id;
-
-  const school = getSchool();
-  document.getElementById('authScreen').classList.add('hidden');
-  document.getElementById('appShell').classList.remove('hidden');
-
-  const roleLabels = {
-    proati: 'PROATI (Admin)',
-    gestao: 'Gestão Escolar',
-    administrativo: 'Administrativo',
-    professor: 'Professor'
-  };
-  document.getElementById('hdrSchoolName').textContent = `${school.name} (CIE: ${school.cie})`;
-  document.getElementById('hdrUserInfo').textContent = `${user.name} (${user.email}) • ${roleLabels[user.role] || user.role} • ${APP_VERSION}`;
-  applySchoolBranding();
-
-  const isProati = user.role === 'proati';
-  const isGestao = user.role === 'gestao';
-  const isAdm = user.role === 'administrativo' || isGestao || isProati;
-
-  ['Inventory', 'Reports', 'Labels', 'Cards', 'Logs', 'Admin'].forEach(t => {
-    document.getElementById('tabBtn' + t).classList.toggle('hidden', !isAdm);
-  });
-
-  const today = new Date().toISOString().slice(0, 10);
-  document.getElementById('clsDate').value = today;
-  document.getElementById('repMonthPicker').value = today.slice(0, 7);
-  populateClassSelect();
-  populateTeacherSelectForClass();
-  updateConnectivityUI();
-
-  if (syncTimer) clearInterval(syncTimer);
-  syncTimer = setInterval(() => syncFromSupabase(false), 8000);
-
-  const allowedTabs = isAdm
-    ? ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin']
-    : ['classroom', 'live'];
-  const initialTab = (preferredTab && allowedTabs.includes(preferredTab))
-    ? preferredTab
-    : (isAdm ? 'live' : 'classroom');
-
-  switchTab(initialTab);
-  saveStateLocalOnly();
-}
-
-function restoreSavedSessionIfValid() {
-  if (!state.sessionUserId || state.currentUser) return false;
-  const school = getSchool();
-  if (!school || !Array.isArray(school.users)) return false;
-  const savedUser = school.users.find(u => u.id === state.sessionUserId);
-  if (!savedUser || !savedUser.active || savedUser.mustChangePwd) {
-    state.sessionUserId = null;
-    state.sessionActiveTab = null;
-    saveStateLocalOnly();
-    return false;
-  }
-  completeLogin(savedUser, state.sessionActiveTab);
-  return true;
-}
-
-function logout() {
-  stopQrCamera();
-  if (syncTimer) clearInterval(syncTimer);
-  state.currentUser = null;
-  state.sessionUserId = null;
-  state.sessionActiveTab = null;
-  saveStateLocalOnly();
-  document.getElementById('appShell').classList.add('hidden');
-  document.getElementById('authScreen').classList.remove('hidden');
-  document.getElementById('loginPassword').value = '';
-  applySchoolBranding();
 }
 
 function openNewSchoolModal() {
-  ['nsName', 'nsCie', 'nsDe', 'nsAdminEmail'].forEach(id => document.getElementById(id).value = '');
-  document.getElementById('nsErrorMsg').textContent = '';
-  document.getElementById('newSchoolModal').classList.remove('hidden');
+  ['nsName', 'nsCie', 'nsDe', 'nsAdminEmail', 'nsErrorMsg'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = '';
+    if (el && 'value' in el) el.value = '';
+  });
+  const m = document.getElementById('newSchoolModal');
+  if (m) m.classList.remove('hidden');
 }
 
 function closeModal(id) {
-  const el = document.getElementById(id);
-  if (el) el.classList.add('hidden');
+  const m = document.getElementById(id);
+  if (m) m.classList.add('hidden');
 }
 
 async function createSchool() {
-  const name = document.getElementById('nsName').value.trim();
-  const cie = document.getElementById('nsCie').value.trim();
-  const de = document.getElementById('nsDe').value.trim();
-  const adminEmail = document.getElementById('nsAdminEmail').value.trim().toLowerCase();
+  const name = (document.getElementById('nsName')?.value || '').trim();
+  const cie = (document.getElementById('nsCie')?.value || '').trim();
+  const de = (document.getElementById('nsDe')?.value || '').trim();
+  const adminEmail = (document.getElementById('nsAdminEmail')?.value || '').trim().toLowerCase();
   const errEl = document.getElementById('nsErrorMsg');
 
-  if (!name || !cie || !isValidSeducDomain(adminEmail)) {
-    errEl.textContent = 'Preencha Nome, CIE e um e-mail institucional SEDUC válido.';
+  if (!name || !cie || !adminEmail) {
+    if (errEl) errEl.textContent = 'Preencha Nome da Escola, Código CIE e E-mail do Gestor / Apoio Tech.';
     return;
   }
-  const schoolId = 'esc-' + Date.now();
-  const role = adminEmail.endsWith(DOMAIN_PROF) ? 'proati' : 'gestao';
-  const tempPwd = generateRandomPassword(10);
-  const adminUser = {
-    id: 'u-' + Date.now(), name: 'Gestão ' + name, email: adminEmail,
-    role, allowedClassIds: [], password: tempPwd, passwordHistory: [], active: true, mustChangePwd: true
-  };
+  if (!adminEmail.includes('@') || !adminEmail.includes('educacao.sp.gov.br')) {
+    if (errEl) errEl.textContent = 'Use um e-mail institucional válido (@educacao.sp.gov.br ou @prof.educacao.sp.gov.br).';
+    return;
+  }
+
+  const schoolId = 'sch_' + Date.now();
+  const tempPwd = generateTempPassword();
   const newSchool = {
-    id: schoolId, name, cie, de: de || 'SEDUC-SP', logoDataUrl: '',
-    users: [adminUser],
-    classes: [],
+    id: schoolId,
+    name,
+    cie,
+    de,
+    logoDataUrl: '',
+    seducLogoDataUrl: '',
+    salaFuturoLogoDataUrl: '',
+    users: [
+      {
+        id: 'usr_' + Date.now(),
+        name: 'Gestor / Apoio Tech',
+        email: adminEmail,
+        role: adminEmail.includes('@prof.') ? 'professor' : 'gestao',
+        password: tempPwd,
+        mustChangePassword: true,
+        blocked: false,
+        allowedClassIds: []
+      }
+    ],
     equipments: [],
+    classes: [],
     loans: [],
     logs: []
   };
-  state.schools.push(newSchool);
-  state.currentSchoolId = schoolId;
+
+  appState.schools.push(newSchool);
+  appState.activeSchoolId = schoolId;
   saveStateLocalOnly();
-  await sbUpsert('schools', [{ id: schoolId, name, cie, de: de || 'SEDUC-SP', logo_data_url: '' }]);
-  await sbUpsert('users', [{ id: adminUser.id, school_id: schoolId, name: adminUser.name, email: adminEmail, role, password: tempPwd, active: true, must_change_pwd: true }]);
-  renderSchoolSelector();
+
+  if (typeof hasSupabase === 'function' && hasSupabase()) {
+    try {
+      await sbUpsert('schools', [{ id: newSchool.id, name: newSchool.name, cie: newSchool.cie, de: newSchool.de, logo_data_url: '' }]);
+      await sbUpsert('users', [{
+        id: newSchool.users[0].id,
+        school_id: schoolId,
+        name: newSchool.users[0].name,
+        email: newSchool.users[0].email,
+        role: newSchool.users[0].role,
+        password_hash: tempPwd,
+        must_change_password: true,
+        blocked: false
+      }]);
+    } catch (e) {}
+  }
+
   closeModal('newSchoolModal');
-  document.getElementById('loginEmail').value = adminEmail;
-  prompt(`Escola criada! Senha inicial aleatória de ${adminEmail} (troca obrigatória no 1º acesso):`, tempPwd);
-  notify(`Escola cadastrada! Senha gerada: ${tempPwd}`, 'success');
+  renderSchoolSelector();
+  const emailInp = document.getElementById('loginEmail');
+  const pwdInp = document.getElementById('loginPassword');
+  if (emailInp) emailInp.value = adminEmail;
+  if (pwdInp) pwdInp.value = tempPwd;
+  notify(`Escola criada! Senha temporária do 1º acesso: ${tempPwd}`, 'success');
 }
 
 async function deleteSelectedSchool() {
   const sel = document.getElementById('loginSchoolSelect');
-  const schoolId = sel ? sel.value : state.currentSchoolId;
-  const school = state.schools.find(s => s.id === schoolId);
+  const sid = sel ? sel.value : appState.activeSchoolId;
+  if (!sid) return;
+  const school = (appState.schools || []).find(x => x.id === sid);
   if (!school) return;
-  if (!requireEditPermission(`excluir a escola "${school.name}"`)) return;
-  if (!confirm(`Deseja realmente excluir a escola "${school.name}" (CIE: ${school.cie}) e todos os seus dados?`)) return;
-
-  for (const t of ['loans', 'audit_logs', 'students', 'classes', 'equipments', 'users']) {
-    await sbDelete(t, `school_id=eq.${encodeURIComponent(school.id)}`);
+  if (appState.schools.length <= 1) {
+    notify('É necessário manter ao menos uma unidade escolar.', 'warning');
+    return;
   }
-  await sbDelete('schools', `id=eq.${encodeURIComponent(school.id)}`);
+  if (!confirm(`Deseja realmente excluir a unidade "${school.name}"?`)) return;
 
-  state.schools = state.schools.filter(s => s.id !== school.id);
-  state.currentSchoolId = state.schools[0]?.id || null;
+  appState.schools = appState.schools.filter(x => x.id !== sid);
+  appState.activeSchoolId = appState.schools[0]?.id || '';
   saveStateLocalOnly();
   renderSchoolSelector();
-  notify('Unidade escolar excluída!', 'success');
+  notify('Unidade escolar removida.', 'info');
 }
 
-function switchTab(tab) {
-  activeTabName = tab;
-  if (state.currentUser) {
-    state.sessionActiveTab = tab;
-    saveStateLocalOnly();
+function handleLogin(ev) {
+  ev.preventDefault();
+  const email = (document.getElementById('loginEmail')?.value || '').trim().toLowerCase();
+  const pwd = document.getElementById('loginPassword')?.value || '';
+  const errEl = document.getElementById('loginError');
+  if (errEl) errEl.textContent = '';
+
+  const school = getSchool();
+  if (!school) {
+    if (errEl) errEl.textContent = 'Selecione ou cadastre uma unidade escolar.';
+    return;
   }
-  document.body.classList.remove('print-monthly-pdf');
-  ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'].forEach(t => {
-    const cap = t.charAt(0).toUpperCase() + t.slice(1);
-    document.getElementById('tab' + cap)?.classList.toggle('hidden', t !== tab);
-    document.getElementById('tabBtn' + cap)?.classList.toggle('active', t === tab);
+
+  const user = (school.users || []).find(u => String(u.email || '').trim().toLowerCase() === email);
+  if (!user) {
+    if (errEl) errEl.textContent = 'Usuário não encontrado nesta unidade escolar.';
+    return;
+  }
+  if (user.blocked) {
+    if (errEl) errEl.textContent = 'Este usuário está bloqueado. Procure a Gestão / Apoio Tech.';
+    return;
+  }
+  if (String(user.password || '') !== pwd) {
+    if (errEl) errEl.textContent = 'E-mail ou senha inválidos.';
+    return;
+  }
+
+  appState.currentUser = {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    schoolId: school.id,
+    allowedClassIds: user.allowedClassIds || []
+  };
+  saveSession(appState.currentUser);
+
+  if (user.mustChangePassword) {
+    openForcePwdModal();
+    return;
+  }
+
+  enterAuthenticatedShell();
+}
+
+function openForcePwdModal() {
+  ['newPwdInput', 'confirmPwdInput'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
   });
-  if (tab === 'classroom') { populateTeacherSelectForClass(); renderClassroom(); }
-  if (tab === 'live') renderLivePosse();
-  if (tab === 'inventory') renderGeneralInventory();
-  if (tab === 'reports') { monthlyPage = 1; renderReports(); }
-  if (tab === 'labels') initLabelsTab();
-  if (tab === 'cards') initCardsTab();
-  if (tab === 'logs') renderLogs();
-  if (tab === 'admin') renderAdminAll();
+  validatePwdUI();
+  const m = document.getElementById('forcePwdModal');
+  if (m) m.classList.remove('hidden');
 }
 
-function refreshCurrentView() {
-  if (activeTabName === 'classroom') renderClassroom();
-  if (activeTabName === 'live') renderLivePosse();
-  if (activeTabName === 'inventory') renderGeneralInventory();
-  if (activeTabName === 'reports') renderReports();
-  if (activeTabName === 'logs') renderLogs();
-  if (activeTabName === 'admin') renderAdminAll();
+function validatePwdUI() {
+  const p1 = document.getElementById('newPwdInput')?.value || '';
+  const p2 = document.getElementById('confirmPwdInput')?.value || '';
+  const okLen = p1.length >= 8;
+  const okCase = /[a-z]/.test(p1) && /[A-Z]/.test(p1);
+  const okNum = /[0-9]/.test(p1);
+  const okSpec = /[!@#$%&*]/.test(p1);
+  const okMatch = p1.length > 0 && p1 === p2;
+
+  const setRule = (id, ok) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = ok ? 'ok' : 'no';
+  };
+  setRule('ruleLen', okLen);
+  setRule('ruleCase', okCase);
+  setRule('ruleNum', okNum);
+  setRule('ruleSpec', okSpec);
+  setRule('ruleMatch', okMatch);
+
+  const btn = document.getElementById('saveNewPwdBtn');
+  if (btn) btn.disabled = !(okLen && okCase && okNum && okSpec && okMatch);
 }
 
-function printSimpleView() {
-  document.body.classList.remove('print-monthly-pdf');
-  window.print();
+async function confirmNewPassword() {
+  const p1 = document.getElementById('newPwdInput')?.value || '';
+  const school = getSchool();
+  const curr = appState.currentUser;
+  if (!school || !curr) return;
+
+  const user = (school.users || []).find(u => u.id === curr.id || u.email === curr.email);
+  if (user) {
+    user.password = p1;
+    user.mustChangePassword = false;
+    saveStateLocalOnly();
+    if (typeof hasSupabase === 'function' && hasSupabase()) {
+      try {
+        await sbUpsert('users', [{
+          id: user.id,
+          school_id: school.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          password_hash: user.password,
+          must_change_password: false,
+          blocked: !!user.blocked
+        }]);
+      } catch (e) {}
+    }
+  }
+
+  closeModal('forcePwdModal');
+  enterAuthenticatedShell();
+  notify('Senha atualizada com sucesso!', 'success');
+}
+
+function enterAuthenticatedShell() {
+  const authScreen = document.getElementById('authScreen');
+  const appShell = document.getElementById('appShell');
+  if (authScreen) authScreen.classList.add('hidden');
+  if (appShell) appShell.classList.remove('hidden');
+
+  applySchoolBranding();
+  applyRolePermissionsUI();
+  refreshNewUserTempPwd();
+  toggleNewUserClassPicker();
+  switchTab('classroom');
+}
+
+function applySchoolBranding() {
+  const s = getSchool();
+  const u = appState.currentUser;
+  if (!s) return;
+
+  const hdrName = document.getElementById('hdrSchoolName');
+  const hdrUser = document.getElementById('hdrUserInfo');
+  const hdrLogo = document.getElementById('hdrSchoolLogo');
+  const footerInfo = document.getElementById('footerSchoolInfo');
+
+  if (hdrName) hdrName.textContent = `${s.name} • CIE ${s.cie || '-'}`;
+  if (hdrUser && u) hdrUser.textContent = `${u.name || u.email} • ${formatRoleLabel(u.role)}`;
+  if (hdrLogo) {
+    if (s.logoDataUrl) {
+      hdrLogo.src = s.logoDataUrl;
+      hdrLogo.classList.remove('hidden');
+    } else {
+      hdrLogo.src = '';
+      hdrLogo.classList.add('hidden');
+    }
+  }
+  if (footerInfo) {
+    footerInfo.textContent = `${s.name} • CIE ${s.cie || '-'} • Sincronização em Tempo Real`;
+  }
+}
+
+function applyRolePermissionsUI() {
+  const role = String(appState.currentUser?.role || 'professor').toLowerCase();
+  const canManage = isAdminLikeRole(role);
+
+  const show = (id, visible) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (visible) el.classList.remove('hidden');
+    else el.classList.add('hidden');
+  };
+
+  show('tabBtnClassroom', true);
+  show('tabBtnLive', true);
+  show('tabBtnInventory', canManage);
+  show('tabBtnReports', canManage);
+  show('tabBtnLabels', canManage);
+  show('tabBtnCards', canManage);
+  show('tabBtnLogs', canManage);
+  show('tabBtnAdmin', canManage);
+}
+
+function restoreSavedSessionIfValid() {
+  try {
+    const raw = sessionStorage.getItem('SIGE_TECH_SESSION_V19') || localStorage.getItem('SIGE_TECH_SESSION_V19');
+    if (!raw) return;
+    const sess = JSON.parse(raw);
+    if (!sess || !sess.email || !sess.schoolId) return;
+    const school = (appState.schools || []).find(s => s.id === sess.schoolId);
+    if (!school) return;
+    const user = (school.users || []).find(u => String(u.email).toLowerCase() === String(sess.email).toLowerCase() && !u.blocked);
+    if (!user) return;
+    appState.activeSchoolId = school.id;
+    appState.currentUser = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      schoolId: school.id,
+      allowedClassIds: user.allowedClassIds || []
+    };
+    if (user.mustChangePassword) {
+      openForcePwdModal();
+    } else {
+      enterAuthenticatedShell();
+    }
+  } catch (e) {}
+}
+
+function saveSession(userObj) {
+  try {
+    sessionStorage.setItem('SIGE_TECH_SESSION_V19', JSON.stringify(userObj));
+    localStorage.setItem('SIGE_TECH_SESSION_V19', JSON.stringify(userObj));
+  } catch (e) {}
+}
+
+function logout() {
+  try {
+    sessionStorage.removeItem('SIGE_TECH_SESSION_V19');
+    localStorage.removeItem('SIGE_TECH_SESSION_V19');
+  } catch (e) {}
+  appState.currentUser = null;
+  const appShell = document.getElementById('appShell');
+  const authScreen = document.getElementById('authScreen');
+  if (appShell) appShell.classList.add('hidden');
+  if (authScreen) authScreen.classList.remove('hidden');
+  renderSchoolSelector();
+}
+
+function switchTab(tabName) {
+  const sections = ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'];
+  sections.forEach(t => {
+    const sec = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
+    const btn = document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1));
+    if (sec) sec.classList.toggle('hidden', t !== tabName);
+    if (btn) btn.classList.toggle('active', t === tabName);
+  });
+
+  if (tabName === 'classroom' && typeof initClassroomTab === 'function') initClassroomTab();
+  if (tabName === 'live' && typeof renderLivePosse === 'function') renderLivePosse();
+  if (tabName === 'inventory' && typeof renderGeneralInventory === 'function') renderGeneralInventory();
+  if (tabName === 'reports' && typeof initReportsTab === 'function') initReportsTab();
+  if (tabName === 'labels' && typeof initLabelsTab === 'function') initLabelsTab();
+  if (tabName === 'cards' && typeof initCardsTab === 'function') initCardsTab();
+  if (tabName === 'logs' && typeof renderLogs === 'function') renderLogs();
+  if (tabName === 'admin' && typeof renderAdminAll === 'function') renderAdminAll();
 }
