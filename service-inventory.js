@@ -158,7 +158,19 @@ function onAssocTeacherChange() {
   const prof = (s.users || []).find(u => u.id === sel?.value);
 
   assocSelectedClassIds = new Set(Array.isArray(prof?.allowedClassIds) ? prof.allowedClassIds : []);
-  if (subjInp) subjInp.value = prof?.subject || '';
+  if (subjInp) {
+    const subjVal = String(prof?.subject || '').trim();
+    if (subjVal && subjInp.tagName === 'SELECT') {
+      const hasOpt = Array.from(subjInp.options).some(o => o.value === subjVal);
+      if (!hasOpt) {
+        const opt = document.createElement('option');
+        opt.value = subjVal;
+        opt.textContent = subjVal;
+        subjInp.appendChild(opt);
+      }
+    }
+    subjInp.value = subjVal;
+  }
   renderAssocClassCheckboxes();
 }
 
@@ -269,13 +281,16 @@ async function saveTeacherClassAssociation() {
 }
 
 function focusTeacherAssociation(userId) {
-  renderTeacherAssociationPanel(userId);
   const panel = document.getElementById('teacherAssociationPanel');
-  if (panel) {
-    panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    panel.style.boxShadow = '0 0 0 3px rgba(2, 132, 199, 0.35)';
-    setTimeout(() => { panel.style.boxShadow = ''; }, 1400);
+  if (!panel) {
+    notify('Atualize o arquivo index.html no GitHub Pages e recarregue com Ctrl + Shift + R para abrir o painel de associação.', 'warning');
+    return;
   }
+  renderTeacherAssociationPanel(userId);
+  panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  panel.style.boxShadow = '0 0 0 3px rgba(2, 132, 199, 0.35)';
+  setTimeout(() => { panel.style.boxShadow = ''; }, 1400);
+}
 }
 
 function renderUsersAdmin() {
