@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech v19 | Banco Relacional Supabase + Tempo Real</title>
+  <title>SIGE-Tech v20 | Banco Relacional Supabase + Tempo Real</title>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <style>
     :root {
       --primary: #0f3d68; --primary-light: #1e5b94; --accent: #0284c7;
@@ -154,7 +155,7 @@
     <div class="auth-box">
       <div style="text-align:center; margin-bottom:18px;">
         <img id="loginSchoolLogo" class="login-school-logo hidden" alt="Logo da Escola" />
-        <span class="badge b-purple" style="margin-bottom:6px;">REDE ESTADUAL • VERSÃO 19</span>
+        <span class="badge b-purple" style="margin-bottom:6px;">REDE ESTADUAL • VERSÃO 20</span>
         <h2 style="margin:4px 0; color:var(--primary);">Controle de Equipamentos</h2>
         <p style="margin:0; font-size:0.84rem; color:var(--muted);">
           Docentes / Apoio Tech: <strong>@prof.educacao.sp.gov.br</strong><br/>
@@ -182,7 +183,8 @@
         <button type="submit" class="btn btn-primary" style="width:100%;">Entrar no Sistema</button>
       </form>
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid #e2e8f0; font-size:0.75rem; color:var(--muted); text-align:center;">
-        SIGE-Tech • <strong>Versão 19</strong> • Supabase PostgreSQL em Tempo Real
+        SIGE-Tech • <strong>Versão 20</strong> • Supabase PostgreSQL em Tempo Real<br/>
+        <span style="opacity:0.85;">Escola Modelo: <code>gestao@educacao.sp.gov.br</code> / Senha: <code>Sige@2026</code></span>
       </div>
     </div>
   </div>
@@ -247,7 +249,7 @@
     <header>
       <div class="brand">
         <img id="hdrSchoolLogo" class="header-school-logo hidden" alt="Logo da Escola" />
-        <div class="brand-badge">SIGE-TECH • v19</div>
+        <div class="brand-badge">SIGE-TECH • v20</div>
         <div>
           <div id="hdrSchoolName" style="font-weight:800; font-size:1.05rem;">Unidade Escolar</div>
           <div id="hdrUserInfo" style="font-size:0.8rem; opacity:0.9;">Usuário • Função</div>
@@ -321,7 +323,7 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th style="width:45px;">Nº</th><th>Aluno</th><th>RA</th><th>Marca / Modelo</th><th>Equipamento Livre</th><th>Status</th><th class="no-print">Ações</th></tr></thead>
+              <thead><tr><th style="width:45px;">Nº</th><th>Aluno</th><th>RA</th><th>Marca / Modelo</th><th class="no-print">Equipamento Livre</th><th>Status</th><th class="no-print">Ações</th></tr></thead>
               <tbody id="classroomTbody"></tbody>
             </table>
           </div>
@@ -419,7 +421,7 @@
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
               <h2 style="margin:0;">🏷️ Gerador de Etiquetas Patrimoniais com Nº de Série e QR Code</h2>
-              <p style="margin:4px 0 0; font-size:0.84rem; color:var(--muted);">QR Code com Código + Número de Série.</p>
+              <p style="margin:4px 0 0; font-size:0.84rem; color:var(--muted);">QR Code real e legível com Código + Número de Série.</p>
             </div>
             <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Etiquetas</button>
           </div>
@@ -683,18 +685,26 @@
     </div>
 
     <footer class="app-footer no-print">
-      <div><strong>SIGE-Tech</strong> • <strong>Versão 19</strong> (<code>v19</code>) • Controle de Equipamentos</div>
+      <div><strong>SIGE-Tech</strong> • <strong>Versão 20</strong> (<code>v20</code>) • Controle de Equipamentos</div>
       <div id="footerSchoolInfo">Supabase PostgreSQL • Sincronização em Tempo Real</div>
     </footer>
   </div>
 
-  <script src="service-auth.js?v=19"></script>
-  <script src="service-classroom.js?v=19"></script>
-  <script src="service-db.js?v=19"></script>
-  <script src="service-inventory.js?v=19"></script>
-  <script src="service-media.js?v=19"></script>
+  <script src="service-db.js?v=20"></script>
+  <script src="service-auth.js?v=20"></script>
+  <script src="service-classroom.js?v=20"></script>
+  <script src="service-inventory.js?v=20"></script>
+  <script src="service-media.js?v=20"></script>
   <script>
     window.addEventListener('DOMContentLoaded', async () => {
+      if (typeof loadState !== 'function') {
+        const err = document.getElementById('loginError');
+        if (err) {
+          err.style.color = '#0f3d68';
+          err.textContent = 'Modo pré-visualização: coloque os 5 arquivos service-*.js na mesma pasta (ou no GitHub Pages) para ativar o sistema completo.';
+        }
+        return;
+      }
       loadState();
       renderSchoolSelector();
       restoreSavedSessionIfValid();
