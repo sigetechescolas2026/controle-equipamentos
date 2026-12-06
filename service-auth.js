@@ -124,6 +124,8 @@ async function createSchool() {
 
   const schoolId = 'sch_' + Date.now();
   const tempPwd = generateTempPassword();
+  const creatorRole = adminEmail.includes('@prof.') ? 'proati' : 'gestao';
+
   const newSchool = {
     id: schoolId,
     name,
@@ -137,7 +139,7 @@ async function createSchool() {
         id: 'usr_' + Date.now(),
         name: 'Gestor / Apoio Tech',
         email: adminEmail,
-        role: adminEmail.includes('@prof.') ? 'professor' : 'gestao',
+        role: creatorRole,
         password: tempPwd,
         mustChangePassword: true,
         blocked: false,
@@ -404,6 +406,7 @@ function saveSession(userObj) {
 }
 
 function logout() {
+  if (typeof stopQrCamera === 'function') stopQrCamera();
   try {
     sessionStorage.removeItem('SIGE_TECH_SESSION_V19');
     localStorage.removeItem('SIGE_TECH_SESSION_V19');
@@ -417,6 +420,7 @@ function logout() {
 }
 
 function switchTab(tabName) {
+  if (typeof stopQrCamera === 'function') stopQrCamera();
   const sections = ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'];
   sections.forEach(t => {
     const sec = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
