@@ -50,8 +50,8 @@ function renderNewUserClassCheckboxes(selectedIds = []) {
   }
   wrap.innerHTML = classes.map(c => {
     const checked = selectedIds.includes(c.id) ? 'checked' : '';
-    const label = `${c.name}${c.period ? ' (' + c.period + ')' : ''}`;
-    return `<label class="class-chip"><input type="checkbox" class="new-usr-cls-chk" value="${c.id}" ${checked} /> ${label}</label>`;
+    const label = `${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}`;
+    return `<label class="class-chip"><input type="checkbox" class="new-usr-cls-chk" value="${escapeHtml(c.id)}" ${checked} /> ${label}</label>`;
   }).join('');
 }
 
@@ -68,7 +68,7 @@ function renderSchoolSelector() {
     return;
   }
   const activeId = appState.activeSchoolId || schools[0].id;
-  sel.innerHTML = schools.map(s => `<option value="${s.id}" ${s.id === activeId ? 'selected' : ''}>${s.name} (CIE ${s.cie || '-'})</option>`).join('');
+  sel.innerHTML = schools.map(s => `<option value="${escapeHtml(s.id)}" ${s.id === activeId ? 'selected' : ''}>${escapeHtml(s.name)} (CIE ${escapeHtml(s.cie || '-')})</option>`).join('');
   sel.onchange = () => {
     appState.activeSchoolId = sel.value;
     saveStateLocalOnly();
@@ -93,8 +93,9 @@ function updateLoginBranding() {
 function openNewSchoolModal() {
   ['nsName', 'nsCie', 'nsDe', 'nsAdminEmail', 'nsErrorMsg'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.textContent = '';
-    if (el && 'value' in el) el.value = '';
+    if (!el) return;
+    if ('value' in el) el.value = '';
+    else el.textContent = '';
   });
   const m = document.getElementById('newSchoolModal');
   if (m) m.classList.remove('hidden');
