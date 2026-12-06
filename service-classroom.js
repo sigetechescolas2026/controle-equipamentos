@@ -1,562 +1,799 @@
 let qrStream = null;
-let qrScanTimer = null;
+let qrScanRafId = null;
 let qrScanMode = 'equip';
-let monthlyPage = 1;
-const MONTHLY_PAGE_SIZE = 30;
+let incidentContext = null;
+let monthlyReportPage = 1;
+const MONTHLY_REPORT_PAGE_SIZE = 15;
 
-function getAccessibleClassesForUser(school, user) {
-  const classes = school.classes || [];
-  if (!user || user.role !== 'professor') return classes;
-  const allowed = Array.isArray(user.allowedClassIds) ? user.allowedClassIds : [];
-  if (!allowed.length) return classes;
-  return classes.filter(c => allowed.includes(c.id));
+function getTodayIsoDate() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
-function formatClassOptionLabel(cls) {
-  const period = cls.period ? ` (${cls.period})` : '';
-  return `${cls.name}${period} (${(cls.students || []).length} alunos)`;
+function getCurrentMonthYm() {
+  return getTodayIsoDate().slice(0, 7);
 }
 
-function populateClassSelect() {
-  const school = getSchool();
-  const sel = document.getElementById('clsSelect');
-  if (!sel) return;
-  const visibleClasses = getAccessibleClassesForUser(school, state.currentUser);
-  sel.innerHTML = visibleClasses.length
-    ? visibleClasses.map(c => `<option value="${c.id}">${formatClassOptionLabel(c)}</option>`).join('')
-    : '<option value="">Nenhuma turma vinculada</option>';
-  populateTeacherSelectForClass();
+function getAuthorizedClassesForCurrentUser() {
+  const s = getSchool();
+  const all = s.classes || [];
+  const u = appState.currentUser;
+  if (!u || String(u.role || '').toLowerCase() !== 'professor') return all;
+  const allowed = Array.isArray(u.allowedClassIds) ? u.allowedClassIds : [];
+  if (!allowed.length) return all;
+  const filtered = all.filter(c => allowed.includes(c.id));
+  return filtered.length ? filtered : all;
+}
+
+function initClassroomTab() {
+  const s = getSchool();
+  const classes = getAuthorizedClassesForCurrentUser();
+  const clsSel = document.getElementById('clsSelect');
+  const dateInp = document.getElementById('clsDate');
+  const teachSel = document.getElementById('clsTeacherSelect');
+
+  if (dateInp && !dateInp.value) {
+    dateInp.value = getTodayIsoDate();
+  }
+
+  if (clsSel) {
+    const prev = clsSel.value;
+    if (!classes.length) {
+      clsSel.innerHTML = '<option value="">Nenhuma turma cadastrada</option>';
+    } else {
+      clsSel.innerHTML = classes.map(c =>
+        `<option value="${c.id}" ${c.id === prev ? 'selected' : ''}>${c.name}${c.period ? ' (' + c.period + ')' : ''}</option>`
+      ).join('');
+      if (!classes.some(c => c.id === clsSel.value)) {
+        clsSel.value = classes[0].id;
+      }
+    }
+  }
+
+  if (teachSel) {
+    const teachers = (s.users || []).filter(u => !u.blocked);
+    const currentUserName = appState.currentUser?.name || appState.currentUser?.email || '';
+    const options = new Set(teachers.map(t => t.name || t.email).filter(Boolean));
+    if (currentUserName) options.add(currentUserName);
+    const list = Array.from(options);
+    const prevTeach = teachSel.value || currentUserName || (list[0] || '');
+    teachSel.innerHTML = list.length
+      ? list.map(name => `<option value="${name}" ${name === prevTeach ? 'selected' : ''}>${name}</option>`).join('')
+      : '<option value="Docente">Docente</option>';
+    if (prevTeach && list.includes(prevTeach)) teachSel.value = prevTeach;
+  }
+
+  renderClassroom();
 }
 
 function onClassroomClassChange() {
-  populateTeacherSelectForClass();
   renderClassroom();
 }
 
-function populateTeacherSelectForClass() {
-  const school = getSchool();
-  const tSel = document.getElementById('clsTeacherSelect');
-  if (!tSel) return;
-  const clsId = document.getElementById('clsSelect')?.value || '';
-  const activeTeachers = school.users.filter(u => {
-    if (!u.active || u.role !== 'professor') return false;
-    if (!clsId) return true;
-    const allowed = Array.isArray(u.allowedClassIds) ? u.allowedClassIds : [];
-    return allowed.length === 0 || allowed.includes(clsId);
-  });
-  const list = activeTeachers.length ? activeTeachers : school.users.filter(u => u.active);
-  tSel.innerHTML = list.map(u => `<option value="${u.id}">${u.name}</option>`).join('');
-  if (state.currentUser && list.some(u => u.id === state.currentUser.id)) {
-    tSel.value = state.currentUser.id;
-  }
+function getClassroomEquipments() {
+  const s = getSchool();
+  return (s.equipments || []).filter(e => e.classroomOnly !== false);
 }
 
-function getSelectedClassroomContext() {
-  const school = getSchool();
-  const visibleClasses = getAccessibleClassesForUser(school, state.currentUser);
-  const clsId = document.getElementById('clsSelect').value;
-  const cls = visibleClasses.find(c => c.id === clsId) || visibleClasses[0] || null;
-  if (cls && document.getElementById('clsSelect').value !== cls.id) {
-    document.getElementById('clsSelect').value = cls.id;
-  }
-  const date = document.getElementById('clsDate').value || new Date().toISOString().slice(0, 10);
-  const period = document.getElementById('clsPeriod').value;
-  const teacherId = document.getElementById('clsTeacherSelect').value;
-  const teacher = school.users.find(u => u.id === teacherId) || state.currentUser;
-  return { school, cls, date, period, teacher };
-}
-
-function getClassroomEquipments(school) {
-  return school.equipments.filter(e => e.classroomUse !== false);
-}
-
-function getAvailableClassroomEquipments(school, brandFilter = '') {
-  const activeSet = new Set(getGlobalActiveLoans(school).map(l => l.eqCode));
-  return getClassroomEquipments(school).filter(e => {
-    if (activeSet.has(e.id)) return false;
-    if ((e.status || 'disponivel') !== 'disponivel') return false;
-    if (brandFilter && e.brand !== brandFilter) return false;
-    return true;
-  });
+function isEquipmentCurrentlyInUse(equipId) {
+  const s = getSchool();
+  return (s.loans || []).some(l => l.equipId === equipId && l.status === 'em_uso');
 }
 
 function renderClassroom() {
-  const { school, cls, date, period, teacher } = getSelectedClassroomContext();
+  const s = getSchool();
+  const clsId = document.getElementById('clsSelect')?.value || '';
+  const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
+  const periodVal = document.getElementById('clsPeriod')?.value || '1ª Aula';
+  const teacherVal = document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente';
+  const filterText = (document.getElementById('studentFilter')?.value || '').trim().toLowerCase();
+
+  const printTitle = document.getElementById('printSchoolTitle');
+  const printMeta = document.getElementById('printMetaLine');
+  const clsObj = (s.classes || []).find(c => c.id === clsId);
+
+  if (printTitle) printTitle.textContent = `${s.name} (CIE ${s.cie || '-'})`;
+  if (printMeta) printMeta.textContent = `Turma: ${clsObj ? clsObj.name : '-'} | Data: ${dateVal} | Aula: ${periodVal} | Professor: ${teacherVal}`;
+
   const alertBox = document.getElementById('otherTeachersAlert');
-  const globalActive = getGlobalActiveLoans(school);
-  const activeSet = new Set(globalActive.map(l => l.eqCode));
-  const classroomEquips = getClassroomEquipments(school);
-  const unavailableCount = classroomEquips.filter(e => !activeSet.has(e.id) && (e.status || 'disponivel') !== 'disponivel').length;
-
-  document.getElementById('kpiUnavailableGlobal').textContent = unavailableCount;
-  const periodText = cls?.period ? ` • ${cls.period}` : '';
-  document.getElementById('printSchoolTitle').textContent = `${school.name} (CIE: ${school.cie}) • ${APP_VERSION}`;
-  document.getElementById('printMetaLine').textContent = `Turma: ${cls ? cls.name + periodText : '-'} | Data: ${date} | Aula: ${period} | Professor: ${teacher ? teacher.name : '-'}`;
-
-  const otherActive = globalActive.filter(l => !(cls && l.classId === cls.id && l.date === date && l.period === period));
-  if (otherActive.length > 0) {
-    const byT = {};
-    otherActive.forEach(l => {
-      const key = `${l.teacherName} (${l.className} - ${l.period})`;
-      byT[key] = (byT[key] || 0) + 1;
-    });
-    alertBox.classList.remove('hidden');
-    alertBox.innerHTML = `<strong>📡 Equipamentos em uso em outras aulas agora (${otherActive.length}):</strong> ` +
-      Object.entries(byT).map(([k, v]) => `<span class="badge b-amber" style="margin:2px;">${k}: ${v}</span>`).join(' ');
-  } else {
-    alertBox.classList.add('hidden');
+  if (alertBox) {
+    const otherActive = (s.loans || []).filter(l =>
+      l.status === 'em_uso' &&
+      l.date === dateVal &&
+      l.period === periodVal &&
+      l.teacherName &&
+      l.teacherName !== teacherVal
+    );
+    if (otherActive.length) {
+      const byTeacher = [...new Set(otherActive.map(x => `${x.teacherName} (${x.className})`))];
+      alertBox.classList.remove('hidden');
+      alertBox.innerHTML = `<strong>📡 Uso simultâneo nesta aula:</strong> ${byTeacher.join(' • ')}`;
+    } else {
+      alertBox.classList.add('hidden');
+      alertBox.innerHTML = '';
+    }
   }
 
+  const students = clsObj ? (clsObj.students || []) : [];
+  const filteredStudents = students.filter((st, idx) => {
+    if (!filterText) return true;
+    const callNum = String(st.callNum || (idx + 1));
+    return `${st.name || ''} ${st.ra || ''} ${callNum}`.toLowerCase().includes(filterText);
+  });
+
+  const sessionLoans = (s.loans || []).filter(l =>
+    l.classId === clsId && l.date === dateVal && l.period === periodVal
+  );
+
+  const classEqs = getClassroomEquipments();
+  const availableEqs = classEqs.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id));
+  const unavailableCount = classEqs.filter(e => ['manutencao', 'danificado', 'desaparecido'].includes(e.status)).length;
+
+  const inUseSessionCount = sessionLoans.filter(l => l.status === 'em_uso').length;
+  const returnedSessionCount = sessionLoans.filter(l => l.status === 'devolvido').length;
+
+  const setKpi = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(v);
+  };
+  setKpi('kpiTotalStudents', students.length);
+  setKpi('kpiInUse', inUseSessionCount);
+  setKpi('kpiReturned', returnedSessionCount);
+  setKpi('kpiUnavailableGlobal', unavailableCount);
+
   const tbody = document.getElementById('classroomTbody');
-  if (!cls) {
-    document.getElementById('kpiTotalStudents').textContent = 0;
-    document.getElementById('kpiInUse').textContent = 0;
-    document.getElementById('kpiReturned').textContent = 0;
-    tbody.innerHTML = '<tr><td colspan="7">Nenhuma turma cadastrada ou vinculada. Cadastre em Administração → Turmas & Alunos.</td></tr>';
+  if (!tbody) return;
+
+  if (!clsObj) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--muted);">Cadastre ou selecione uma turma para iniciar o controle em sala.</td></tr>';
     return;
   }
 
-  const filterTxt = (document.getElementById('studentFilter').value || '').trim().toLowerCase();
-  const brands = [...new Set(classroomEquips.map(e => e.brand))];
-  const sessionLoans = school.loans.filter(l => l.classId === cls.id && l.date === date && l.period === period);
+  if (!filteredStudents.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--muted);">Nenhum aluno encontrado nesta turma.</td></tr>';
+    return;
+  }
 
-  let inUseCnt = 0, retCnt = 0;
-  const studentsFiltered = cls.students.filter(st => !filterTxt || st.name.toLowerCase().includes(filterTxt) || String(st.ra).toLowerCase().includes(filterTxt));
+  tbody.innerHTML = filteredStudents.map((st, idx) => {
+    const callNum = st.callNum || (idx + 1);
+    const stKey = String(st.ra || st.name);
+    const activeLoan = sessionLoans.find(l => l.status === 'em_uso' && String(l.studentKey || l.studentRa || l.studentName) === stKey);
+    const lastReturned = !activeLoan
+      ? sessionLoans.find(l => l.status === 'devolvido' && String(l.studentKey || l.studentRa || l.studentName) === stKey)
+      : null;
 
-  tbody.innerHTML = studentsFiltered.map((st, idx) => {
-    const activeLoan = sessionLoans.find(l => l.studentRa === st.ra && l.status === 'em_uso');
-    const returnedLoan = !activeLoan ? sessionLoans.find(l => l.studentRa === st.ra && l.status === 'devolvido') : null;
-    if (activeLoan) inUseCnt++;
-    if (returnedLoan) retCnt++;
-
-    const selBrand = activeLoan ? activeLoan.brand : (brands[0] || '');
-    const freeEquips = getAvailableClassroomEquipments(school, selBrand);
-    const brandOptions = brands.map(b => {
-      const freeInBrand = getAvailableClassroomEquipments(school, b).length;
-      return `<option value="${b}" ${b === selBrand ? 'selected' : ''}>${b} (${freeInBrand} livres)</option>`;
-    }).join('');
-    const eqOptions = freeEquips.map(e => `<option value="${e.id}">${e.id} (Nº ${e.num})</option>`).join('');
-
+    let brandModelCell = '-';
+    let freeEqSelect = '-';
     let statusBadge = '<span class="badge b-gray">Aguardando</span>';
     let actionsHtml = '';
+
     if (activeLoan) {
-      statusBadge = `<span class="badge b-amber">Em Uso: ${activeLoan.eqCode}</span>`;
+      const eq = (s.equipments || []).find(e => e.id === activeLoan.equipId);
+      brandModelCell = eq ? `${eq.brand} (${eq.id})` : activeLoan.equipId;
+      statusBadge = `<span class="badge b-amber">🟡 Em Uso (${activeLoan.equipId})</span>`;
       actionsHtml = `
-        <button type="button" class="btn btn-success btn-sm" onclick="returnLoan('${activeLoan.id}')">Devolver</button>
-        <button type="button" class="btn btn-warning btn-sm" onclick="openIncidentModal('manutencao','${activeLoan.eqCode}','${activeLoan.id}')">Manut.</button>
-        <button type="button" class="btn btn-danger btn-sm" onclick="openIncidentModal('danificado','${activeLoan.eqCode}','${activeLoan.id}')">Danif.</button>
-        <button type="button" class="btn btn-dark btn-sm" onclick="openIncidentModal('desaparecido','${activeLoan.eqCode}','${activeLoan.id}')">Extrav.</button>`;
-    } else if (returnedLoan) {
-      statusBadge = `<span class="badge b-green">Devolvido (${returnedLoan.eqCode})</span>`;
-      actionsHtml = `<button type="button" class="btn btn-outline btn-sm" onclick="assignEquipment('${st.ra}')">Nova Retirada</button>`;
+        <button type="button" class="btn btn-success btn-sm" onclick="returnLoanById('${activeLoan.id}')">✔ Devolver</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncident('${activeLoan.id}')">⚠️ Ocorrência</button>
+      `;
     } else {
-      actionsHtml = `<button type="button" class="btn btn-primary btn-sm" onclick="assignEquipment('${st.ra}')">Registrar</button>`;
+      const opts = availableEqs.map(e => `<option value="${e.id}">${e.brand} — ${e.id} (Nº ${e.num})</option>`).join('');
+      freeEqSelect = opts
+        ? `<select id="rowEqSel_${idx}" style="width:auto; min-width:190px; padding:5px 8px; font-size:0.82rem;"><option value="">-- Selecionar --</option>${opts}</select>`
+        : '<span style="font-size:0.78rem; color:var(--danger);">Sem saldo livre</span>';
+
+      if (lastReturned) {
+        brandModelCell = `${lastReturned.equipBrand || ''} (${lastReturned.equipId})`;
+        statusBadge = `<span class="badge b-green">🟢 Devolvido OK (${lastReturned.equipId})</span>`;
+      }
+      actionsHtml = `<button type="button" class="btn btn-primary btn-sm" onclick="assignEquipmentToRow(${idx}, '${encodeURIComponent(st.name)}', '${encodeURIComponent(st.ra || '')}', ${callNum})">📤 Retirar</button>`;
     }
 
-    return `<tr>
-      <td>${st.callNum || (idx + 1)}</td>
-      <td><strong>${st.name}</strong></td>
-      <td>${st.ra}-${st.dg || ''}</td>
-      <td><select id="brand_${st.ra}" ${activeLoan ? 'disabled' : ''} onchange="onRowBrandChange('${st.ra}')">${brandOptions}</select></td>
-      <td>${activeLoan ? `<strong>${activeLoan.eqCode}</strong>` : `<select id="eq_${st.ra}">${eqOptions || '<option value="">Sem saldo</option>'}</select>`}</td>
-      <td>${statusBadge}</td>
-      <td class="no-print" style="display:flex; gap:4px; flex-wrap:wrap;">${actionsHtml}</td>
-    </tr>`;
+    return `
+      <tr>
+        <td><strong>${callNum}</strong></td>
+        <td><strong>${st.name}</strong></td>
+        <td>${st.ra || '-'}${st.dg ? '-' + st.dg : ''}</td>
+        <td>${brandModelCell}</td>
+        <td class="no-print">${freeEqSelect}</td>
+        <td>${statusBadge}</td>
+        <td class="no-print" style="white-space:nowrap;">${actionsHtml}</td>
+      </tr>`;
   }).join('');
-
-  document.getElementById('kpiTotalStudents').textContent = cls.students.length;
-  document.getElementById('kpiInUse').textContent = inUseCnt;
-  document.getElementById('kpiReturned').textContent = retCnt;
 }
 
-function onRowBrandChange(ra) {
-  const school = getSchool();
-  const brand = document.getElementById('brand_' + ra).value;
-  const freeEquips = getAvailableClassroomEquipments(school, brand);
-  document.getElementById('eq_' + ra).innerHTML = freeEquips.map(e => `<option value="${e.id}">${e.id} (Nº ${e.num})</option>`).join('') || '<option value="">Sem saldo</option>';
+function assignEquipmentToRow(rowIdx, encodedName, encodedRa, callNum) {
+  const sel = document.getElementById(`rowEqSel_${rowIdx}`);
+  const equipId = sel ? sel.value : '';
+  if (!equipId) {
+    notify('Selecione um equipamento livre na linha do aluno.', 'warning');
+    return;
+  }
+  const studentName = decodeURIComponent(encodedName);
+  const studentRa = decodeURIComponent(encodedRa);
+  createLoanRecord(equipId, { name: studentName, ra: studentRa, callNum });
 }
 
-async function assignEquipment(ra, forcedEqId = null) {
-  const { school, cls, date, period, teacher } = getSelectedClassroomContext();
-  if (!cls) return;
-  const student = cls.students.find(s => s.ra === ra);
-  const eqId = forcedEqId || document.getElementById('eq_' + ra)?.value;
-  if (!eqId) { notify('Nenhum equipamento disponível selecionado.', 'warning'); return; }
+function createLoanRecord(equipId, studentObj) {
+  const s = getSchool();
+  const clsId = document.getElementById('clsSelect')?.value || '';
+  const clsObj = (s.classes || []).find(c => c.id === clsId);
+  const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
+  const periodVal = document.getElementById('clsPeriod')?.value || '1ª Aula';
+  const teacherVal = document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente';
 
-  const eq = school.equipments.find(e => e.id === eqId);
-  if (!eq || eq.classroomUse === false) { notify('Equipamento não habilitado para sala de aula.', 'error'); return; }
-  if (getGlobalActiveLoans(school).some(l => l.eqCode === eq.id)) { notify(`Equipamento ${eq.id} já está em uso em outra aula!`, 'error'); return; }
-  if ((eq.status || 'disponivel') !== 'disponivel') { notify(`Equipamento ${eq.id} está ${STATUS_META[eq.status]?.label}.`, 'error'); return; }
+  if (!clsObj) {
+    notify('Selecione uma turma antes de registrar a retirada.', 'warning');
+    return false;
+  }
 
-  const loan = {
-    id: 'ln-' + Date.now() + Math.random().toString(36).slice(2, 5),
-    date, period, classId: cls.id, className: `${cls.name}${cls.period ? ' (' + cls.period + ')' : ''}`,
-    teacherId: teacher ? teacher.id : '', teacherName: teacher ? teacher.name : 'Professor',
-    studentRa: student.ra, studentName: student.name,
-    eqCode: eq.id, eqNum: eq.num, brand: eq.brand, category: eq.category, patrimonio: eq.patrimonio,
-    status: 'em_uso', obs: ''
-  };
-  school.loans.unshift(loan);
+  const eq = (s.equipments || []).find(e =>
+    String(e.id).toLowerCase() === String(equipId).trim().toLowerCase() ||
+    String(e.serial || '').toLowerCase() === String(equipId).trim().toLowerCase()
+  );
+  if (!eq) {
+    notify(`Equipamento "${equipId}" não encontrado no inventário.`, 'error');
+    return false;
+  }
+  if (eq.status !== 'disponivel' || isEquipmentCurrentlyInUse(eq.id)) {
+    notify(`Equipamento ${eq.id} não está disponível no momento.`, 'warning');
+    return false;
+  }
+
+  const alreadyHasLoan = (s.loans || []).some(l =>
+    l.status === 'em_uso' &&
+    l.classId === clsObj.id &&
+    l.date === dateVal &&
+    l.period === periodVal &&
+    String(l.studentName).toLowerCase() === String(studentObj.name).toLowerCase()
+  );
+  if (alreadyHasLoan) {
+    notify(`${studentObj.name} já possui um equipamento em uso nesta aula.`, 'warning');
+    return false;
+  }
+
   eq.status = 'em_uso';
-  eq.statusUpdatedAt = new Date().toLocaleString('pt-BR');
-  addAuditLog('RETIRADA', eq.id, `${student.name} (RA ${student.ra})`, `${cls.name} - ${period}`, `Prof: ${loan.teacherName}`);
+  const loan = {
+    id: 'loan_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+    timestamp: new Date().toISOString(),
+    date: dateVal,
+    period: periodVal,
+    classId: clsObj.id,
+    className: `${clsObj.name}${clsObj.period ? ' (' + clsObj.period + ')' : ''}`,
+    teacherName: teacherVal,
+    studentKey: String(studentObj.ra || studentObj.name),
+    studentName: studentObj.name,
+    studentRa: studentObj.ra || '',
+    callNum: studentObj.callNum || '',
+    equipId: eq.id,
+    equipNum: eq.num,
+    equipBrand: eq.brand,
+    status: 'em_uso',
+    returnedAt: null,
+    incidentNote: ''
+  };
+
+  s.loans.unshift(loan);
+  appendAuditLog('RETIRADA', eq.id, studentObj.name, `${loan.className} • ${periodVal}`, `Prof: ${teacherVal}`);
   saveStateLocalOnly();
   renderClassroom();
-  await sbUpsert('loans', [{
-    id: loan.id, school_id: school.id, loan_date: loan.date, period: loan.period, class_id: loan.classId, class_name: loan.className,
-    teacher_id: loan.teacherId, teacher_name: loan.teacherName, student_ra: loan.studentRa, student_name: loan.studentName,
-    eq_code: loan.eqCode, eq_num: loan.eqNum, brand: loan.brand, category: loan.category, patrimonio: loan.patrimonio, status: loan.status, obs: ''
-  }]);
-  await sbUpsert('equipments', [{
-    id: `${school.id}_${eq.id}`, school_id: school.id, code: eq.id, num: eq.num, category: eq.category, brand: eq.brand,
-    patrimonio: eq.patrimonio, serial: eq.serial, department: eq.department, classroom_use: eq.classroomUse,
-    status: 'em_uso', status_note: '', status_updated_at: eq.statusUpdatedAt
-  }]);
-  notify(`${eq.id} registrado para ${student.name}!`, 'success');
+  notify(`${eq.id} entregue a ${studentObj.name}.`, 'success');
+  return true;
 }
 
-async function returnLoan(loanId) {
-  const school = getSchool();
-  const loan = school.loans.find(l => l.id === loanId);
+function returnLoanById(loanId) {
+  const s = getSchool();
+  const loan = (s.loans || []).find(l => l.id === loanId);
   if (!loan) return;
   loan.status = 'devolvido';
-  const eq = school.equipments.find(e => e.id === loan.eqCode);
-  if (eq) { eq.status = 'disponivel'; eq.statusNote = ''; eq.statusUpdatedAt = new Date().toLocaleString('pt-BR'); }
-  addAuditLog('DEVOLUCAO_OK', loan.eqCode, `${loan.studentName} (RA ${loan.studentRa})`, `${loan.className} - ${loan.period}`, 'Devolvido sem ocorrências');
+  loan.returnedAt = new Date().toISOString();
+
+  const eq = (s.equipments || []).find(e => e.id === loan.equipId);
+  if (eq && eq.status === 'em_uso') {
+    eq.status = 'disponivel';
+  }
+
+  appendAuditLog('DEVOLUÇÃO', loan.equipId, loan.studentName, `${loan.className} • ${loan.period}`, 'Devolvido OK');
   saveStateLocalOnly();
   renderClassroom();
-  await sbUpsert('loans', [{
-    id: loan.id, school_id: school.id, loan_date: loan.date, period: loan.period, class_id: loan.classId, class_name: loan.className,
-    teacher_id: loan.teacherId, teacher_name: loan.teacherName, student_ra: loan.studentRa, student_name: loan.studentName,
-    eq_code: loan.eqCode, eq_num: loan.eqNum, brand: loan.brand, category: loan.category, patrimonio: loan.patrimonio, status: 'devolvido', obs: loan.obs || ''
-  }]);
-  if (eq) {
-    await sbUpsert('equipments', [{
-      id: `${school.id}_${eq.id}`, school_id: school.id, code: eq.id, num: eq.num, category: eq.category, brand: eq.brand,
-      patrimonio: eq.patrimonio, serial: eq.serial, department: eq.department, classroom_use: eq.classroomUse,
-      status: 'disponivel', status_note: '', status_updated_at: eq.statusUpdatedAt
-    }]);
-  }
-  notify(`Devolução de ${loan.eqCode} confirmada!`, 'success');
+  notify(`Equipamento ${loan.equipId} devolvido por ${loan.studentName}.`, 'success');
 }
 
-async function returnAllPending() {
-  const { school, cls, date, period } = getSelectedClassroomContext();
-  if (!cls) return;
-  const pendings = school.loans.filter(l => l.classId === cls.id && l.date === date && l.period === period && l.status === 'em_uso');
-  for (const p of pendings) await returnLoan(p.id);
-}
+function returnAllPending() {
+  const s = getSchool();
+  const clsId = document.getElementById('clsSelect')?.value || '';
+  const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
+  const periodVal = document.getElementById('clsPeriod')?.value || '1ª Aula';
 
-function openIncidentModal(newStatus, eqCode, loanId = null) {
-  pendingIncident = { newStatus, eqCode, loanId };
-  document.getElementById('incidentModalTitle').textContent = `Registrar: ${STATUS_META[newStatus].label} (${eqCode})`;
-  document.getElementById('incidentModalDesc').textContent = 'Informe o defeito, avaria ou circunstância do desaparecimento:';
-  document.getElementById('incidentNoteInput').value = '';
-  document.getElementById('incidentModal').classList.remove('hidden');
-}
+  const pending = (s.loans || []).filter(l =>
+    l.status === 'em_uso' && l.classId === clsId && l.date === dateVal && l.period === periodVal
+  );
+  if (!pending.length) {
+    notify('Não há equipamentos pendentes de devolução nesta aula.', 'info');
+    return;
+  }
 
-async function confirmIncidentModal() {
-  if (!pendingIncident) return;
-  const note = document.getElementById('incidentNoteInput').value.trim();
-  if (!note) { notify('Descreva a ocorrência.', 'warning'); return; }
-  const { newStatus, eqCode, loanId } = pendingIncident;
-  const school = getSchool();
-  const eq = school.equipments.find(e => e.id === eqCode);
-  let studentInfo = '-';
-  if (loanId) {
-    const loan = school.loans.find(l => l.id === loanId);
-    if (loan) {
-      loan.status = newStatus; loan.obs = note;
-      studentInfo = `${loan.studentName} (RA ${loan.studentRa})`;
-      await sbUpsert('loans', [{
-        id: loan.id, school_id: school.id, loan_date: loan.date, period: loan.period, class_id: loan.classId, class_name: loan.className,
-        teacher_id: loan.teacherId, teacher_name: loan.teacherName, student_ra: loan.studentRa, student_name: loan.studentName,
-        eq_code: loan.eqCode, eq_num: loan.eqNum, brand: loan.brand, category: loan.category, patrimonio: loan.patrimonio, status: newStatus, obs: note
-      }]);
-    }
-  }
-  if (eq) {
-    eq.status = newStatus; eq.statusNote = note; eq.statusUpdatedAt = new Date().toLocaleString('pt-BR');
-    await sbUpsert('equipments', [{
-      id: `${school.id}_${eq.id}`, school_id: school.id, code: eq.id, num: eq.num, category: eq.category, brand: eq.brand,
-      patrimonio: eq.patrimonio, serial: eq.serial, department: eq.department, classroom_use: eq.classroomUse,
-      status: newStatus, status_note: note, status_updated_at: eq.statusUpdatedAt
-    }]);
-  }
-  addAuditLog(newStatus.toUpperCase(), eqCode, studentInfo, document.getElementById('clsPeriod')?.value || '-', note);
-  pendingIncident = null;
-  closeModal('incidentModal');
+  pending.forEach(loan => {
+    loan.status = 'devolvido';
+    loan.returnedAt = new Date().toISOString();
+    const eq = (s.equipments || []).find(e => e.id === loan.equipId);
+    if (eq && eq.status === 'em_uso') eq.status = 'disponivel';
+    appendAuditLog('DEVOLUÇÃO_LOTE', loan.equipId, loan.studentName, `${loan.className} • ${loan.period}`, 'Devolução em lote');
+  });
+
   saveStateLocalOnly();
-  refreshCurrentView();
-  notify(`Situação de ${eqCode} atualizada para ${STATUS_META[newStatus].label}.`, 'warning');
+  renderClassroom();
+  notify(`${pending.length} devolução(ões) registrada(s)!`, 'success');
 }
 
-function extractEqCodeFromScan(raw) {
-  const txt = (raw || '').trim();
-  if (!txt) return '';
-  const m = txt.match(/COD:([^|]+)/i);
-  if (m) return m[1].trim();
-  return txt.split('|')[0].trim();
+function openLoanIncident(loanId) {
+  const s = getSchool();
+  const loan = (s.loans || []).find(l => l.id === loanId);
+  if (!loan) return;
+  incidentContext = { loanId };
+  const titleEl = document.getElementById('incidentModalTitle');
+  const descEl = document.getElementById('incidentModalDesc');
+  const noteInp = document.getElementById('incidentNoteInput');
+  if (titleEl) titleEl.textContent = `Ocorrência — ${loan.equipId}`;
+  if (descEl) descEl.textContent = `Aluno: ${loan.studentName} | Turma: ${loan.className}`;
+  if (noteInp) noteInp.value = '';
+  const m = document.getElementById('incidentModal');
+  if (m) m.classList.remove('hidden');
 }
 
-function extractStudentRaFromScan(raw) {
-  const txt = (raw || '').trim();
+function confirmIncidentModal() {
+  if (!incidentContext?.loanId) return;
+  const note = (document.getElementById('incidentNoteInput')?.value || '').trim();
+  if (!note) {
+    notify('Descreva a ocorrência antes de confirmar.', 'warning');
+    return;
+  }
+  const s = getSchool();
+  const loan = (s.loans || []).find(l => l.id === incidentContext.loanId);
+  if (loan) {
+    loan.status = 'devolvido';
+    loan.returnedAt = new Date().toISOString();
+    loan.incidentNote = note;
+    const eq = (s.equipments || []).find(e => e.id === loan.equipId);
+    if (eq) {
+      eq.status = 'danificado';
+      eq.note = `${note} (${loan.studentName})`;
+    }
+    appendAuditLog('OCORRÊNCIA', loan.equipId, loan.studentName, `${loan.className} • ${loan.period}`, note);
+  }
+  incidentContext = null;
+  if (typeof closeModal === 'function') closeModal('incidentModal');
+  saveStateLocalOnly();
+  renderClassroom();
+  notify('Ocorrência registrada e equipamento marcado como danificado.', 'warning');
+}
+
+function parseScannedCode(rawText) {
+  const txt = String(rawText || '').trim();
   if (!txt) return '';
-  const m = txt.match(/RA:([^|]+)/i);
-  if (m) return m[1].trim();
-  return txt.split('|')[0].trim();
+  const codMatch = txt.match(/COD:([^|]+)/i);
+  if (codMatch) return codMatch[1].trim();
+  const raMatch = txt.match(/RA:([^|]+)/i);
+  if (raMatch) return raMatch[1].trim();
+  return txt;
 }
 
 function handleQuickScan() {
-  const { school, cls, date, period } = getSelectedClassroomContext();
-  if (!cls) return;
-  const rawEq = document.getElementById('quickEqCode').value.trim();
-  const rawStu = document.getElementById('quickStudentInput').value.trim();
-  const eqCode = extractEqCodeFromScan(rawEq);
-  const stuQuery = extractStudentRaFromScan(rawStu);
+  const eqInp = document.getElementById('quickEqCode');
+  const stInp = document.getElementById('quickStudentInput');
+  const eqRaw = parseScannedCode(eqInp?.value || '');
+  const stRaw = parseScannedCode(stInp?.value || '');
 
-  if (eqCode && !stuQuery) {
-    const activeLoan = school.loans.find(l => l.eqCode.toLowerCase() === eqCode.toLowerCase() && l.status === 'em_uso');
-    if (activeLoan) {
-      returnLoan(activeLoan.id);
-      document.getElementById('quickEqCode').value = '';
+  if (!eqRaw) {
+    notify('Informe ou bipe o código/série do equipamento.', 'warning');
+    return;
+  }
+
+  const s = getSchool();
+  const activeLoan = (s.loans || []).find(l =>
+    l.status === 'em_uso' && String(l.equipId).toLowerCase() === eqRaw.toLowerCase()
+  );
+
+  if (activeLoan && !stRaw) {
+    returnLoanById(activeLoan.id);
+    if (eqInp) eqInp.value = '';
+    return;
+  }
+
+  if (!stRaw) {
+    notify('Informe ou bipe o aluno (RA ou Nº da chamada) para retirar o equipamento.', 'warning');
+    return;
+  }
+
+  const clsId = document.getElementById('clsSelect')?.value || '';
+  const clsObj = (s.classes || []).find(c => c.id === clsId);
+  const students = clsObj?.students || [];
+  const digitsOnly = stRaw.replace(/\D/g, '');
+
+  const foundStudent = students.find((st, idx) => {
+    const callNum = String(st.callNum || (idx + 1));
+    const raDigits = String(st.ra || '').replace(/\D/g, '');
+    return (
+      String(st.ra || '').toLowerCase() === stRaw.toLowerCase() ||
+      (digitsOnly && raDigits && raDigits === digitsOnly) ||
+      callNum === stRaw ||
+      String(st.name || '').toLowerCase().includes(stRaw.toLowerCase())
+    );
+  });
+
+  const targetStudent = foundStudent || { name: stRaw.toUpperCase(), ra: stRaw, callNum: '' };
+  if (createLoanRecord(eqRaw, targetStudent)) {
+    if (eqInp) eqInp.value = '';
+    if (stInp) stInp.value = '';
+  }
+}
+
+async function startQrCamera(mode = 'equip') {
+  qrScanMode = mode;
+  const modal = document.getElementById('qrCameraModal');
+  const titleEl = document.getElementById('qrCameraTitle');
+  const statusEl = document.getElementById('qrScanStatus');
+  const video = document.getElementById('qrVideo');
+  if (!modal || !video) return;
+
+  if (titleEl) {
+    titleEl.textContent = mode === 'student' ? '🪪 Leitor de QR — Carteirinha do Aluno' : '📷 Leitor de QR — Equipamento';
+  }
+  if (statusEl) statusEl.textContent = 'Iniciando câmera...';
+  modal.classList.remove('hidden');
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (statusEl) statusEl.textContent = 'Câmera indisponível neste navegador.';
+    return;
+  }
+
+  try {
+    qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    video.srcObject = qrStream;
+    await video.play();
+    if (statusEl) statusEl.textContent = 'Aponte a câmera para o QR Code...';
+    scanQrFrameLoop();
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'Permissão de câmera negada ou indisponível.';
+  }
+}
+
+function scanQrFrameLoop() {
+  const video = document.getElementById('qrVideo');
+  const canvas = document.getElementById('qrCanvas');
+  const statusEl = document.getElementById('qrScanStatus');
+  if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA) {
+    qrScanRafId = requestAnimationFrame(scanQrFrameLoop);
+    return;
+  }
+
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  if (typeof jsQR === 'function') {
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
+    if (code && code.data) {
+      const parsed = parseScannedCode(code.data);
+      if (statusEl) statusEl.textContent = `Lido: ${parsed}`;
+      if (qrScanMode === 'student') {
+        const inp = document.getElementById('quickStudentInput');
+        if (inp) inp.value = parsed;
+      } else {
+        const inp = document.getElementById('quickEqCode');
+        if (inp) inp.value = parsed;
+      }
+      stopQrCamera();
+      notify(`QR Code lido: ${parsed}`, 'success');
       return;
     }
   }
-  if (!eqCode || !stuQuery) { notify('Informe ou bipe o Equipamento e o Aluno (RA ou Nº Chamada).', 'warning'); return; }
 
-  const eq = school.equipments.find(e =>
-    e.id.toLowerCase() === eqCode.toLowerCase() ||
-    String(e.serial || '').toLowerCase() === eqCode.toLowerCase() ||
-    String(e.patrimonio || '').toLowerCase() === eqCode.toLowerCase()
-  );
-  if (!eq) { notify(`Equipamento "${eqCode}" não encontrado.`, 'error'); return; }
-
-  const student = cls.students.find((s, i) =>
-    String(s.ra).toLowerCase() === stuQuery.toLowerCase() ||
-    String(s.callNum || (i + 1)) === stuQuery
-  );
-  if (!student) { notify(`Aluno "${stuQuery}" não encontrado na turma ${cls.name}.`, 'error'); return; }
-
-  const existing = school.loans.find(l => l.classId === cls.id && l.date === date && l.period === period && l.studentRa === student.ra && l.eqCode === eq.id && l.status === 'em_uso');
-  if (existing) returnLoan(existing.id);
-  else assignEquipment(student.ra, eq.id);
-
-  document.getElementById('quickEqCode').value = '';
-  document.getElementById('quickStudentInput').value = '';
-  document.getElementById('quickEqCode').focus();
-}
-
-async function startQrCamera(mode) {
-  qrScanMode = mode;
-  document.getElementById('qrCameraTitle').textContent = mode === 'equip' ? '📷 Escanear QR Code do Equipamento' : '🪪📷 Escanear QR Code da Carteirinha';
-  document.getElementById('qrScanStatus').textContent = 'Aponte a câmera para o QR Code...';
-  document.getElementById('qrCameraModal').classList.remove('hidden');
-  try {
-    qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    const video = document.getElementById('qrVideo');
-    video.srcObject = qrStream;
-    qrScanTimer = setInterval(() => {
-      if (video.readyState !== video.HAVE_ENOUGH_DATA) return;
-      const canvas = document.getElementById('qrCanvas');
-      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(img.data, img.width, img.height);
-      if (code && code.data) {
-        if (qrScanMode === 'equip') document.getElementById('quickEqCode').value = extractEqCodeFromScan(code.data);
-        else document.getElementById('quickStudentInput').value = extractStudentRaFromScan(code.data);
-        notify(`QR Code lido: ${code.data}`, 'success');
-        stopQrCamera();
-        handleQuickScan();
-      }
-    }, 250);
-  } catch (e) {
-    document.getElementById('qrScanStatus').textContent = 'Câmera indisponível ou permissão negada.';
-  }
+  qrScanRafId = requestAnimationFrame(scanQrFrameLoop);
 }
 
 function stopQrCamera() {
-  if (qrScanTimer) { clearInterval(qrScanTimer); qrScanTimer = null; }
-  if (qrStream) { qrStream.getTracks().forEach(t => t.stop()); qrStream = null; }
-  closeModal('qrCameraModal');
+  if (qrScanRafId) {
+    cancelAnimationFrame(qrScanRafId);
+    qrScanRafId = null;
+  }
+  if (qrStream) {
+    qrStream.getTracks().forEach(t => t.stop());
+    qrStream = null;
+  }
+  const modal = document.getElementById('qrCameraModal');
+  if (modal) modal.classList.add('hidden');
 }
 
 function renderLivePosse() {
-  const school = getSchool();
-  const classroomEquips = getClassroomEquipments(school);
-  const brands = [...new Set(classroomEquips.map(e => e.brand))];
-  const bSel = document.getElementById('liveBrandFilter');
-  const prevBrand = bSel.value;
-  bSel.innerHTML = '<option value="ALL">Todas as Marcas / Modelos</option>' + brands.map(b => `<option value="${b}">${b}</option>`).join('');
-  if (prevBrand && Array.from(bSel.options).some(o => o.value === prevBrand)) bSel.value = prevBrand;
-  const brandFilter = bSel.value;
+  const s = getSchool();
+  const brandSel = document.getElementById('liveBrandFilter');
+  const classEqs = getClassroomEquipments();
 
-  const activeLoans = getGlobalActiveLoans(school).filter(l => brandFilter === 'ALL' || l.brand === brandFilter);
-  const byTeacher = {};
-  activeLoans.forEach(l => {
-    const k = `${l.teacherName} (${l.className} • ${l.period})`;
-    byTeacher[k] = (byTeacher[k] || 0) + 1;
+  if (brandSel) {
+    const cur = brandSel.value || 'ALL';
+    const brands = [...new Set(classEqs.map(e => e.brand).filter(Boolean))];
+    brandSel.innerHTML = '<option value="ALL">Todas as Marcas</option>' + brands.map(b => `<option value="${b}" ${b === cur ? 'selected' : ''}>${b}</option>`).join('');
+  }
+
+  const brandF = brandSel ? brandSel.value : 'ALL';
+  const activeLoans = (s.loans || []).filter(l => {
+    if (l.status !== 'em_uso') return false;
+    if (brandF !== 'ALL' && l.equipBrand !== brandF) return false;
+    return true;
   });
-  document.getElementById('liveByTeacherSummary').innerHTML = Object.keys(byTeacher).length
-    ? Object.entries(byTeacher).map(([k, v]) => `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #e2e8f0;"><span>${k}</span><span class="badge b-amber">${v} em uso</span></div>`).join('')
-    : '<p style="color:var(--muted); font-size:0.85rem;">Nenhum equipamento em uso no momento.</p>';
 
-  const targetBrands = brandFilter === 'ALL' ? brands : [brandFilter];
-  document.getElementById('liveAvailabilitySummary').innerHTML = targetBrands.map(b => {
-    const totalB = classroomEquips.filter(e => e.brand === b).length;
-    const freeB = getAvailableClassroomEquipments(school, b).length;
-    const inUseB = activeLoans.filter(l => l.brand === b).length;
-    return `<div style="display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid #e2e8f0;"><strong>${b}</strong><span><span class="badge b-green">${freeB} livres</span> <span class="badge b-amber">${inUseB} em uso</span> <span class="badge b-gray">/${totalB}</span></span></div>`;
-  }).join('') || '<p style="color:var(--muted); font-size:0.85rem;">Sem equipamentos de sala cadastrados.</p>';
+  const teacherBox = document.getElementById('liveByTeacherSummary');
+  if (teacherBox) {
+    const counts = {};
+    activeLoans.forEach(l => {
+      const key = `${l.teacherName || 'Docente'} (${l.className || '-'})`;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    const entries = Object.entries(counts);
+    teacherBox.innerHTML = entries.length
+      ? entries.map(([k, v]) => `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #e2e8f0; font-size:0.84rem;"><span>${k}</span><strong>${v} em uso</strong></div>`).join('')
+      : '<p style="color:var(--muted); font-size:0.84rem; margin:0;">Nenhum equipamento em uso no momento.</p>';
+  }
 
-  document.getElementById('livePosseTbody').innerHTML = activeLoans.length ? activeLoans.map(l => `<tr>
-    <td>${l.brand}</td><td>${l.eqNum}</td><td><strong>${l.eqCode}</strong></td><td>${l.teacherName}</td>
-    <td>${l.className}</td><td>${l.period}</td><td>${l.date}</td><td>${l.studentName} (RA ${l.studentRa})</td>
-    <td><span class="badge b-amber">Em Uso</span></td>
-  </tr>`).join('') : '<tr><td colspan="9">Nenhum equipamento em posse no momento.</td></tr>';
+  const availBox = document.getElementById('liveAvailabilitySummary');
+  if (availBox) {
+    const filteredEqs = classEqs.filter(e => brandF === 'ALL' || e.brand === brandF);
+    const byBrand = {};
+    filteredEqs.forEach(e => {
+      const b = e.brand || 'Equipamento';
+      if (!byBrand[b]) byBrand[b] = { total: 0, free: 0 };
+      byBrand[b].total++;
+      if (e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id)) byBrand[b].free++;
+    });
+    const rows = Object.entries(byBrand);
+    availBox.innerHTML = rows.length
+      ? rows.map(([b, st]) => `<div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #e2e8f0; font-size:0.84rem;"><span>${b}</span><strong>${st.free} / ${st.total} livres</strong></div>`).join('')
+      : '<p style="color:var(--muted); font-size:0.84rem; margin:0;">Sem equipamentos de sala cadastrados.</p>';
+  }
+
+  const tbody = document.getElementById('livePosseTbody');
+  if (!tbody) return;
+  tbody.innerHTML = activeLoans.map(l => `
+    <tr>
+      <td>${l.equipBrand || '-'}</td>
+      <td>${l.equipNum || '-'}</td>
+      <td><strong>${l.equipId}</strong></td>
+      <td>${l.teacherName || '-'}</td>
+      <td>${l.className || '-'}</td>
+      <td>${l.period || '-'}</td>
+      <td>${l.date || '-'}</td>
+      <td><strong>${l.studentName || '-'}</strong></td>
+      <td><span class="badge b-amber">🟡 Em Uso</span></td>
+    </tr>`).join('') || '<tr><td colspan="9" style="text-align:center; color:var(--muted);">Nenhum equipamento em posse no momento.</td></tr>';
+}
+
+function initReportsTab() {
+  const s = getSchool();
+  const picker = document.getElementById('repMonthPicker');
+  if (picker && !picker.value) {
+    picker.value = getCurrentMonthYm();
+  }
+
+  const clsSel = document.getElementById('repClassFilter');
+  if (clsSel) {
+    const cur = clsSel.value || 'ALL';
+    clsSel.innerHTML = '<option value="ALL">Todas</option>' + (s.classes || []).map(c => `<option value="${c.id}" ${c.id === cur ? 'selected' : ''}>${c.name}</option>`).join('');
+  }
+
+  const tchSel = document.getElementById('repTeacherFilter');
+  if (tchSel) {
+    const cur = tchSel.value || 'ALL';
+    const teachers = [...new Set((s.loans || []).map(l => l.teacherName).filter(Boolean))];
+    tchSel.innerHTML = '<option value="ALL">Todos</option>' + teachers.map(t => `<option value="${t}" ${t === cur ? 'selected' : ''}>${t}</option>`).join('');
+  }
+
+  const brdSel = document.getElementById('repBrandFilter');
+  if (brdSel) {
+    const cur = brdSel.value || 'ALL';
+    const brands = [...new Set((s.loans || []).map(l => l.equipBrand).filter(Boolean))];
+    brdSel.innerHTML = '<option value="ALL">Todas</option>' + brands.map(b => `<option value="${b}" ${b === cur ? 'selected' : ''}>${b}</option>`).join('');
+  }
+
+  monthlyReportPage = 1;
+  renderReports();
+}
+
+function onMonthPickerChange() {
+  monthlyReportPage = 1;
+  renderReports();
 }
 
 function getFilteredMonthlyLoans() {
-  const school = getSchool();
-  const month = document.getElementById('repMonthPicker').value || new Date().toISOString().slice(0, 7);
-  const clsF = document.getElementById('repClassFilter').value;
-  const tchF = document.getElementById('repTeacherFilter').value;
-  const brdF = document.getElementById('repBrandFilter').value;
-  return school.loans.filter(l => {
-    if (month && !(l.date || '').startsWith(month)) return false;
+  const s = getSchool();
+  const ym = document.getElementById('repMonthPicker')?.value || getCurrentMonthYm();
+  const clsF = document.getElementById('repClassFilter')?.value || 'ALL';
+  const tchF = document.getElementById('repTeacherFilter')?.value || 'ALL';
+  const brdF = document.getElementById('repBrandFilter')?.value || 'ALL';
+
+  return (s.loans || []).filter(l => {
+    const loanYm = String(l.date || l.timestamp || '').slice(0, 7);
+    if (ym && loanYm !== ym) return false;
     if (clsF !== 'ALL' && l.classId !== clsF) return false;
     if (tchF !== 'ALL' && l.teacherName !== tchF) return false;
-    if (brdF !== 'ALL' && l.brand !== brdF) return false;
+    if (brdF !== 'ALL' && l.equipBrand !== brdF) return false;
     return true;
   });
 }
 
-function onMonthPickerChange() { monthlyPage = 1; renderReports(); }
+function renderBars(containerId, countMap) {
+  const box = document.getElementById(containerId);
+  if (!box) return;
+  const entries = Object.entries(countMap).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) {
+    box.innerHTML = '<p style="color:var(--muted); font-size:0.84rem;">Sem registros no período selecionado.</p>';
+    return;
+  }
+  const maxVal = Math.max(...entries.map(e => e[1]), 1);
+  box.innerHTML = entries.slice(0, 8).map(([label, val]) => {
+    const pct = Math.round((val / maxVal) * 100);
+    return `
+      <div class="bar-row">
+        <div class="bar-head"><span>${label}</span><span>${val}</span></div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
+      </div>`;
+  }).join('');
+}
 
 function renderReports() {
-  const school = getSchool();
-  const month = document.getElementById('repMonthPicker').value || new Date().toISOString().slice(0, 7);
-  document.getElementById('retentionStatsBadge').textContent = `${school.loans.length} empréstimos • ${school.logs.length} logs (até 12 meses)`;
+  const s = getSchool();
+  const ym = document.getElementById('repMonthPicker')?.value || getCurrentMonthYm();
+  const loans = getFilteredMonthlyLoans();
 
-  const cSel = document.getElementById('repClassFilter');
-  const prevC = cSel.value;
-  cSel.innerHTML = '<option value="ALL">Todas as Turmas</option>' + school.classes.map(c => `<option value="${c.id}">${c.name}${c.period ? ' (' + c.period + ')' : ''}</option>`).join('');
-  if (prevC && Array.from(cSel.options).some(o => o.value === prevC)) cSel.value = prevC;
+  const retBadge = document.getElementById('retentionStatsBadge');
+  if (retBadge) retBadge.textContent = `${(s.loans || []).length} empréstimos • ${(s.logs || []).length} logs ativos`;
 
-  const tSel = document.getElementById('repTeacherFilter');
-  const prevT = tSel.value;
-  const teachers = [...new Set(school.loans.map(l => l.teacherName).filter(Boolean))];
-  tSel.innerHTML = '<option value="ALL">Todos os Professores</option>' + teachers.map(t => `<option value="${t}">${t}</option>`).join('');
-  if (prevT && Array.from(tSel.options).some(o => o.value === prevT)) tSel.value = prevT;
-
-  const bSel = document.getElementById('repBrandFilter');
-  const prevB = bSel.value;
-  const brands = [...new Set(school.equipments.map(e => e.brand).filter(Boolean))];
-  bSel.innerHTML = '<option value="ALL">Todas as Marcas</option>' + brands.map(b => `<option value="${b}">${b}</option>`).join('');
-  if (prevB && Array.from(bSel.options).some(o => o.value === prevB)) bSel.value = prevB;
-
-  const filtered = getFilteredMonthlyLoans();
-  const brandCounts = {}, teacherCounts = {}, sessionsSet = new Set();
+  const brandCounts = {};
+  const teacherCounts = {};
+  const sessionsSet = new Set();
   let okCount = 0;
 
-  filtered.forEach(l => {
-    brandCounts[l.brand || 'Outros'] = (brandCounts[l.brand || 'Outros'] || 0) + 1;
-    teacherCounts[l.teacherName || 'Não informado'] = (teacherCounts[l.teacherName || 'Não informado'] || 0) + 1;
-    sessionsSet.add(`${l.date}|${l.period}|${l.className}|${l.teacherName}`);
-    if (l.status === 'devolvido') okCount++;
+  loans.forEach(l => {
+    if (l.equipBrand) brandCounts[l.equipBrand] = (brandCounts[l.equipBrand] || 0) + 1;
+    if (l.teacherName) teacherCounts[l.teacherName] = (teacherCounts[l.teacherName] || 0) + 1;
+    sessionsSet.add(`${l.date || ''}|${l.period || ''}|${l.classId || ''}`);
+    if (l.status === 'devolvido' && !l.incidentNote) okCount++;
   });
 
-  const sortedBrands = Object.entries(brandCounts).sort((a, b) => b[1] - a[1]);
-  const sortedTeachers = Object.entries(teacherCounts).sort((a, b) => b[1] - a[1]);
-  document.getElementById('repTotalLoans').textContent = filtered.length;
-  document.getElementById('repTopBrand').textContent = sortedBrands[0] ? `${sortedBrands[0][0]} (${sortedBrands[0][1]})` : '-';
-  document.getElementById('repOkRate').textContent = filtered.length ? `${Math.round((okCount / filtered.length) * 100)}%` : '100%';
-  document.getElementById('repTotalSessions').textContent = sessionsSet.size;
+  const topBrand = Object.entries(brandCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+  const okRate = loans.length ? `${Math.round((okCount / loans.length) * 100)}%` : '100%';
 
-  const maxB = sortedBrands[0]?.[1] || 1;
-  document.getElementById('chartBrands').innerHTML = sortedBrands.length ? sortedBrands.map(([k, v]) => `
-    <div class="bar-row"><div class="bar-head"><span>${k}</span><span>${v}</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / maxB) * 100)}%"></div></div></div>
-  `).join('') : '<p style="color:var(--muted);">Sem dados no período.</p>';
+  const setKpi = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setKpi('repTotalLoans', loans.length);
+  setKpi('repTopBrand', topBrand);
+  setKpi('repOkRate', okRate);
+  setKpi('repTotalSessions', sessionsSet.size);
 
-  const maxT = sortedTeachers[0]?.[1] || 1;
-  document.getElementById('chartTeachers').innerHTML = sortedTeachers.length ? sortedTeachers.map(([k, v]) => `
-    <div class="bar-row"><div class="bar-head"><span>${k}</span><span>${v}</span></div><div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / maxT) * 100)}%; background:var(--accent);"></div></div></div>
-  `).join('') : '<p style="color:var(--muted);">Sem dados no período.</p>';
+  renderBars('chartBrands', brandCounts);
+  renderBars('chartTeachers', teacherCounts);
 
-  document.getElementById('monthlyPdfSchoolTitle').textContent = `${school.name} (CIE: ${school.cie}) • ${APP_VERSION}`;
-  document.getElementById('monthlyPdfSubtitle').textContent = `Backup Mensal de Utilização — Competência: ${month} • Emitido em: ${new Date().toLocaleString('pt-BR')}`;
+  const titleEl = document.getElementById('monthlyPdfSchoolTitle');
+  const subEl = document.getElementById('monthlyPdfSubtitle');
+  if (titleEl) titleEl.textContent = `${s.name} • CIE ${s.cie || '-'}`;
+  if (subEl) subEl.textContent = `Relatório Mensal (${ym}) — ${loans.length} registro(s) de utilização`;
 
-  const groupedMap = new Map();
-  filtered.forEach(l => {
-    const key = `${l.date || '-'}||${l.period || '-'}||${l.className || '-'}||${l.teacherName || '-'}`;
-    if (!groupedMap.has(key)) groupedMap.set(key, []);
-    groupedMap.get(key).push(l);
+  const grouped = {};
+  loans.forEach(l => {
+    const key = `${l.date || '-'} • ${l.period || '-'} • ${l.className || '-'} • Prof. ${l.teacherName || '-'}`;
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push(l);
   });
 
-  const groupsArr = Array.from(groupedMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
-  const totalPages = Math.max(1, Math.ceil(groupsArr.length / MONTHLY_PAGE_SIZE));
-  if (monthlyPage > totalPages) monthlyPage = totalPages;
-  const pageGroups = groupsArr.slice((monthlyPage - 1) * MONTHLY_PAGE_SIZE, monthlyPage * MONTHLY_PAGE_SIZE);
+  const groupEntries = Object.entries(grouped);
+  const totalPages = Math.max(1, Math.ceil(groupEntries.length / MONTHLY_REPORT_PAGE_SIZE));
+  if (monthlyReportPage > totalPages) monthlyReportPage = totalPages;
 
-  document.getElementById('monthlyGroupedContainer').innerHTML = pageGroups.length ? pageGroups.map(([key, items]) => {
-    const [gDate, gPeriod, gClass, gTeacher] = key.split('||');
-    return `
-      <div class="monthly-group-block">
-        <div class="monthly-group-head">
-          <span>📅 Data: ${gDate}  |  🕒 Aula: ${gPeriod}  |  🎓 Turma: ${gClass}</span>
-          <span>👨‍🏫 Professor(a): ${gTeacher} (${items.length} registro(s))</span>
-        </div>
-        <div class="table-wrap">
-          <table class="monthly-group-table">
-            <thead><tr><th>Nº</th><th>Aluno (RA)</th><th>Equipamento</th><th>Marca / Modelo</th><th>Situação</th><th>Observação</th></tr></thead>
-            <tbody>
-              ${items.map((it, idx) => `<tr>
-                <td>${idx + 1}</td>
-                <td><strong>${it.studentName}</strong> (RA ${it.studentRa})</td>
-                <td><strong>${it.eqCode}</strong></td>
-                <td>${it.brand || '-'}</td>
-                <td>${STATUS_META[it.status]?.label || it.status}</td>
-                <td>${it.obs || '-'}</td>
-              </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
+  const start = (monthlyReportPage - 1) * MONTHLY_REPORT_PAGE_SIZE;
+  const pageItems = groupEntries.slice(start, start + MONTHLY_REPORT_PAGE_SIZE);
+
+  const container = document.getElementById('monthlyGroupedContainer');
+  if (container) {
+    container.innerHTML = pageItems.length
+      ? pageItems.map(([head, items]) => `
+          <div class="monthly-group-block">
+            <div class="monthly-group-head"><span>${head}</span><span>${items.length} retirada(s)</span></div>
+            <div class="table-wrap">
+              <table class="monthly-group-table">
+                <thead><tr><th>Aluno</th><th>RA</th><th>Equipamento</th><th>Status</th><th>Observação</th></tr></thead>
+                <tbody>
+                  ${items.map(it => `
+                    <tr>
+                      <td>${it.studentName || '-'}</td>
+                      <td>${it.studentRa || '-'}</td>
+                      <td>${it.equipId} (${it.equipBrand || '-'})</td>
+                      <td>${it.status === 'devolvido' ? 'Devolvido' : 'Em Uso'}</td>
+                      <td>${it.incidentNote || '-'}</td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>`).join('')
+      : '<p style="color:var(--muted); font-size:0.86rem;">Nenhuma utilização registrada para o mês/filtros selecionados.</p>';
+  }
+
+  const pagBar = document.getElementById('monthlyPaginationBar');
+  if (pagBar) {
+    pagBar.innerHTML = `
+      <span style="font-size:0.82rem; color:var(--muted);">Página ${monthlyReportPage} de ${totalPages}</span>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn btn-outline btn-sm" ${monthlyReportPage <= 1 ? 'disabled' : ''} onclick="monthlyReportPage--; renderReports();">Anterior</button>
+        <button type="button" class="btn btn-outline btn-sm" ${monthlyReportPage >= totalPages ? 'disabled' : ''} onclick="monthlyReportPage++; renderReports();">Próxima</button>
       </div>`;
-  }).join('') : '<p style="color:var(--muted);">Nenhum registro de utilização encontrado para os filtros selecionados.</p>';
-
-  document.getElementById('monthlyPaginationBar').innerHTML = `
-    <span style="font-size:0.82rem; color:var(--muted);">Página ${monthlyPage} de ${totalPages} (${groupsArr.length} aula(s)/turma(s))</span>
-    <div style="display:flex; gap:6px;">
-      <button type="button" class="btn btn-outline btn-sm" ${monthlyPage <= 1 ? 'disabled' : ''} onclick="monthlyPage--; renderReports();">◀ Anterior</button>
-      <button type="button" class="btn btn-outline btn-sm" ${monthlyPage >= totalPages ? 'disabled' : ''} onclick="monthlyPage++; renderReports();">Próxima ▶</button>
-    </div>`;
+  }
 }
 
 function generateMonthlyPdfBackup() {
-  renderReports();
   document.body.classList.add('print-monthly-pdf');
   window.print();
-  setTimeout(() => document.body.classList.remove('print-monthly-pdf'), 800);
+  setTimeout(() => {
+    document.body.classList.remove('print-monthly-pdf');
+  }, 400);
 }
 
 function exportMonthlyCSV() {
-  const month = document.getElementById('repMonthPicker').value || 'mes';
-  const rows = getFilteredMonthlyLoans().map(l => [l.date, l.period, l.className, l.teacherName, l.studentName, l.studentRa, l.eqCode, l.brand, l.status, l.obs || '']);
-  downloadCSV(`relatorio_utilizacao_${month}_${APP_VERSION}.csv`, ['Data', 'Aula', 'Turma', 'Professor', 'Aluno', 'RA', 'Equipamento', 'Marca', 'Situacao', 'Observacao'], rows);
+  const s = getSchool();
+  const ym = document.getElementById('repMonthPicker')?.value || getCurrentMonthYm();
+  const loans = getFilteredMonthlyLoans();
+  const header = 'Data;Aula;Turma;Professor;Aluno;RA;Equipamento;Marca;Status;Ocorrencia\n';
+  const rows = loans.map(l =>
+    [l.date, l.period, l.className, l.teacherName, l.studentName, l.studentRa, l.equipId, l.equipBrand, l.status, (l.incidentNote || '').replace(/;/g, ',')]
+      .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')
+  ).join('\n');
+  if (typeof triggerDownload === 'function') {
+    triggerDownload(header + rows, `relatorio_${s.cie || 'escola'}_${ym}.csv`, 'text/csv;charset=utf-8;');
+  }
 }
 
 function renderLogs() {
-  const q = (document.getElementById('logSearchInput').value || '').trim().toLowerCase();
-  const logs = getSchool().logs.filter(l => !q || JSON.stringify(l).toLowerCase().includes(q)).slice(0, 400);
-  document.getElementById('logsTbody').innerHTML = logs.map(l => `<tr>
-    <td>${l.timestamp}</td><td><span class="badge b-gray">${l.action}</span></td><td><strong>${l.eqCode}</strong></td>
-    <td>${l.studentInfo}</td><td>${l.classPeriod}</td><td>${l.actorName}</td><td>${l.details}</td>
-  </tr>`).join('') || '<tr><td colspan="7">Nenhum registro de auditoria.</td></tr>';
+  const tbody = document.getElementById('logsTbody');
+  if (!tbody) return;
+  const s = getSchool();
+  const q = (document.getElementById('logSearchInput')?.value || '').trim().toLowerCase();
+
+  const logs = (s.logs || []).filter(l => {
+    if (!q) return true;
+    return `${l.action} ${l.equipId} ${l.studentName} ${l.classLabel} ${l.actor} ${l.details}`.toLowerCase().includes(q);
+  });
+
+  tbody.innerHTML = logs.map(l => {
+    const dt = l.timestamp ? new Date(l.timestamp).toLocaleString('pt-BR') : '-';
+    return `
+      <tr>
+        <td>${dt}</td>
+        <td><span class="badge b-gray">${l.action || '-'}</span></td>
+        <td><strong>${l.equipId || '-'}</strong></td>
+        <td>${l.studentName || '-'}</td>
+        <td>${l.classLabel || '-'}</td>
+        <td>${l.actor || '-'}</td>
+        <td>${l.details || '-'}</td>
+      </tr>`;
+  }).join('') || '<tr><td colspan="7" style="text-align:center; color:var(--muted);">Nenhum registro de auditoria encontrado.</td></tr>';
 }
 
 function exportLogsCSV() {
-  const rows = getSchool().logs.map(l => [l.timestamp, l.action, l.eqCode, l.studentInfo, l.classPeriod, l.actorName, l.actorEmail, l.details]);
-  downloadCSV(`auditoria_12_meses_${APP_VERSION}.csv`, ['DataHora', 'Acao', 'Equipamento', 'Aluno', 'TurmaAula', 'Responsavel', 'Email', 'Detalhes'], rows);
+  const s = getSchool();
+  const header = 'Data_Hora;Acao;Equipamento;Aluno;Turma_Aula;Responsavel;Detalhes\n';
+  const rows = (s.logs || []).map(l =>
+    [l.timestamp ? new Date(l.timestamp).toLocaleString('pt-BR') : '', l.action, l.equipId, l.studentName, l.classLabel, l.actor, (l.details || '').replace(/;/g, ',')]
+      .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')
+  ).join('\n');
+  if (typeof triggerDownload === 'function') {
+    triggerDownload(header + rows, `auditoria_${s.cie || 'escola'}.csv`, 'text/csv;charset=utf-8;');
+  }
+}
+
+function printSimpleView() {
+  window.print();
 }
