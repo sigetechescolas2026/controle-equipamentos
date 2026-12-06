@@ -1,4 +1,4 @@
-const APP_VERSION = 'v19';
+const APP_VERSION = 'v20';
 const DB_STORAGE_KEY = 'SIGE_TECH_DB_V19_STATE';
 const TWELVE_MONTHS_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -14,11 +14,11 @@ let appState = {
 
 function escapeHtml(val) {
   return String(val ?? '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"')
-    .replace(/'/g, ''');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function createDefaultDemoSchool() {
@@ -36,7 +36,7 @@ function createDefaultDemoSchool() {
         name: 'Apoio Tech / Gestão',
         email: 'gestao@educacao.sp.gov.br',
         role: 'gestao',
-        password: '',
+        password: 'Sige@2026',
         mustChangePassword: false,
         blocked: false,
         allowedClassIds: []
@@ -46,7 +46,7 @@ function createDefaultDemoSchool() {
         name: 'Docente Exemplo',
         email: 'docente@prof.educacao.sp.gov.br',
         role: 'professor',
-        password: '',
+        password: 'Sige@2026',
         mustChangePassword: false,
         blocked: false,
         allowedClassIds: []
@@ -405,6 +405,8 @@ async function syncFromSupabase(showToast = false) {
       saveStateLocalOnly();
       if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
       if (typeof applySchoolBranding === 'function' && appState.currentUser) applySchoolBranding();
+      if (typeof renderClassroom === 'function' && appState.currentUser) renderClassroom();
+      if (typeof renderLivePosse === 'function' && appState.currentUser) renderLivePosse();
     }
 
     if (showToast) notify('Sincronização com o banco concluída!', 'success');
@@ -478,11 +480,3 @@ function notify(message, type = 'info') {
     setTimeout(() => el.remove(), 260);
   }, 3600);
 }
-```[cite: 11]
-
-### Próximos passos:
-1. Cole este código no arquivo **`service-db.js`** do seu repositório e salve (**Commit changes**).
-2. Aguarde cerca de 1 minuto para o GitHub Pages atualizar e recarregue a página com **Ctrl + Shift + R**.
-3. Abra a **Console** (**F12**) e confirme que o `SyntaxError` sumiu antes de testar **Criar Escola**.
-
-Se surgir algum novo aviso no console após salvar, cole aqui que eu ajusto em seguida.
