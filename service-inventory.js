@@ -1,3 +1,7 @@
+function cleanCsvCell(val) {
+  return String(val ?? '').trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"').trim();
+}
+
 function renderAdminAll() {
   refreshNewUserTempPwd();
   toggleNewUserClassPicker();
@@ -221,13 +225,13 @@ function processUsersRows(lines) {
     if (!clean) return;
     const parts = clean.includes(';') ? clean.split(';') : (clean.includes('|') ? clean.split('|') : clean.split(','));
     if (parts.length < 2) return;
-    const name = String(parts[0] || '').trim();
-    const email = String(parts[1] || '').trim().toLowerCase();
+    const name = cleanCsvCell(parts[0]);
+    const email = cleanCsvCell(parts[1]).toLowerCase();
     if (!email || email === 'email' || email === 'e-mail' || !email.includes('@')) return;
     if (s.users.some(u => String(u.email || '').toLowerCase() === email)) return;
 
     const role = parts[2]
-      ? parseRoleFromText(parts[2])
+      ? parseRoleFromText(cleanCsvCell(parts[2]))
       : (email.includes('@prof.') ? 'professor' : 'gestao');
 
     s.users.push({
@@ -350,13 +354,13 @@ function handleEquipmentsCsvUpload(ev) {
 
     lines.slice(1).forEach((line, idx) => {
       const cols = line.includes(';') ? line.split(';') : line.split(',');
-      const code = String(cols[0] || `EQ-${String(idx + 1).padStart(3, '0')}`).trim();
-      const num = parseInt(cols[1], 10) || (idx + 1);
-      const brand = String(cols[2] || 'EQUIPAMENTO').trim();
-      const dept = String(cols[3] || (onlyClassroom ? 'SALA DE AULA' : 'GERAL')).trim();
-      const pat = String(cols[4] || '-').trim();
-      const ser = String(cols[5] || '-').trim();
-      const stRaw = String(cols[6] || 'disponivel').trim().toLowerCase();
+      const code = cleanCsvCell(cols[0]) || `EQ-${String(idx + 1).padStart(3, '0')}`;
+      const num = parseInt(cleanCsvCell(cols[1]), 10) || (idx + 1);
+      const brand = cleanCsvCell(cols[2]) || 'EQUIPAMENTO';
+      const dept = cleanCsvCell(cols[3]) || (onlyClassroom ? 'SALA DE AULA' : 'GERAL');
+      const pat = cleanCsvCell(cols[4]) || '-';
+      const ser = cleanCsvCell(cols[5]) || '-';
+      const stRaw = cleanCsvCell(cols[6] || 'disponivel').toLowerCase();
       const status = ['disponivel', 'em_uso', 'manutencao', 'danificado', 'desaparecido'].includes(stRaw) ? stRaw : 'disponivel';
 
       const existingIdx = list.findIndex(x => x.id === code);
@@ -511,8 +515,21 @@ function changeEquipmentStatus(eqId, newStatus) {
   const s = getSchool();
   const eq = (s.equipments || []).find(e => e.id === eqId);
   if (!eq) return;
+
+  if (eq.status === 'em_uso' && newStatus !== 'em_uso') {
+    (s.loans || []).forEach(l => {
+      if (l.equipId === eqId && l.status === 'em_uso') {
+        l.status = 'devolvido';
+        l.returnedAt = new Date().toISOString();
+        l.incidentNote = l.incidentNote || `Encerrado via inventário (${newStatus})`;
+        if (typeof syncLoanAndEquipToSb === 'function') syncLoanAndEquipToSb(s, l, null);
+      }
+    });
+  }
+
   eq.status = newStatus;
   if (newStatus === 'disponivel') eq.note = '';
+  appendAuditLog('STATUS_INVENTÁRIO', eq.id, '-', eq.department || '-', `Alterado para: ${newStatus}`);
   saveStateLocalOnly();
   if (hasSupabase()) {
     sbUpsert('equipments', [{
@@ -522,6 +539,7 @@ function changeEquipmentStatus(eqId, newStatus) {
   }
   renderGeneralInventory();
   renderInventoryAdmin();
+  if (typeof renderClassroom === 'function') renderClassroom();
   notify(`Situação de ${eq.id} alterada para ${newStatus}.`, 'success');
 }
 
@@ -553,17 +571,18 @@ function parseStudentsLines(lines, className, period) {
     let dg = '';
     let uf = 'SP';
 
-    if (/^\d+$/.test(String(parts[0] || '').trim()) && parts.length >= 2) {
-      callNum = parseInt(parts[0], 10) || (idx + 1);
-      name = String(parts[1] || '').trim();
-      ra = String(parts[2] || '').trim();
-      dg = String(parts[3] || '').trim();
-      uf = String(parts[4] || 'SP').trim() || 'SP';
+    const col0 = cleanCsvCell(parts[0]);
+    if (/^\d+$/.test(col0) && parts.length >= 2) {
+      callNum = parseInt(col0, 10) || (idx + 1);
+      name = cleanCsvCell(parts[1]);
+      ra = cleanCsvCell(parts[2]);
+      dg = cleanCsvCell(parts[3]);
+      uf = cleanCsvCell(parts[4]) || 'SP';
     } else {
-      name = String(parts[0] || '').trim();
-      ra = String(parts[1] || '').trim();
-      dg = String(parts[2] || '').trim();
-      uf = String(parts[3] || 'SP').trim() || 'SP';
+      name = col0;
+      ra = cleanCsvCell(parts[1]);
+      dg = cleanCsvCell(parts[2]);
+      uf = cleanCsvCell(parts[3]) || 'SP';
     }
 
     if (!name || /^nome$/i.test(name) || /^aluno$/i.test(name)) return;
@@ -680,8 +699,18 @@ async function deleteClassById(classId) {
 function populateSyncFields() {
   const urlInp = document.getElementById('sbUrlInput');
   const keyInp = document.getElementById('sbKeyInput');
+  const badge = document.getElementById('editLockStatusBadge');
   if (urlInp && appState.supabaseUrl) urlInp.value = appState.supabaseUrl;
   if (keyInp && appState.supabaseKey) keyInp.value = appState.supabaseKey;
+  if (badge) {
+    if (appState.editLockPassword) {
+      badge.className = 'badge b-green';
+      badge.textContent = 'Proteção Ativa';
+    } else {
+      badge.className = 'badge b-gray';
+      badge.textContent = 'Sem senha definida';
+    }
+  }
 }
 
 function saveSupabaseConfig() {
@@ -702,8 +731,7 @@ function saveEditLockPassword() {
   }
   appState.editLockPassword = pwd;
   saveStateLocalOnly();
-  const badge = document.getElementById('editLockStatusBadge');
-  if (badge) badge.textContent = 'Proteção Atualizada';
+  populateSyncFields();
   notify('Senha de permissão de alteração salva!', 'success');
 }
 
