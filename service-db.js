@@ -1,11 +1,13 @@
 const APP_VERSION = 'v20';
 const DB_STORAGE_KEY = 'SIGE_TECH_DB_V19_STATE';
 const TWELVE_MONTHS_MS = 365 * 24 * 60 * 60 * 1000;
+const DEFAULT_SUPABASE_URL = 'https://yfnwbokqwfajlmxkmwgk.supabase.co';
+const DEFAULT_SUPABASE_KEY = 'sb_publishable_IkTlivlInQE6vUJw0ebXlQ_JCvusSYG';
 
 let appState = {
   version: APP_VERSION,
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: DEFAULT_SUPABASE_URL,
+  supabaseKey: DEFAULT_SUPABASE_KEY,
   editLockPassword: '',
   activeSchoolId: 'sch_default_01',
   currentUser: null,
@@ -112,18 +114,22 @@ function loadState() {
     const raw = localStorage.getItem(DB_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      appState.supabaseUrl = parsed.supabaseUrl || '';
-      appState.supabaseKey = parsed.supabaseKey || '';
+      appState.supabaseUrl = parsed.supabaseUrl || DEFAULT_SUPABASE_URL;
+      appState.supabaseKey = parsed.supabaseKey || DEFAULT_SUPABASE_KEY;
       appState.editLockPassword = parsed.editLockPassword || '';
       appState.activeSchoolId = parsed.activeSchoolId || '';
       appState.schools = Array.isArray(parsed.schools) && parsed.schools.length
         ? parsed.schools
         : [createDefaultDemoSchool()];
     } else {
+      appState.supabaseUrl = DEFAULT_SUPABASE_URL;
+      appState.supabaseKey = DEFAULT_SUPABASE_KEY;
       appState.schools = [createDefaultDemoSchool()];
       appState.activeSchoolId = appState.schools[0].id;
     }
   } catch (e) {
+    appState.supabaseUrl = DEFAULT_SUPABASE_URL;
+    appState.supabaseKey = DEFAULT_SUPABASE_KEY;
     appState.schools = [createDefaultDemoSchool()];
     appState.activeSchoolId = appState.schools[0].id;
   }
@@ -156,10 +162,12 @@ async function sbRequest(table, method = 'GET', body = null, query = '') {
   const endpoint = `${baseUrl}/rest/v1/${table}${query ? (query.startsWith('?') ? query : '?' + query) : ''}`;
   const headers = {
     'apikey': appState.supabaseKey,
-    'Authorization': `Bearer ${appState.supabaseKey}`,
     'Content-Type': 'application/json',
     'Prefer': 'resolution=merge-duplicates,return=representation'
   };
+  if (String(appState.supabaseKey || '').startsWith('eyJ')) {
+    headers['Authorization'] = `Bearer ${appState.supabaseKey}`;
+  }
   const resp = await fetch(endpoint, {
     method,
     headers,
@@ -313,6 +321,13 @@ async function syncFromSupabase(showToast = false) {
         }
       });
 
+      if (appState.activeSchoolId === 'sch_default_01') {
+        const firstReal = remoteSchools.find(rs => rs && rs.id && rs.id !== 'sch_default_01');
+        if (firstReal) {
+          appState.activeSchoolId = firstReal.id;
+        }
+      }
+
       const activeSchool = getSchool();
 
       try {
@@ -463,7 +478,6 @@ function appendAuditLog(action, equipId, studentName, classLabel, details) {
     }]);
   }
 }
-
 function notify(message, type = 'info') {
   const container = document.getElementById('toastContainer');
   if (!container) {
