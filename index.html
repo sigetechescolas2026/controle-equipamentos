@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech SEDUC v19 | Banco Relacional Supabase + Tempo Real</title>
+  <title>SIGE-Tech v19 | Banco Relacional Supabase + Tempo Real</title>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <style>
     :root {
@@ -104,11 +104,19 @@
     .id-card-school { font-size: 6.8pt; font-weight: 800; text-transform: uppercase; line-height: 1.15; color: #fbbf24; }
     .id-card-subtitle { font-size: 5.8pt; color: #e2e8f0; }
     .id-card-body { flex: 1; padding: 2.5mm 3mm; display: flex; align-items: center; justify-content: space-between; gap: 2.5mm; }
+    .id-card-photo { width: 16mm; height: 21mm; object-fit: cover; border-radius: 4px; border: 1px solid #cbd5e1; flex-shrink: 0; display: block; background: #fff; }
     .id-card-details { flex: 1; overflow: hidden; font-size: 7.4pt; line-height: 1.32; color: #0f172a; }
     .id-card-name { font-weight: 800; font-size: 8pt; color: #0f3d68; margin-bottom: 2px; }
     .id-card-qr { width: 24mm; height: 24mm; flex-shrink: 0; border: 1px solid #cbd5e1; padding: 1.2mm; border-radius: 4px; background: #fff; display: flex; align-items: center; justify-content: center; }
     .id-card-qr svg { width: 100%; height: 100%; display: block; }
-    .id-card-footer { background: #f1f5f9; border-top: 1px solid #cbd5e1; font-size: 5.8pt; color: #475569; text-align: center; padding: 1mm; font-weight: 600; }
+    .id-card-footer { background: #f1f5f9; border-top: 1px solid #cbd5e1; font-size: 5.8pt; color: #475569; padding: 1.2mm 2.5mm; font-weight: 600; display: flex; align-items: center; justify-content: space-between; gap: 2mm; min-height: 7.5mm; }
+    .id-card-footer-logos { display: inline-flex; align-items: center; gap: 2mm; flex-shrink: 0; }
+    .id-card-footer-logos img { max-height: 5.5mm; max-width: 16mm; object-fit: contain; background: #fff; border-radius: 2px; padding: 0.5px 1.5px; }
+    .student-id-card-back { width: 85.6mm; height: 54mm; border: 1.5px solid #0f3d68; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; background: #ffffff; page-break-inside: avoid; padding: 2.5mm 3mm; }
+    .id-card-back-title { font-size: 7.2pt; font-weight: 800; color: #0f3d68; text-transform: uppercase; border-bottom: 1px solid #cbd5e1; padding-bottom: 1.2mm; margin-bottom: 1.5mm; }
+    .id-card-back-rules { font-size: 6.2pt; line-height: 1.32; color: #1e293b; margin: 0; padding-left: 3.2mm; flex: 1; }
+    .id-card-back-rules li { margin-bottom: 0.8mm; }
+    .id-card-back-footer { border-top: 1px solid #e2e8f0; padding-top: 1mm; font-size: 5.6pt; color: #475569; display: flex; align-items: center; justify-content: space-between; gap: 2mm; }
     .class-chip-box { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .class-chip { display: inline-flex; align-items: center; gap: 5px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 9px; font-size: 0.78rem; font-weight: 600; cursor: pointer; margin: 0; user-select: none; }
     .class-chip input { width: auto; margin: 0; }
@@ -145,10 +153,10 @@
     <div class="auth-box">
       <div style="text-align:center; margin-bottom:18px;">
         <img id="loginSchoolLogo" class="login-school-logo hidden" alt="Logo da Escola" />
-        <span class="badge b-purple" style="margin-bottom:6px;">REDE ESTADUAL SEDUC-SP • VERSÃO 19</span>
+        <span class="badge b-purple" style="margin-bottom:6px;">REDE ESTADUAL • VERSÃO 19</span>
         <h2 style="margin:4px 0; color:var(--primary);">Controle de Equipamentos</h2>
         <p style="margin:0; font-size:0.84rem; color:var(--muted);">
-          Docentes / PROATI: <strong>@prof.educacao.sp.gov.br</strong><br/>
+          Docentes / Apoio Tech: <strong>@prof.educacao.sp.gov.br</strong><br/>
           Administrativo / Gestão: <strong>@educacao.sp.gov.br</strong>
         </p>
       </div>
@@ -162,7 +170,7 @@
       </div>
       <form id="loginForm" onsubmit="handleLogin(event)">
         <div style="margin-bottom:12px;">
-          <label>E-mail Institucional SEDUC</label>
+          <label>E-mail Institucional</label>
           <input type="email" id="loginEmail" placeholder="nome@prof.educacao.sp.gov.br ou @educacao.sp.gov.br" required />
         </div>
         <div style="margin-bottom:14px;">
@@ -173,7 +181,7 @@
         <button type="submit" class="btn btn-primary" style="width:100%;">Entrar no Sistema</button>
       </form>
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid #e2e8f0; font-size:0.75rem; color:var(--muted); text-align:center;">
-        SIGE-Tech SEDUC • <strong>Versão 19</strong> • Supabase PostgreSQL em Tempo Real
+        SIGE-Tech • <strong>Versão 19</strong> • Supabase PostgreSQL em Tempo Real
       </div>
     </div>
   </div>
@@ -200,9 +208,9 @@
       <div style="margin-bottom:10px;"><label>Nome Oficial da Escola *</label><input type="text" id="nsName" placeholder="Ex: E.E. Prof. João da Silva" /></div>
       <div class="grid-2">
         <div><label>Código CIE *</label><input type="text" id="nsCie" placeholder="Ex: 012345" /></div>
-        <div><label>Diretoria de Ensino</label><input type="text" id="nsDe" placeholder="Ex: Taboão da Serra" /></div>
+        <div><label>Diretoria / Regional de Ensino</label><input type="text" id="nsDe" placeholder="Ex: Taboão da Serra" /></div>
       </div>
-      <div style="margin:12px 0;"><label>E-mail do Gestor / PROATI *</label><input type="email" id="nsAdminEmail" placeholder="gestao.nome@educacao.sp.gov.br" /></div>
+      <div style="margin:12px 0;"><label>E-mail do Gestor / Apoio Tech *</label><input type="email" id="nsAdminEmail" placeholder="gestao.nome@educacao.sp.gov.br" /></div>
       <div id="nsErrorMsg" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:8px;"></div>
       <p style="font-size:0.8rem; color:var(--muted);">Senha aleatória gerada automaticamente (troca obrigatória no 1º acesso).</p>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
@@ -259,7 +267,7 @@
       <button type="button" id="tabBtnLabels" class="hidden" onclick="switchTab('labels')">🏷️ Etiquetas & QR Code</button>
       <button type="button" id="tabBtnCards" class="hidden" onclick="switchTab('cards')">🪪 Carteirinhas</button>
       <button type="button" id="tabBtnLogs" class="hidden" onclick="switchTab('logs')">🛡️ Log de Auditoria (12m)</button>
-      <button type="button" id="tabBtnAdmin" class="hidden" onclick="switchTab('admin')">⚙️ Administração (Gestão/PROATI)</button>
+      <button type="button" id="tabBtnAdmin" class="hidden" onclick="switchTab('admin')">⚙️ Administração (Gestão / Apoio Tech)</button>
     </nav>
 
     <div class="container">
@@ -474,7 +482,7 @@
           </div>
           <div class="grid-2" style="margin-top:12px; padding-top:12px; border-top:1px dashed var(--border);">
             <div>
-              <label>🏛️ Logo Secretaria da Educação (SEDUC-SP)</label>
+              <label>🏛️ Logo Secretaria da Educação (Rodapé)</label>
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <input type="file" id="seducLogoInput" accept="image/*" onchange="uploadInstitutionalLogo(event, 'seduc')" />
                 <button type="button" class="btn btn-outline btn-sm" onclick="removeInstitutionalLogo('seduc')">🗑️ Remover SEDUC</button>
@@ -482,7 +490,7 @@
               </div>
             </div>
             <div>
-              <label>🚀 Logo Sala do Futuro</label>
+              <label>🚀 Logo Sala do Futuro (Rodapé)</label>
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <input type="file" id="salaFuturoLogoInput" accept="image/*" onchange="uploadInstitutionalLogo(event, 'sala_futuro')" />
                 <button type="button" class="btn btn-outline btn-sm" onclick="removeInstitutionalLogo('sala_futuro')">🗑️ Remover Sala do Futuro</button>
@@ -522,8 +530,16 @@
           </div>
           <div class="grid-4" style="margin:12px 0;">
             <div><label>Nome Completo *</label><input type="text" id="usrName" placeholder="Ex: Prof. Maria Oliveira" /></div>
-            <div><label>E-mail SEDUC *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
-            <div><label>Função</label><select id="usrRole" onchange="toggleNewUserClassPicker()"><option value="professor">Professor (@prof)</option><option value="administrativo">Administrativo (@educacao)</option><option value="gestao">Gestão Escolar</option><option value="proati">PROATI (Admin)</option></select></div>
+            <div><label>E-mail Institucional *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
+            <div>
+              <label>Função</label>
+              <select id="usrRole" onchange="toggleNewUserClassPicker()">
+                <option value="professor">Professor (@prof)</option>
+                <option value="administrativo">Administrativo (@educacao)</option>
+                <option value="gestao">Gestão Escolar</option>
+                <option value="proati">Apoio Tech / Coord. Tech (Admin)</option>
+              </select>
+            </div>
             <div><label>Senha Aleatória 1º Acesso</label><input type="text" id="usrTempPwd" readonly style="background:#f8fafc; font-weight:700;" /></div>
           </div>
 
@@ -535,7 +551,7 @@
           <button type="button" class="btn btn-primary" onclick="addUser()">+ Incluir Professor / Usuário</button>
 
           <div class="import-box">
-            <h4>📥 Importar CSV ou Planilha Google (Professores e Administrativo)</h4>
+            <h4>📥 Importar CSV ou Planilha Google (Professores, Gestão e Administrativo)</h4>
             <div class="grid-2">
               <div>
                 <label>Arquivo .CSV</label><input type="file" accept=".csv,.txt" onchange="handleUsersCsvUpload(event)" />
@@ -666,7 +682,7 @@
     </div>
 
     <footer class="app-footer no-print">
-      <div><strong>SIGE-Tech SEDUC-SP</strong> • <strong>Versão 19</strong> (<code>v19</code>) • Controle de Equipamentos</div>
+      <div><strong>SIGE-Tech</strong> • <strong>Versão 19</strong> (<code>v19</code>) • Controle de Equipamentos</div>
       <div id="footerSchoolInfo">Supabase PostgreSQL • Sincronização em Tempo Real</div>
     </footer>
   </div>
