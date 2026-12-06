@@ -102,7 +102,7 @@ function saveStateLocalOnly() {
     }));
   } catch (e) {
     if (typeof notify === 'function') {
-      notify('Aviso: armazenamento local cheio; alguns dados podem exigir exportação JSON.', 'warning');
+      notify('Aviso: armazenamento local cheio; utilize Backup JSON.', 'warning');
     }
   }
 }
@@ -146,7 +146,7 @@ function setConnectionStatusUI(online, labelText) {
     pill.textContent = labelText || '● Conectado';
   } else {
     pill.className = 'status-pill status-offline';
-    pill.textContent = labelText || '● Local / Offline';
+    pill.textContent = labelText || '● Modo Local';
   }
 }
 
@@ -182,6 +182,95 @@ async function sbUpsert(table, rows) {
   } catch (e) {
     setConnectionStatusUI(false, '● Pendente Sync');
     return null;
+  }
+}
+
+async function syncSchoolEntitiesToSupabase(school) {
+  if (!hasSupabase() || !school) return;
+  try {
+    await sbRequest('schools', 'POST', [{
+      id: school.id,
+      name: school.name,
+      cie: school.cie,
+      de: school.de,
+      logo_data_url: school.logoDataUrl || ''
+    }]);
+
+    if ((school.users || []).length) {
+      await sbRequest('users', 'POST', school.users.map(u => ({
+        id: u.id,
+        school_id: school.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        password_hash: u.password || '',
+        must_change_password: !!u.mustChangePassword,
+        blocked: !!u.blocked,
+        allowed_class_ids: u.allowedClassIds || []
+      })));
+    }
+
+    if ((school.equipments || []).length) {
+      await sbRequest('equipments', 'POST', school.equipments.map(e => ({
+        id: e.id,
+        school_id: school.id,
+        num: e.num,
+        brand: e.brand,
+        department: e.department,
+        classroom_only: !!e.classroomOnly,
+        patrimonio: e.patrimonio,
+        serial: e.serial,
+        status: e.status,
+        note: e.note || ''
+      })));
+    }
+
+    if ((school.classes || []).length) {
+      await sbRequest('classes', 'POST', school.classes.map(c => ({
+        id: c.id,
+        school_id: school.id,
+        name: c.name,
+        period: c.period || 'Manhã',
+        students: c.students || []
+      })));
+    }
+
+    if ((school.loans || []).length) {
+      await sbRequest('loans', 'POST', school.loans.slice(0, 500).map(l => ({
+        id: l.id,
+        school_id: school.id,
+        loan_date: l.date,
+        period: l.period,
+        class_id: l.classId,
+        class_name: l.className,
+        teacher_name: l.teacherName,
+        student_name: l.studentName,
+        student_ra: l.studentRa || '',
+        equip_id: l.equipId,
+        equip_num: l.equipNum ?? null,
+        equip_brand: l.equipBrand || '',
+        status: l.status,
+        returned_at: l.returnedAt || null,
+        incident_note: l.incidentNote || '',
+        created_at: l.timestamp || new Date().toISOString()
+      })));
+    }
+
+    if ((school.logs || []).length) {
+      await sbRequest('logs', 'POST', school.logs.slice(0, 500).map(lg => ({
+        id: lg.id,
+        school_id: school.id,
+        action: lg.action,
+        equip_id: lg.equipId,
+        student_name: lg.studentName,
+        class_label: lg.classLabel,
+        actor: lg.actor,
+        details: lg.details || '',
+        created_at: lg.timestamp || new Date().toISOString()
+      })));
+    }
+  } catch (e) {
+    // Mantém funcionamento local caso alguma tabela opcional não exista no banco
   }
 }
 
@@ -225,24 +314,20 @@ async function syncFromSupabase(showToast = false) {
       });
 
       const activeSchool = getSchool();
+
       try {
         const remoteUsers = await sbRequest('users', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
         if (Array.isArray(remoteUsers) && remoteUsers.length) {
-          remoteUsers.forEach(ru => {
-            const idx = activeSchool.users.findIndex(u => u.id === ru.id || (ru.email && u.email && u.email.toLowerCase() === ru.email.toLowerCase()));
-            const mapped = {
-              id: ru.id,
-              name: ru.name || ru.email,
-              email: ru.email,
-              role: ru.role || 'professor',
-              password: ru.password_hash ?? '',
-              mustChangePassword: !!ru.must_change_password,
-              blocked: !!ru.blocked,
-              allowedClassIds: Array.isArray(ru.allowed_class_ids) ? ru.allowed_class_ids : []
-            };
-            if (idx >= 0) activeSchool.users[idx] = { ...activeSchool.users[idx], ...mapped };
-            else activeSchool.users.push(mapped);
-          });
+          activeSchool.users = remoteUsers.map(ru => ({
+            id: ru.id,
+            name: ru.name || ru.email,
+            email: ru.email,
+            role: ru.role || 'professor',
+            password: ru.password_hash ?? '',
+            mustChangePassword: !!ru.must_change_password,
+            blocked: !!ru.blocked,
+            allowedClassIds: Array.isArray(ru.allowed_class_ids) ? ru.allowed_class_ids : []
+          }));
         }
       } catch (e) {}
 
@@ -260,6 +345,59 @@ async function syncFromSupabase(showToast = false) {
             serial: re.serial || '-',
             status: re.status || 'disponivel',
             note: re.note || ''
+          }));
+        }
+      } catch (e) {}
+
+      try {
+        const remoteClasses = await sbRequest('classes', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
+        if (Array.isArray(remoteClasses) && remoteClasses.length) {
+          activeSchool.classes = remoteClasses.map(rc => ({
+            id: rc.id,
+            name: rc.name,
+            period: rc.period || 'Manhã',
+            students: Array.isArray(rc.students) ? rc.students : []
+          }));
+        }
+      } catch (e) {}
+
+      try {
+        const remoteLoans = await sbRequest('loans', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*&order=created_at.desc&limit=500`);
+        if (Array.isArray(remoteLoans) && remoteLoans.length) {
+          activeSchool.loans = remoteLoans.map(rl => ({
+            id: rl.id,
+            timestamp: rl.created_at || new Date().toISOString(),
+            date: rl.loan_date || '',
+            period: rl.period || '1ª Aula',
+            classId: rl.class_id || '',
+            className: rl.class_name || '',
+            teacherName: rl.teacher_name || '',
+            studentKey: String(rl.student_ra || rl.student_name || ''),
+            studentName: rl.student_name || '',
+            studentRa: rl.student_ra || '',
+            callNum: '',
+            equipId: rl.equip_id || '',
+            equipNum: rl.equip_num ?? '',
+            equipBrand: rl.equip_brand || '',
+            status: rl.status || 'devolvido',
+            returnedAt: rl.returned_at || null,
+            incidentNote: rl.incident_note || ''
+          }));
+        }
+      } catch (e) {}
+
+      try {
+        const remoteLogs = await sbRequest('logs', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*&order=created_at.desc&limit=500`);
+        if (Array.isArray(remoteLogs) && remoteLogs.length) {
+          activeSchool.logs = remoteLogs.map(lg => ({
+            id: lg.id,
+            timestamp: lg.created_at || new Date().toISOString(),
+            action: lg.action || 'EVENTO',
+            equipId: lg.equip_id || '-',
+            studentName: lg.student_name || '-',
+            classLabel: lg.class_label || '-',
+            actor: lg.actor || 'Sistema',
+            details: lg.details || ''
           }));
         }
       } catch (e) {}
@@ -283,42 +421,7 @@ async function pushFullSchoolToSupabase() {
   }
   const s = getSchool();
   try {
-    await sbRequest('schools', 'POST', [{
-      id: s.id,
-      name: s.name,
-      cie: s.cie,
-      de: s.de,
-      logo_data_url: s.logoDataUrl || ''
-    }]);
-
-    if ((s.users || []).length) {
-      await sbRequest('users', 'POST', s.users.map(u => ({
-        id: u.id,
-        school_id: s.id,
-        name: u.name,
-        email: u.email,
-        role: u.role,
-        password_hash: u.password || '',
-        must_change_password: !!u.mustChangePassword,
-        blocked: !!u.blocked
-      })));
-    }
-
-    if ((s.equipments || []).length) {
-      await sbRequest('equipments', 'POST', s.equipments.map(e => ({
-        id: e.id,
-        school_id: s.id,
-        num: e.num,
-        brand: e.brand,
-        department: e.department,
-        classroom_only: !!e.classroomOnly,
-        patrimonio: e.patrimonio,
-        serial: e.serial,
-        status: e.status,
-        note: e.note || ''
-      })));
-    }
-
+    await syncSchoolEntitiesToSupabase(s);
     setConnectionStatusUI(true, '● Supabase OK');
     notify('Dados da unidade escolar enviados ao Supabase!', 'success');
   } catch (e) {
@@ -331,7 +434,7 @@ function appendAuditLog(action, equipId, studentName, classLabel, details) {
   const s = getSchool();
   if (!s.logs) s.logs = [];
   const actor = appState.currentUser?.name || appState.currentUser?.email || 'Sistema';
-  s.logs.unshift({
+  const entry = {
     id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
     timestamp: new Date().toISOString(),
     action: action || 'EVENTO',
@@ -340,9 +443,23 @@ function appendAuditLog(action, equipId, studentName, classLabel, details) {
     classLabel: classLabel || '-',
     actor,
     details: details || ''
-  });
+  };
+  s.logs.unshift(entry);
   pruneOldRecords(s);
   saveStateLocalOnly();
+  if (hasSupabase()) {
+    sbUpsert('logs', [{
+      id: entry.id,
+      school_id: s.id,
+      action: entry.action,
+      equip_id: entry.equipId,
+      student_name: entry.studentName,
+      class_label: entry.classLabel,
+      actor: entry.actor,
+      details: entry.details,
+      created_at: entry.timestamp
+    }]);
+  }
 }
 
 function notify(message, type = 'info') {
