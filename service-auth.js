@@ -30,12 +30,15 @@ function refreshNewUserTempPwd() {
 function toggleNewUserClassPicker() {
   const roleEl = document.getElementById('usrRole');
   const box = document.getElementById('newUserClassesWrap');
+  const subjWrap = document.getElementById('newUserSubjectWrap');
   if (!roleEl || !box) return;
   if (roleEl.value === 'professor') {
     box.classList.remove('hidden');
+    if (subjWrap) subjWrap.classList.remove('hidden');
     renderNewUserClassCheckboxes();
   } else {
     box.classList.add('hidden');
+    if (subjWrap) subjWrap.classList.add('hidden');
   }
 }
 
@@ -140,6 +143,7 @@ async function createSchool() {
         name: 'Gestor / Apoio Tech',
         email: adminEmail,
         role: creatorRole,
+        subject: '',
         password: tempPwd,
         mustChangePassword: true,
         blocked: false,
@@ -167,7 +171,8 @@ async function createSchool() {
         role: newSchool.users[0].role,
         password_hash: tempPwd,
         must_change_password: true,
-        blocked: false
+        blocked: false,
+        allowed_class_ids: []
       }]);
     } catch (e) {}
   }
@@ -232,6 +237,7 @@ function handleLogin(ev) {
     name: user.name,
     email: user.email,
     role: user.role,
+    subject: user.subject || '',
     schoolId: school.id,
     allowedClassIds: user.allowedClassIds || []
   };
@@ -300,7 +306,10 @@ async function confirmNewPassword() {
           role: user.role,
           password_hash: user.password,
           must_change_password: false,
-          blocked: !!user.blocked
+          blocked: !!user.blocked,
+          allowed_class_ids: typeof serializeUserAllowedClasses === 'function'
+            ? serializeUserAllowedClasses(user)
+            : (user.allowedClassIds || [])
         }]);
       } catch (e) {}
     }
@@ -335,7 +344,10 @@ function applySchoolBranding() {
   const footerInfo = document.getElementById('footerSchoolInfo');
 
   if (hdrName) hdrName.textContent = `${s.name} • CIE ${s.cie || '-'}`;
-  if (hdrUser && u) hdrUser.textContent = `${u.name || u.email} • ${formatRoleLabel(u.role)}`;
+  if (hdrUser && u) {
+    const subjPart = u.subject ? ` • ${u.subject}` : '';
+    hdrUser.textContent = `${u.name || u.email} • ${formatRoleLabel(u.role)}${subjPart}`;
+  }
   if (hdrLogo) {
     if (s.logoDataUrl) {
       hdrLogo.src = s.logoDataUrl;
@@ -387,6 +399,7 @@ function restoreSavedSessionIfValid() {
       name: user.name,
       email: user.email,
       role: user.role,
+      subject: user.subject || '',
       schoolId: school.id,
       allowedClassIds: user.allowedClassIds || []
     };
