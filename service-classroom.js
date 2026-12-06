@@ -28,6 +28,44 @@ function getAuthorizedClassesForCurrentUser() {
   return filtered.length ? filtered : all;
 }
 
+function syncLoanAndEquipToSb(school, loan, eq) {
+  if (!hasSupabase() || !school) return;
+  if (loan) {
+    sbUpsert('loans', [{
+      id: loan.id,
+      school_id: school.id,
+      loan_date: loan.date,
+      period: loan.period,
+      class_id: loan.classId,
+      class_name: loan.className,
+      teacher_name: loan.teacherName,
+      student_name: loan.studentName,
+      student_ra: loan.studentRa || '',
+      equip_id: loan.equipId,
+      equip_num: loan.equipNum ?? null,
+      equip_brand: loan.equipBrand || '',
+      status: loan.status,
+      returned_at: loan.returnedAt || null,
+      incident_note: loan.incidentNote || '',
+      created_at: loan.timestamp || new Date().toISOString()
+    }]);
+  }
+  if (eq) {
+    sbUpsert('equipments', [{
+      id: eq.id,
+      school_id: school.id,
+      num: eq.num,
+      brand: eq.brand,
+      department: eq.department,
+      classroom_only: !!eq.classroomOnly,
+      patrimonio: eq.patrimonio,
+      serial: eq.serial,
+      status: eq.status,
+      note: eq.note || ''
+    }]);
+  }
+}
+
 function initClassroomTab() {
   const s = getSchool();
   const classes = getAuthorizedClassesForCurrentUser();
@@ -278,6 +316,7 @@ function createLoanRecord(equipId, studentObj) {
   s.loans.unshift(loan);
   appendAuditLog('RETIRADA', eq.id, studentObj.name, `${loan.className} • ${periodVal}`, `Prof: ${teacherVal}`);
   saveStateLocalOnly();
+  syncLoanAndEquipToSb(s, loan, eq);
   renderClassroom();
   notify(`${eq.id} entregue a ${studentObj.name}.`, 'success');
   return true;
@@ -297,6 +336,7 @@ function returnLoanById(loanId) {
 
   appendAuditLog('DEVOLUÇÃO', loan.equipId, loan.studentName, `${loan.className} • ${loan.period}`, 'Devolvido OK');
   saveStateLocalOnly();
+  syncLoanAndEquipToSb(s, loan, eq);
   renderClassroom();
   notify(`Equipamento ${loan.equipId} devolvido por ${loan.studentName}.`, 'success');
 }
@@ -321,6 +361,7 @@ function returnAllPending() {
     const eq = (s.equipments || []).find(e => e.id === loan.equipId);
     if (eq && eq.status === 'em_uso') eq.status = 'disponivel';
     appendAuditLog('DEVOLUÇÃO_LOTE', loan.equipId, loan.studentName, `${loan.className} • ${loan.period}`, 'Devolução em lote');
+    syncLoanAndEquipToSb(s, loan, eq);
   });
 
   saveStateLocalOnly();
@@ -352,16 +393,18 @@ function confirmIncidentModal() {
   }
   const s = getSchool();
   const loan = (s.loans || []).find(l => l.id === incidentContext.loanId);
+  let eq = null;
   if (loan) {
     loan.status = 'devolvido';
     loan.returnedAt = new Date().toISOString();
     loan.incidentNote = note;
-    const eq = (s.equipments || []).find(e => e.id === loan.equipId);
+    eq = (s.equipments || []).find(e => e.id === loan.equipId);
     if (eq) {
       eq.status = 'danificado';
       eq.note = `${note} (${loan.studentName})`;
     }
     appendAuditLog('OCORRÊNCIA', loan.equipId, loan.studentName, `${loan.className} • ${loan.period}`, note);
+    syncLoanAndEquipToSb(s, loan, eq);
   }
   incidentContext = null;
   if (typeof closeModal === 'function') closeModal('incidentModal');
