@@ -58,6 +58,27 @@ function setStudentPhotoByRa(raVal, dataUrl) {
 
 function buildQrSvgMarkup(payloadText, sizePx = 120) {
   const text = String(payloadText || '');
+
+  if (typeof qrcode === 'function') {
+    try {
+      const qr = qrcode(0, 'M');
+      qr.addData(text);
+      qr.make();
+      const count = qr.getModuleCount();
+      let rects = '';
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) {
+            rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#0f172a"/>`;
+          }
+        }
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${count} ${count}" width="${sizePx}" height="${sizePx}" shape-rendering="crispEdges"><rect width="${count}" height="${count}" fill="#ffffff"/>${rects}</svg>`;
+    } catch (e) {
+      // Fallback abaixo caso ocorra algum erro
+    }
+  }
+
   let hash = 2166136261;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
@@ -163,22 +184,25 @@ function initLabelsTab() {
   const s = getSchool();
   const brands = [...new Set(s.equipments.map(e => e.brand).filter(Boolean))];
   const depts = [...new Set(s.equipments.map(e => e.department).filter(Boolean))];
-  document.getElementById('lblBrandFilter').innerHTML = '<option value="ALL">Todas as Marcas</option>' + brands.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
-  document.getElementById('lblDeptFilter').innerHTML = '<option value="ALL">Todos os Departamentos</option>' + depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+  const brandEl = document.getElementById('lblBrandFilter');
+  const deptEl = document.getElementById('lblDeptFilter');
+  if (brandEl) brandEl.innerHTML = '<option value="ALL">Todas as Marcas</option>' + brands.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+  if (deptEl) deptEl.innerHTML = '<option value="ALL">Todos os Departamentos</option>' + depts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
   renderLabels();
 }
 
 function renderLabels() {
   const s = getSchool();
-  const tpl = document.getElementById('lblTemplateSelect').value || 'pimaco21';
-  const brandF = document.getElementById('lblBrandFilter').value || 'ALL';
-  const deptF = document.getElementById('lblDeptFilter').value || 'ALL';
-  const numStart = Math.max(1, Math.min(1000, parseInt(document.getElementById('lblNumStart').value, 10) || 1));
-  const numEnd = Math.max(numStart, Math.min(1000, parseInt(document.getElementById('lblNumEnd').value, 10) || 42));
-  const skipSlots = Math.max(0, Math.min(29, parseInt(document.getElementById('lblSkipSlots').value, 10) || 0));
-  const qSerial = (document.getElementById('lblSerialSearch').value || '').trim().toLowerCase();
+  const tpl = document.getElementById('lblTemplateSelect')?.value || 'pimaco21';
+  const brandF = document.getElementById('lblBrandFilter')?.value || 'ALL';
+  const deptF = document.getElementById('lblDeptFilter')?.value || 'ALL';
+  const numStart = Math.max(1, Math.min(1000, parseInt(document.getElementById('lblNumStart')?.value, 10) || 1));
+  const numEnd = Math.max(numStart, Math.min(1000, parseInt(document.getElementById('lblNumEnd')?.value, 10) || 42));
+  const skipSlots = Math.max(0, Math.min(29, parseInt(document.getElementById('lblSkipSlots')?.value, 10) || 0));
+  const qSerial = (document.getElementById('lblSerialSearch')?.value || '').trim().toLowerCase();
 
   const container = document.getElementById('labelsContainer');
+  if (!container) return;
   container.className = `labels-grid tpl-${tpl}`;
 
   let items = s.equipments.filter(e => {
@@ -225,7 +249,8 @@ function renderLabels() {
   });
 
   container.innerHTML = html;
-  document.getElementById('labelsCountInfo').textContent = `${items.length} etiqueta(s) gerada(s) • ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'v19'} • Modelo: ${tpl}`;
+  const infoEl = document.getElementById('labelsCountInfo');
+  if (infoEl) infoEl.textContent = `${items.length} etiqueta(s) gerada(s) • ${typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'v20'} • Modelo: ${tpl}`;
 }
 
 function updateFolderPhotosStatus() {
@@ -239,7 +264,9 @@ function initCardsTab() {
   const s = getSchool();
   loadStudentPhotosForSchool(s.id);
   const cSel = document.getElementById('cardClassSelect');
-  cSel.innerHTML = '<option value="ALL">Todas as Turmas</option>' + s.classes.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}</option>`).join('');
+  if (cSel) {
+    cSel.innerHTML = '<option value="ALL">Todas as Turmas</option>' + s.classes.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}</option>`).join('');
+  }
   updateFolderPhotosStatus();
   updateInstitutionalLogoStatusUI();
   renderStudentCards();
@@ -307,10 +334,10 @@ function renderStudentCards() {
   const s = getSchool();
   loadStudentPhotosForSchool(s.id);
   const { seduc, salaFuturo } = getInstitutionalLogos(s);
-  const clsF = document.getElementById('cardClassSelect').value || 'ALL';
-  const q = (document.getElementById('cardStudentSearch').value || '').trim().toLowerCase();
-  const year = document.getElementById('cardSchoolYear').value || '2026';
-  const ver = typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'v19';
+  const clsF = document.getElementById('cardClassSelect')?.value || 'ALL';
+  const q = (document.getElementById('cardStudentSearch')?.value || '').trim().toLowerCase();
+  const year = document.getElementById('cardSchoolYear')?.value || '2026';
+  const ver = typeof APP_VERSION !== 'undefined' ? APP_VERSION : 'v20';
 
   const list = [];
   s.classes.forEach(c => {
@@ -331,7 +358,10 @@ function renderStudentCards() {
     salaFuturo ? `<img src="${salaFuturo}" alt="Logo Programa" />` : ''
   ].filter(Boolean).join('');
 
-  document.getElementById('cardsContainer').innerHTML = list.map(st => {
+  const cardsEl = document.getElementById('cardsContainer');
+  if (!cardsEl) return;
+
+  cardsEl.innerHTML = list.map(st => {
     const photoUrl = findStudentPhotoByRa(st.ra);
     const photoBox = photoUrl
       ? `<img class="id-card-photo" src="${photoUrl}" alt="${escapeHtml(st.name || 'Aluno')}" />`
@@ -378,7 +408,8 @@ function renderStudentCards() {
       </div>`;
   }).join('') || '<p style="color:var(--muted);">Nenhum aluno encontrado para os filtros atuais.</p>';
 
-  document.getElementById('cardsCountInfo').textContent = `${list.length} carteirinha(s) (frente e verso) exibida(s) • ${ver}`;
+  const infoEl = document.getElementById('cardsCountInfo');
+  if (infoEl) infoEl.textContent = `${list.length} carteirinha(s) (frente e verso) exibida(s) • ${ver}`;
 }
 
 function uploadSchoolLogo(ev) {
