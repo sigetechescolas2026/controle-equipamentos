@@ -529,6 +529,33 @@
           </div>
           <div class="table-wrap"><table><thead><tr><th>Data/Hora</th><th>Ação</th><th>Equipamento</th><th>Aluno</th><th>Turma/Aula</th><th>Responsável</th><th>Detalhes</th></tr></thead><tbody id="logsTbody"></tbody></table></div>
         </div>
+      </section>
+
+      <section id="tabAdmin" class="hidden">
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Professores & Usuários (CSV)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('equipments')">💻 Equipamentos (CSV / 1-1000)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('classes')">🎓 Turmas & Alunos (CSV SED)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('sync')">🗄️ Banco Supabase & Backup</button>
+        </div>
+
+        <div id="adminSubUsers" class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+            <h3 style="margin:0;">Professores & Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
+            <button type="button" class="btn btn-outline btn-sm" onclick="downloadUsersTemplateCSV()">⬇️ Modelo CSV</button>
+          </div>
+          <div class="grid-5" style="margin-bottom:12px;">
+            <div><label>Nome Completo *</label><input type="text" id="usrName" placeholder="Ex: Prof. Maria Oliveira" /></div>
+            <div><label>E-mail Institucional *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
+            <div>
+              <label>Função</label>
+              <select id="usrRole" onchange="toggleNewUserClassPicker()">
+                <option value="professor">Professor (@prof)</option>
+                <option value="proati">Apoio Tech / Coord. Tech</option>
+                <option value="gestao">Gestão Escolar (@educacao)</option>
+                <option value="administrativo">Administrativo (@educacao)</option>
+              </select>
+            </div>
             <div id="newUserSubjectWrap">
               <label>Cargo / Disciplina</label>
               <select id="usrSubject">
@@ -765,11 +792,11 @@
     </footer>
   </div>
 
-  <script src="service-db.js?v=21"></script>
-  <script src="service-auth.js?v=21"></script>
-  <script src="service-classroom.js?v=21"></script>
-  <script src="service-inventory.js?v=21"></script>
-  <script src="service-media.js?v=21"></script>
+  <script src="service-db.js?v=22"></script>
+  <script src="service-auth.js?v=22"></script>
+  <script src="service-classroom.js?v=22"></script>
+  <script src="service-inventory.js?v=22"></script>
+  <script src="service-media.js?v=22"></script>
   <script>
     window.addEventListener('DOMContentLoaded', async () => {
       if (typeof loadState !== 'function') {
