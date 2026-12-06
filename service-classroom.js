@@ -17,6 +17,10 @@ function getCurrentMonthYm() {
   return getTodayIsoDate().slice(0, 7);
 }
 
+function encodeJsArg(val) {
+  return encodeURIComponent(String(val ?? '')).replace(/'/g, '%27');
+}
+
 function getAuthorizedClassesForCurrentUser() {
   const s = getSchool();
   const all = s.classes || [];
@@ -196,7 +200,7 @@ function renderClassroom() {
   }
 
   tbody.innerHTML = filteredStudents.map((st, idx) => {
-    const callNum = st.callNum || (idx + 1);
+    const callNum = Number(st.callNum) || (idx + 1);
     const stKey = String(st.ra || st.name);
     const activeLoan = sessionLoans.find(l => l.status === 'em_uso' && String(l.studentKey || l.studentRa || l.studentName) === stKey);
     const lastReturned = !activeLoan
@@ -226,7 +230,7 @@ function renderClassroom() {
         brandModelCell = `${escapeHtml(lastReturned.equipBrand || '')} (${escapeHtml(lastReturned.equipId)})`;
         statusBadge = `<span class="badge b-green">🟢 Devolvido OK (${escapeHtml(lastReturned.equipId)})</span>`;
       }
-      actionsHtml = `<button type="button" class="btn btn-primary btn-sm" onclick="assignEquipmentToRow(${idx}, '${encodeURIComponent(st.name)}', '${encodeURIComponent(st.ra || '')}', ${callNum})">📤 Retirar</button>`;
+      actionsHtml = `<button type="button" class="btn btn-primary btn-sm" onclick="assignEquipmentToRow(${idx}, '${encodeJsArg(st.name)}', '${encodeJsArg(st.ra || '')}', ${callNum})">📤 Retirar</button>`;
     }
 
     return `
@@ -269,7 +273,7 @@ function createLoanRecord(equipId, studentObj) {
 
   const eq = (s.equipments || []).find(e =>
     String(e.id).toLowerCase() === String(equipId).trim().toLowerCase() ||
-    String(e.serial || '').toLowerCase() === String(equipId).trim().toLowerCase()
+    (e.serial && e.serial !== '-' && String(e.serial).toLowerCase() === String(equipId).trim().toLowerCase())
   );
   if (!eq) {
     notify(`Equipamento "${equipId}" não encontrado no inventário.`, 'error');
@@ -435,8 +439,14 @@ function handleQuickScan() {
   }
 
   const s = getSchool();
+  const matchedEq = (s.equipments || []).find(e =>
+    String(e.id).toLowerCase() === eqRaw.toLowerCase() ||
+    (e.serial && e.serial !== '-' && String(e.serial).toLowerCase() === eqRaw.toLowerCase())
+  );
+  const resolvedEqId = matchedEq ? matchedEq.id : eqRaw;
+
   const activeLoan = (s.loans || []).find(l =>
-    l.status === 'em_uso' && String(l.equipId).toLowerCase() === eqRaw.toLowerCase()
+    l.status === 'em_uso' && String(l.equipId).toLowerCase() === resolvedEqId.toLowerCase()
   );
 
   if (activeLoan && !stRaw) {
@@ -467,7 +477,7 @@ function handleQuickScan() {
   });
 
   const targetStudent = foundStudent || { name: stRaw.toUpperCase(), ra: stRaw, callNum: '' };
-  if (createLoanRecord(eqRaw, targetStudent)) {
+  if (createLoanRecord(resolvedEqId, targetStudent)) {
     if (eqInp) eqInp.value = '';
     if (stInp) stInp.value = '';
   }
@@ -504,6 +514,7 @@ async function startQrCamera(mode = 'equip') {
 }
 
 function scanQrFrameLoop() {
+  if (!qrStream) return;
   const video = document.getElementById('qrVideo');
   const canvas = document.getElementById('qrCanvas');
   const statusEl = document.getElementById('qrScanStatus');
