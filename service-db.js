@@ -223,6 +223,47 @@ async function syncFromSupabase(showToast = false) {
           if (rs.logo_data_url) local.logoDataUrl = rs.logo_data_url;
         }
       });
+
+      const activeSchool = getSchool();
+      try {
+        const remoteUsers = await sbRequest('users', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
+        if (Array.isArray(remoteUsers) && remoteUsers.length) {
+          remoteUsers.forEach(ru => {
+            const idx = activeSchool.users.findIndex(u => u.id === ru.id || (ru.email && u.email && u.email.toLowerCase() === ru.email.toLowerCase()));
+            const mapped = {
+              id: ru.id,
+              name: ru.name || ru.email,
+              email: ru.email,
+              role: ru.role || 'professor',
+              password: ru.password_hash ?? '',
+              mustChangePassword: !!ru.must_change_password,
+              blocked: !!ru.blocked,
+              allowedClassIds: Array.isArray(ru.allowed_class_ids) ? ru.allowed_class_ids : []
+            };
+            if (idx >= 0) activeSchool.users[idx] = { ...activeSchool.users[idx], ...mapped };
+            else activeSchool.users.push(mapped);
+          });
+        }
+      } catch (e) {}
+
+      try {
+        const remoteEqs = await sbRequest('equipments', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
+        if (Array.isArray(remoteEqs) && remoteEqs.length) {
+          activeSchool.equipments = remoteEqs.map(re => ({
+            id: re.id,
+            num: re.num ?? 1,
+            category: re.category || (re.brand ? re.brand.split(' ')[0] : 'EQUIPAMENTO'),
+            brand: re.brand || 'EQUIPAMENTO',
+            department: re.department || 'SALA DE AULA',
+            classroomOnly: re.classroom_only !== false,
+            patrimonio: re.patrimonio || '-',
+            serial: re.serial || '-',
+            status: re.status || 'disponivel',
+            note: re.note || ''
+          }));
+        }
+      } catch (e) {}
+
       saveStateLocalOnly();
       if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
       if (typeof applySchoolBranding === 'function' && appState.currentUser) applySchoolBranding();
@@ -242,7 +283,7 @@ async function pushFullSchoolToSupabase() {
   }
   const s = getSchool();
   try {
-    await sbUpsert('schools', [{
+    await sbRequest('schools', 'POST', [{
       id: s.id,
       name: s.name,
       cie: s.cie,
@@ -251,7 +292,7 @@ async function pushFullSchoolToSupabase() {
     }]);
 
     if ((s.users || []).length) {
-      await sbUpsert('users', s.users.map(u => ({
+      await sbRequest('users', 'POST', s.users.map(u => ({
         id: u.id,
         school_id: s.id,
         name: u.name,
@@ -264,7 +305,7 @@ async function pushFullSchoolToSupabase() {
     }
 
     if ((s.equipments || []).length) {
-      await sbUpsert('equipments', s.equipments.map(e => ({
+      await sbRequest('equipments', 'POST', s.equipments.map(e => ({
         id: e.id,
         school_id: s.id,
         num: e.num,
@@ -278,8 +319,10 @@ async function pushFullSchoolToSupabase() {
       })));
     }
 
+    setConnectionStatusUI(true, '● Supabase OK');
     notify('Dados da unidade escolar enviados ao Supabase!', 'success');
   } catch (e) {
+    setConnectionStatusUI(false, '● Erro Sync');
     notify(`Erro ao enviar dados: ${e.message}`, 'error');
   }
 }
