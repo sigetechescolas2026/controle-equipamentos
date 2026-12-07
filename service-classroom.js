@@ -1,6 +1,9 @@
 let qrStream = null;
 let qrScanRafId = null;
 let qrScanMode = 'equip';
+let qrBarcodeDetector = null;
+let qrZxingReader = null;
+let classroomModelFilterEan = '';
 let incidentContext = null;
 let replaceContext = null;
 let obsContext = null;
@@ -203,6 +206,36 @@ function getClassroomEquipments() {
   return (s.equipments || []).filter(e => e.classroomOnly !== false);
 }
 
+function clearClassroomEanFilter() {
+  classroomModelFilterEan = '';
+  renderClassroom();
+}
+
+function getAvailableClassroomEquipmentsForCurrentUser() {
+  const classEqs = getClassroomEquipments().filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id));
+  const currUser = appState.currentUser;
+  const isProf = String(currUser?.role || '').toLowerCase() === 'professor';
+  const myId = currUser?.id || '';
+
+  let list = classEqs;
+  if (isProf && myId) {
+    // Protege equipamentos sob custódia de outros docentes; libera o kit do próprio docente + estoque geral
+    list = classEqs.filter(e => !e.assignedTeacherId || e.assignedTeacherId === myId);
+    list.sort((a, b) => {
+      const aMine = a.assignedTeacherId === myId ? 0 : 1;
+      const bMine = b.assignedTeacherId === myId ? 0 : 1;
+      if (aMine !== bMine) return aMine - bMine;
+      return String(a.brand || '').localeCompare(String(b.brand || '')) || (Number(a.num) - Number(b.num));
+    });
+  }
+
+  if (classroomModelFilterEan) {
+    const target = classroomModelFilterEan.toLowerCase();
+    list = list.filter(e => String(e.ean || '').trim().toLowerCase() === target);
+  }
+  return list;
+}
+
 function isEquipmentCurrentlyInUse(equipId) {
   const s = getSchool();
   return (s.loans || []).some(l => l.equipId === equipId && l.status === 'em_uso');
@@ -289,6 +322,37 @@ function renderClassroom() {
   const classEqs = getClassroomEquipments();
   updateClassroomEquipmentStatusBar(classEqs);
 
+  const custodyBanner = document.getElementById('teacherCustodyBanner');
+  if (custodyBanner) {
+    const currUser = appState.currentUser;
+    const isProf = String(currUser?.role || '').toLowerCase() === 'professor';
+    const myKit = (isProf && currUser?.id)
+      ? classEqs.filter(e => e.assignedTeacherId === currUser.id)
+      : [];
+    if (myKit.length) {
+      const availMine = myKit.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id)).length;
+      const previewCodes = myKit.slice(0, 6).map(e => `${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})`).join(', ');
+      const extra = myKit.length > 6 ? ` +${myKit.length - 6}` : '';
+      custodyBanner.classList.remove('hidden');
+      custodyBanner.innerHTML = `<strong>🔑 Seu Kit de Custódia (${myKit.length} aparelho(s) • ${availMine} livre(s)):</strong> ${previewCodes}${extra} <span style="font-size:0.78rem; color:#475569;">(aparecem com ⭐ no topo da lista; estoque geral livre também disponível)</span>`;
+    } else {
+      custodyBanner.classList.add('hidden');
+      custodyBanner.innerHTML = '';
+    }
+  }
+
+  const eanFilterBar = document.getElementById('classroomEanFilterBar');
+  if (eanFilterBar) {
+    if (classroomModelFilterEan) {
+      const sampleEq = classEqs.find(e => String(e.ean || '').trim().toLowerCase() === classroomModelFilterEan.toLowerCase());
+      eanFilterBar.classList.remove('hidden');
+      eanFilterBar.innerHTML = `<span>📊 Filtro EAN ativo: <code>${escapeHtml(classroomModelFilterEan)}</code> (${escapeHtml(sampleEq?.brand || 'Modelo')}) — selecione o Nº exato na linha do aluno.</span><button type="button" class="btn btn-outline btn-sm" onclick="clearClassroomEanFilter()">✖ Limpar Filtro EAN</button>`;
+    } else {
+      eanFilterBar.classList.add('hidden');
+      eanFilterBar.innerHTML = '';
+    }
+  }
+
   const alertBox = document.getElementById('otherTeachersAlert');
   if (alertBox) {
     if (blockedProf) {
@@ -326,7 +390,7 @@ function renderClassroom() {
 
   const sessionLoans = dayClassLoans.filter(l => l.status === 'em_uso' || lessonsOverlap(l.period, selectedLessons));
 
-  const availableEqs = classEqs.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id));
+  const availableEqs = getAvailableClassroomEquipmentsForCurrentUser();
   const unavailableCount = classEqs.filter(e => ['manutencao', 'danificado', 'desaparecido'].includes(e.status)).length;
 
   const inUseSessionCount = sessionLoans.filter(l => l.status === 'em_uso').length;
@@ -397,7 +461,11 @@ function renderClassroom() {
         <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncident('${escapeHtml(activeLoan.id)}')" title="Registrar avaria / ocorrência">⚠️</button>
       `;
     } else {
-      const opts = availableEqs.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(e.brand)} — ${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})</option>`).join('');
+      const myId = appState.currentUser?.id || '';
+      const opts = availableEqs.map(e => {
+        const kitTag = (myId && e.assignedTeacherId === myId) ? '⭐ [Meu Kit] ' : '';
+        return `<option value="${escapeHtml(e.id)}">${kitTag}${escapeHtml(e.brand)} — ${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})</option>`;
+      }).join('');
       freeEqSelect = opts
         ? `<select id="rowEqSel_${idx}" style="width:auto; min-width:190px; padding:5px 8px; font-size:0.82rem;"><option value="">-- Selecionar --</option>${opts}</select>`
         : '<span style="font-size:0.78rem; color:var(--danger);">Sem saldo livre</span>';
@@ -478,6 +546,10 @@ function createLoanRecord(equipId, studentObj, initialNote = '', customPeriod = 
   }
   if (eq.status !== 'disponivel' || isEquipmentCurrentlyInUse(eq.id)) {
     notify(`Equipamento ${eq.id} não está disponível (status atual: ${eq.status}).`, 'warning');
+    return false;
+  }
+  if (isProfRole && eq.assignedTeacherId && eq.assignedTeacherId !== appState.currentUser?.id) {
+    notify(`Equipamento ${eq.id} está sob custódia de ${eq.assignedTeacherName || 'outro(a) docente'}.`, 'error');
     return false;
   }
 
@@ -780,49 +852,59 @@ function handleQuickScan() {
     String(e.id).toLowerCase() === eqRaw.toLowerCase() ||
     (e.serial && e.serial !== '-' && String(e.serial).toLowerCase() === eqRaw.toLowerCase())
   );
-  const resolvedEqId = matchedEq ? matchedEq.id : eqRaw;
 
-  const activeLoan = (s.loans || []).find(l =>
-    l.status === 'em_uso' && String(l.equipId).toLowerCase() === resolvedEqId.toLowerCase()
-  );
-
-  if (activeLoan && !stRaw) {
-    if (obsText) {
-      activeLoan.incidentNote = activeLoan.incidentNote ? `${activeLoan.incidentNote} | ${obsText}` : obsText;
-    }
-    returnLoanById(activeLoan.id);
-    if (eqInp) eqInp.value = '';
-    if (obsInp) obsInp.value = '';
-    return;
-  }
-
-  if (!stRaw) {
-    notify('Informe ou bipe o aluno (RA ou Nº da chamada) para retirar o equipamento.', 'warning');
-    return;
-  }
-
-  const clsId = document.getElementById('clsSelect')?.value || '';
-  const clsObj = (s.classes || []).find(c => c.id === clsId);
-  const students = clsObj?.students || [];
-  const digitsOnly = stRaw.replace(/\D/g, '');
-
-  const foundStudent = students.find((st, idx) => {
-    const callNum = String(st.callNum || (idx + 1));
-    const raDigits = String(st.ra || '').replace(/\D/g, '');
-    return (
-      String(st.ra || '').toLowerCase() === stRaw.toLowerCase() ||
-      (digitsOnly && raDigits && raDigits === digitsOnly) ||
-      callNum === stRaw ||
-      String(st.name || '').toLowerCase().includes(stRaw.toLowerCase())
+  // Se leu um código EAN (comum ao modelo), filtra a lista da sala para confirmar o Nº exato
+  if (!matchedEq) {
+    const eanMatches = (s.equipments || []).filter(e =>
+      e.ean && String(e.ean).trim().toLowerCase() === eqRaw.toLowerCase()
     );
-  });
-
-  const targetStudent = foundStudent || { name: stRaw.toUpperCase(), ra: stRaw, callNum: '' };
-  if (createLoanRecord(resolvedEqId, targetStudent, obsText)) {
-    if (eqInp) eqInp.value = '';
-    if (stInp) stInp.value = '';
-    if (obsInp) obsInp.value = '';
+    if (eanMatches.length) {
+      classroomModelFilterEan = eqRaw;
+      if (eqInp) eqInp.value = '';
+      renderClassroom();
+      notify(`EAN ${eqRaw} reconhecido (${eanMatches[0].brand})! Lista filtrada — selecione o Nº exato na linha do aluno.`, 'info');
+      return;
+    }
   }
+
+  const resolvedEqId = matchedEq ? matchedEq.id : eqRaw;
+function onCameraCodeDetected(rawData) {
+  const raw = String(rawData || '').trim();
+  if (!raw) return;
+  const parsed = parseScannedCode(raw);
+  const statusEl = document.getElementById('qrScanStatus');
+  if (statusEl) statusEl.textContent = `Lido: ${parsed}`;
+
+  if (qrScanMode === 'student') {
+    const inp = document.getElementById('quickStudentInput');
+    if (inp) inp.value = parsed;
+  } else if (qrScanMode === 'singleEan') {
+    const inp = document.getElementById('singleEqEan');
+    if (inp) inp.value = raw;
+    if (typeof onEanInputAutoFill === 'function') onEanInputAutoFill('single');
+  } else if (qrScanMode === 'batchEan') {
+    const inp = document.getElementById('eqEan');
+    if (inp) inp.value = raw;
+    if (typeof onEanInputAutoFill === 'function') onEanInputAutoFill('batch');
+  } else if (qrScanMode === 'custodyTeacher') {
+    const inp = document.getElementById('custodyEqScanInput');
+    if (inp) inp.value = parsed;
+    stopQrCamera();
+    if (typeof handleCustodyQuickScan === 'function') handleCustodyQuickScan();
+    return;
+  } else if (qrScanMode === 'custodyStudentEquip') {
+    const inp = document.getElementById('directEqScanInput');
+    if (inp) inp.value = parsed;
+    stopQrCamera();
+    if (typeof handleDirectEquipScan === 'function') handleDirectEquipScan();
+    return;
+  } else {
+    const inp = document.getElementById('quickEqCode');
+    if (inp) inp.value = parsed;
+  }
+
+  stopQrCamera();
+  notify(`Código lido: ${parsed}`, 'success');
 }
 
 async function startQrCamera(mode = 'equip') {
@@ -833,9 +915,15 @@ async function startQrCamera(mode = 'equip') {
   const video = document.getElementById('qrVideo');
   if (!modal || !video) return;
 
-  if (titleEl) {
-    titleEl.textContent = mode === 'student' ? '🪪 Leitor de QR — Carteirinha do Aluno' : '📷 Leitor de QR — Equipamento';
-  }
+  const titles = {
+    student: '🪪 Leitor de QR — Carteirinha do Aluno',
+    singleEan: '📊 Leitor de Código de Barras (EAN)',
+    batchEan: '📊 Leitor de Código de Barras (EAN do Lote)',
+    custodyTeacher: '🔑 Leitor QR / EAN — Kit do Professor(a)',
+    custodyStudentEquip: '🎓 Leitor QR / EAN — Retirada Direta',
+    equip: '📷 Leitor de QR Code / Código de Barras (EAN)'
+  };
+  if (titleEl) titleEl.textContent = titles[mode] || titles.equip;
   if (statusEl) statusEl.textContent = 'Iniciando câmera...';
   modal.classList.remove('hidden');
 
@@ -844,25 +932,65 @@ async function startQrCamera(mode = 'equip') {
     return;
   }
 
+  qrBarcodeDetector = null;
+  if ('BarcodeDetector' in window) {
+    try {
+      qrBarcodeDetector = new window.BarcodeDetector({
+        formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e']
+      });
+    } catch (e) {
+      qrBarcodeDetector = null;
+    }
+  }
+
+  // Fallback ZXing para navegadores sem BarcodeDetector nativo (ex: Safari/Firefox) quando precisar ler códigos 1D/EAN
+  if (!qrBarcodeDetector && typeof ZXing !== 'undefined' && ZXing.BrowserMultiFormatReader) {
+    try {
+      qrZxingReader = new ZXing.BrowserMultiFormatReader();
+      if (statusEl) statusEl.textContent = 'Aponte a câmera para o QR Code ou Código de Barras (EAN)...';
+      await qrZxingReader.decodeFromConstraints(
+        { video: { facingMode: 'environment' }, audio: false },
+        video,
+        (result) => {
+          if (result && result.getText) {
+            onCameraCodeDetected(result.getText());
+          }
+        }
+      );
+      return;
+    } catch (e) {
+      qrZxingReader = null;
+    }
+  }
+
   try {
     qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     video.srcObject = qrStream;
     await video.play();
-    if (statusEl) statusEl.textContent = 'Aponte a câmera para o QR Code...';
+    if (statusEl) statusEl.textContent = 'Aponte a câmera para o QR Code ou Código de Barras (EAN)...';
     scanQrFrameLoop();
   } catch (e) {
     if (statusEl) statusEl.textContent = 'Permissão de câmera negada ou indisponível.';
   }
 }
 
-function scanQrFrameLoop() {
+async function scanQrFrameLoop() {
   if (!qrStream) return;
   const video = document.getElementById('qrVideo');
   const canvas = document.getElementById('qrCanvas');
-  const statusEl = document.getElementById('qrScanStatus');
   if (!video || !canvas || video.readyState !== video.HAVE_ENOUGH_DATA) {
     qrScanRafId = requestAnimationFrame(scanQrFrameLoop);
     return;
+  }
+
+  if (qrBarcodeDetector) {
+    try {
+      const codes = await qrBarcodeDetector.detect(video);
+      if (codes && codes.length && codes[0].rawValue) {
+        onCameraCodeDetected(codes[0].rawValue);
+        return;
+      }
+    } catch (e) {}
   }
 
   canvas.width = video.videoWidth;
@@ -874,17 +1002,7 @@ function scanQrFrameLoop() {
     const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const code = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: 'dontInvert' });
     if (code && code.data) {
-      const parsed = parseScannedCode(code.data);
-      if (statusEl) statusEl.textContent = `Lido: ${parsed}`;
-      if (qrScanMode === 'student') {
-        const inp = document.getElementById('quickStudentInput');
-        if (inp) inp.value = parsed;
-      } else {
-        const inp = document.getElementById('quickEqCode');
-        if (inp) inp.value = parsed;
-      }
-      stopQrCamera();
-      notify(`QR Code lido: ${parsed}`, 'success');
+      onCameraCodeDetected(code.data);
       return;
     }
   }
@@ -896,6 +1014,10 @@ function stopQrCamera() {
   if (qrScanRafId) {
     cancelAnimationFrame(qrScanRafId);
     qrScanRafId = null;
+  }
+  if (qrZxingReader) {
+    try { qrZxingReader.reset(); } catch (e) {}
+    qrZxingReader = null;
   }
   if (qrStream) {
     qrStream.getTracks().forEach(t => t.stop());
