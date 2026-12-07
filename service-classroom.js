@@ -484,6 +484,8 @@ function renderClassroom() {
       freeEqSelect = opts
         ? `<select id="rowEqSel_${idx}" style="width:auto; min-width:190px; padding:5px 8px; font-size:0.82rem;"><option value="">-- Selecionar --</option>${opts}</select>`
         : `<span style="font-size:0.78rem; color:var(--danger);">${emptyEqMsg}</span>`;
+      if (lastLoan && lastLoan.status === 'devolvido') {
+        const obsHtml = lastLoan.incidentNote
           ? `<div style="font-size:0.74rem; color:#475569; margin-top:3px;">📝 ${escapeHtml(lastLoan.incidentNote)}</div>`
           : '';
         statusBadge = `<span class="badge b-green">🟢 Devolvido OK (${escapeHtml(lastLoan.period || periodLabel)})</span>${obsHtml}`;
