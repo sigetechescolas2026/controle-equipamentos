@@ -141,7 +141,7 @@ function renderLoginSchoolOptions() {
   const schools = (appState.schools || []).filter(s => s && !isFictitiousSchool(s));
 
   if (!schools.length) {
-    sel.innerHTML = `<option value="${SYSTEM_ADMIN_SCHOOL_ID}">⚙️ Acesso Inicial — Administrador Geral</option>`;
+    sel.innerHTML = `<option value="${SYSTEM_ADMIN_SCHOOL_ID}">⚙️ Acesso Inicial — Administrador Geral (admin)</option>`;
     sel.value = SYSTEM_ADMIN_SCHOOL_ID;
     if (noSchoolBanner) noSchoolBanner.classList.remove('hidden');
     onLoginSchoolChange();
@@ -164,13 +164,16 @@ function renderLoginSchoolOptions() {
 function onLoginSchoolChange() {
   const sel = document.getElementById('loginSchoolSelect');
   const badge = document.getElementById('loginSchoolBadge');
+  const hint = document.getElementById('loginSuperAdminHint');
   if (!sel) return;
 
   if (sel.value === SYSTEM_ADMIN_SCHOOL_ID) {
-    if (badge) badge.textContent = 'Administração Central do Sistema • Acesso restrito';
+    if (badge) badge.textContent = 'Administração Central do Sistema • Usuário padrão: admin';
+    if (hint) hint.classList.remove('hidden');
     return;
   }
 
+  if (hint) hint.classList.add('hidden');
   const school = (appState.schools || []).find(s => s.id === sel.value);
   if (school && badge) {
     badge.textContent = `CIE: ${school.cie || '-'} • ${school.de || 'Rede Escolar'}`;
@@ -179,7 +182,11 @@ function onLoginSchoolChange() {
 
 function switchAuthTab(tabName) {
   hideAuthFeedback();
-  document.getElementById('loginForm')?.classList.remove('hidden');
+  const isLogin = tabName === 'login';
+  document.getElementById('tabAuthLogin')?.classList.toggle('active', isLogin);
+  document.getElementById('tabAuthRegister')?.classList.toggle('active', !isLogin);
+  document.getElementById('loginForm')?.classList.toggle('hidden', !isLogin);
+  document.getElementById('registerForm')?.classList.toggle('hidden', isLogin);
 }
 
 function renderRoleSpecificLoginScreen() {
@@ -189,7 +196,7 @@ function renderRoleSpecificLoginScreen() {
   loginOverlay.classList.remove('hidden');
   appWrapper.classList.add('hidden');
   renderLoginSchoolOptions();
-  hideAuthFeedback();
+  switchAuthTab('login');
 }
 
 function renderAuthenticatedWorkspace() {
@@ -309,7 +316,7 @@ function renderSchoolSelector() {
 
 async function handleSchoolSwitch(newSchoolId) {
   if (!isSuperAdmin()) {
-    notify('Apenas o Administrador Geral pode alternar entre unidades escolares.', 'warning');
+    notify('Apenas o Administrador Geral (admin) pode alternar entre unidades escolares.', 'warning');
     renderSchoolSelector();
     return;
   }
@@ -360,7 +367,7 @@ async function handleLoginSubmit(event) {
 
     const validPwd = await verifyPasswordMatch(pwd, String(currentSa.password || DEFAULT_SUPER_ADMIN_PWD));
     if (!validUser || !validPwd) {
-      showAuthFeedback('Credenciais inválidas para o Administrador Geral.');
+      showAuthFeedback('Credenciais inválidas para o Administrador Geral (admin).');
       return;
     }
 
@@ -371,7 +378,7 @@ async function handleLoginSubmit(event) {
       document.getElementById('firstAccessNewPwd').value = '';
       document.getElementById('firstAccessConfirmPwd').value = '';
       const titleEl = document.getElementById('firstAccessModalTitle');
-      if (titleEl) titleEl.textContent = '🔐 Alteração Obrigatória da Senha do Administrador Geral';
+      if (titleEl) titleEl.textContent = '🔐 Alteração Obrigatória da Senha do Administrador Geral (admin)';
       document.getElementById('firstAccessModal')?.classList.remove('hidden');
       return;
     }
@@ -398,7 +405,7 @@ async function handleLoginSubmit(event) {
 
   const school = (appState.schools || []).find(s => s.id === schoolId && !isFictitiousSchool(s));
   if (!school) {
-    showAuthFeedback('Nenhuma Unidade Escolar selecionada. Entre como Administrador Geral para cadastrar a escola.');
+    showAuthFeedback('Nenhuma Unidade Escolar selecionada. Entre como Administrador Geral (admin) para cadastrar a escola.');
     return;
   }
 
@@ -408,7 +415,7 @@ async function handleLoginSubmit(event) {
 
   const user = (school.users || []).find(u => String(u.email || '').trim().toLowerCase() === email);
   if (!user) {
-    showAuthFeedback('E-mail não cadastrado nesta Unidade Escolar. Solicite o cadastro ao Usuário Master da escola.');
+    showAuthFeedback('E-mail não cadastrado nesta Unidade Escolar. Use a aba "Primeiro Acesso / Cadastro".');
     return;
   }
   if (user.blocked) {
@@ -544,6 +551,83 @@ async function saveFirstAccessPassword() {
   await completeUserLogin(school, loggedUser);
 }
 
+async function handlePublicRegisterSubmit(event) {
+  event.preventDefault();
+  hideAuthFeedback();
+
+  const schoolId = document.getElementById('loginSchoolSelect')?.value;
+  if (!schoolId || schoolId === SYSTEM_ADMIN_SCHOOL_ID) {
+    showAuthFeedback('Selecione uma Unidade Escolar válida no topo antes de criar um cadastro.');
+    return;
+  }
+
+  const school = (appState.schools || []).find(s => s.id === schoolId && !isFictitiousSchool(s));
+  if (!school) {
+    showAuthFeedback('Selecione uma Unidade Escolar válida.');
+    return;
+  }
+
+  const name = (document.getElementById('regName')?.value || '').trim();
+  const email = (document.getElementById('regEmail')?.value || '').trim().toLowerCase();
+  const subject = (document.getElementById('regSubject')?.value || '').trim();
+  const roleRaw = (document.getElementById('regRole')?.value || 'professor').trim().toLowerCase();
+  const role = PUBLIC_ROLES.has(roleRaw) ? roleRaw : 'professor';
+  const pwd = (document.getElementById('regPassword')?.value || '').trim();
+
+  if (!name || !email || pwd.length < 4) {
+    showAuthFeedback('Preencha nome completo, e-mail válido e senha com no mínimo 4 caracteres.');
+    return;
+  }
+
+  if (hasSupabase()) {
+    await syncSchoolUsersFromSupabase(school.id);
+  }
+
+  const exists = (school.users || []).some(u => String(u.email || '').trim().toLowerCase() === email);
+  if (exists) {
+    showAuthFeedback('Este e-mail já possui cadastro nesta escola. Faça login ou aguarde liberação do Master.');
+    return;
+  }
+
+  const hashedRegPwd = await hashPasswordSha256(pwd);
+  const newUser = {
+    id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    name,
+    email,
+    subject,
+    role,
+    password: hashedRegPwd,
+    mustChangePassword: false,
+    blocked: false,
+    allowedClassIds: []
+  };
+
+  school.users.push(newUser);
+  saveStateLocalOnly();
+
+  if (hasSupabase()) {
+    await sbUpsert('users', [{
+      id: newUser.id,
+      school_id: school.id,
+      name: newUser.name,
+      email: newUser.email,
+      role: newUser.role,
+      password_hash: newUser.password,
+      must_change_password: false,
+      blocked: false,
+      allowed_class_ids: serializeUserAllowedClasses(newUser)
+    }]);
+  }
+
+  showAuthFeedback('Cadastro criado! Solicite ao Usuário Master da escola o vínculo de suas turmas para liberar o uso.', true);
+  document.getElementById('registerForm')?.reset();
+  setTimeout(() => {
+    switchAuthTab('login');
+    const loginEmailEl = document.getElementById('loginEmail');
+    if (loginEmailEl) loginEmailEl.value = email;
+  }, 1600);
+}
+
 function handleLogout() {
   if (appState.currentUser && getSchool().id) {
     appendAuditLog('LOGOUT', '-', appState.currentUser.name, getSchool().name, 'Encerramento de sessão');
@@ -555,7 +639,7 @@ function handleLogout() {
 
 function openNewSchoolModal(editSchoolId = '') {
   if (!isSuperAdmin()) {
-    notify('Somente o Administrador Geral pode cadastrar ou editar Unidades Escolares.', 'error');
+    notify('Somente o Administrador Geral (admin) pode cadastrar ou editar Unidades Escolares.', 'error');
     return;
   }
   const modal = document.getElementById('newSchoolModal');
@@ -608,7 +692,7 @@ function openNewSchoolModal(editSchoolId = '') {
 
 async function saveNewSchool() {
   if (!isSuperAdmin()) {
-    notify('Apenas o Administrador Geral pode cadastrar Unidades Escolares.', 'error');
+    notify('Apenas o Administrador Geral (admin) pode cadastrar Unidades Escolares.', 'error');
     return;
   }
 
@@ -745,7 +829,7 @@ async function saveNewSchool() {
 
 function openDeleteSchoolModal(schoolId) {
   if (!isSuperAdmin()) {
-    notify('Somente o Administrador Geral pode excluir Unidades Escolares.', 'error');
+    notify('Somente o Administrador Geral (admin) pode excluir Unidades Escolares.', 'error');
     return;
   }
   const target = (appState.schools || []).find(s => s.id === schoolId && !isFictitiousSchool(s));
@@ -758,7 +842,7 @@ function openDeleteSchoolModal(schoolId) {
   const modal = document.getElementById('deleteSchoolConfirmModal');
 
   if (descEl) {
-    descEl.innerHTML = `Você está prestes a <strong>EXCLUIR DEFINITIVAMENTE</strong> a unidade escolar <strong>${escapeHtml(target.name)}</strong> (CIE: <strong>${escapeHtml(target.cie)}</strong>), incluindo todos os seus usuários, turmas, equipamentos, empréstimos e logs.<br/><br/>Para confirmar, digite exatamente o código CIE <strong>${escapeHtml(target.cie)}</strong> abaixo e informe a senha do Administrador Geral:`;
+    descEl.innerHTML = `Você está prestes a <strong>EXCLUIR DEFINITIVAMENTE</strong> a unidade escolar <strong>${escapeHtml(target.name)}</strong> (CIE: <strong>${escapeHtml(target.cie)}</strong>), incluindo todos os seus usuários, turmas, equipamentos, empréstimos e logs.<br/><br/>Para confirmar, digite exatamente o código CIE <strong>${escapeHtml(target.cie)}</strong> abaixo e informe a senha do Administrador Geral (<code>admin</code>):`;
   }
   if (confirmNameInp) confirmNameInp.value = '';
   if (adminPwdInp) adminPwdInp.value = '';
@@ -786,7 +870,7 @@ async function confirmDeleteSchool() {
   }
   const validDelPwd = await verifyPasswordMatch(typedAdminPwd, String(sa.password || DEFAULT_SUPER_ADMIN_PWD));
   if (!validDelPwd) {
-    notify('Senha do Administrador Geral incorreta.', 'error');
+    notify('Senha do Administrador Geral (admin) incorreta.', 'error');
     return;
   }
 
