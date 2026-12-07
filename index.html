@@ -3,65 +3,926 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Login - Sistema</title>
+  <meta name="theme-color" content="#0b3b6e" />
+  <title>SIGE-Tech | Gestão de Equipamentos Escolares</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon-app.svg" />
   <link rel="stylesheet" href="./style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <div class="card">
-    <h1>Entrar</h1>
-    <p class="subtitulo">Acesse sua conta para continuar</p>
+  <div id="toastContainer" class="toast-container"></div>
 
-    <form id="form-login">
-      <div class="campo">
-        <label for="email">E-mail</label>
-        <input type="email" id="email" placeholder="seu@email.com" required />
+  <!-- ==================== TELA DE LOGIN / CADASTRO ==================== -->
+  <div id="loginScreen" class="auth-overlay">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="./icon-app.svg" alt="SIGE-Tech" class="auth-logo" />
+        <div>
+          <h1>SIGE-Tech</h1>
+          <p>Gestão de Equipamentos Tecnológicos Escolares</p>
+        </div>
       </div>
-      <div class="campo">
-        <label for="senha">Senha</label>
-        <input type="password" id="senha" placeholder="••••••••" required />
-      </div>
-      <button type="submit" id="btn-entrar">Entrar</button>
-    </form>
 
-    <div class="links">
-      <a href="./recuperar-senha.html">Esqueci minha senha</a>
+      <div id="loginNoSchoolBanner" class="alert-banner info hidden">
+        Nenhuma Unidade Escolar cadastrada ainda. Entre com o <strong>Administrador Geral (admin)</strong> para cadastrar a primeira escola.
+      </div>
+
+      <div class="form-group">
+        <label for="loginSchoolSelect">Unidade Escolar / Acesso</label>
+        <select id="loginSchoolSelect" onchange="onLoginSchoolChange()"></select>
+        <small id="loginSchoolBadge" class="field-hint"></small>
+      </div>
+
+      <div id="loginSuperAdminHint" class="alert-banner warning hidden">
+        Acesso Central: usuário padrão <strong>admin</strong> (senha inicial <code>Admin@2026</code> se ainda não alterada).
+      </div>
+
+      <div class="auth-tabs">
+        <button type="button" id="tabAuthLogin" class="auth-tab active" onclick="switchAuthTab('login')">Entrar</button>
+        <button type="button" id="tabAuthRegister" class="auth-tab" onclick="switchAuthTab('register')">Primeiro Cadastro</button>
+      </div>
+
+      <div id="authFeedbackBox" class="auth-feedback hidden"></div>
+
+      <!-- Formulário de Login -->
+      <form id="loginForm" onsubmit="handleLoginSubmit(event)">
+        <div class="form-group">
+          <label for="loginEmail">E-mail institucional ou Usuário</label>
+          <input type="text" id="loginEmail" placeholder="seu.email@prof.educacao.sp.gov.br ou admin" required />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Senha</label>
+          <input type="password" id="loginPassword" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Acessar Sistema</button>
+        <div class="auth-footer-links">
+          <button type="button" class="btn-link" onclick="openPasswordResetModal()">Esqueci minha senha / Recuperar acesso</button>
+        </div>
+      </form>
+
+      <!-- Formulário de Autocadastro Público -->
+      <form id="registerForm" class="hidden" onsubmit="handlePublicRegisterSubmit(event)">
+        <div class="form-group">
+          <label for="regName">Nome Completo</label>
+          <input type="text" id="regName" placeholder="Ex: Maria Oliveira" required />
+        </div>
+        <div class="form-group">
+          <label for="regEmail">E-mail Institucional</label>
+          <input type="email" id="regEmail" placeholder="maria@prof.educacao.sp.gov.br" required />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="regRole">Função</label>
+            <select id="regRole">
+              <option value="professor">Professor(a)</option>
+              <option value="proati">PROATI / Tecnologia</option>
+              <option value="gestao">Apoio Escolar</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="regSubject">Disciplina / Área</label>
+            <input type="text" id="regSubject" placeholder="Ex: Matemática" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="regPassword">Crie uma Senha (mín. 4 caracteres)</label>
+          <input type="password" id="regPassword" minlength="4" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Criar Cadastro</button>
+      </form>
     </div>
-
-    <div id="mensagem" class="mensagem"></div>
   </div>
 
-  <script src="./config.js"></script>
+  <!-- ==================== WORKSPACE AUTENTICADO ==================== -->
+  <div id="appWrapper" class="app-wrapper hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <img id="headerSchoolLogo" src="" alt="Brasão" class="school-logo hidden" />
+        <div id="headerSchoolLogoPlaceholder" class="school-logo-placeholder">🏫</div>
+        <div class="school-header-info">
+          <div class="school-selector-row">
+            <select id="schoolSelector" class="school-select" onchange="handleSchoolSwitch(this.value)"></select>
+          </div>
+          <h2 id="headerSchoolName">SIGE-Tech</h2>
+          <span id="headerSchoolMeta">Rede Escolar</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span id="connStatus" class="status-pill status-offline">● Conectando...</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="syncFromSupabase(true)" title="Sincronizar com Supabase">🔄 Sincronizar</button>
+        <div class="user-chip">
+          <strong id="currentUserName">Usuário</strong>
+          <small id="currentUserRoleLabel">Perfil</small>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm" onclick="handleLogout()">Sair</button>
+      </div>
+    </header>
+
+    <nav class="main-nav">
+      <button type="button" class="nav-btn active" data-view="dashboard" onclick="switchView('dashboard')">📊 Painel Geral</button>
+      <button type="button" class="nav-btn" data-view="loans" onclick="switchView('loans')">🔄 Empréstimos</button>
+      <button type="button" class="nav-btn" data-view="inventory" onclick="switchView('inventory')">💻 Inventário</button>
+      <button type="button" class="nav-btn" data-view="classes" onclick="switchView('classes')">🎓 Turmas & Alunos</button>
+      <button type="button" class="nav-btn" data-view="reports" onclick="switchView('reports')">📄 Relatórios & Logs</button>
+      <button type="button" id="navBtnAdmin" class="nav-btn" data-view="admin" onclick="switchView('admin')">⚙️ Administração</button>
+    </nav>
+
+    <main class="main-content">
+      <div id="teacherClassRestrictionBanner" class="alert-banner info hidden">
+        Você está operando com perfil docente/apoio: visualize e registre empréstimos apenas nas turmas vinculadas ao seu cadastro.
+      </div>
+
+      <!-- ==================== ABA 1: DASHBOARD ==================== -->
+      <section id="view-dashboard" class="view-section active">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Total de Equipamentos</span>
+            <strong id="kpiTotal" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi-card kpi-green">
+            <span class="kpi-label">Disponíveis</span>
+            <strong id="kpiDisp" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi-card kpi-amber">
+            <span class="kpi-label">Em Uso (Emprestados)</span>
+            <strong id="kpiEmp" class="kpi-value">0</strong>
+          </div>
+          <div class="kpi-card kpi-red">
+            <span class="kpi-label">Em Manutenção</span>
+            <strong id="kpiManut" class="kpi-value">0</strong>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Mapa em Tempo Real dos Equipamentos</h3>
+          </div>
+          <div id="dashEquipGrid" class="equip-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== ABA 2: EMPRÉSTIMOS ==================== -->
+      <section id="view-loans" class="view-section">
+        <div class="two-col-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>📤 Registrar Retirada de Equipamento</h3>
+            </div>
+            <form onsubmit="registerLoan(event)">
+              <div class="form-group">
+                <label for="loanTargetMode">Modalidade de Retirada</label>
+                <select id="loanTargetMode" onchange="onLoanTargetModeChange()">
+                  <option value="aluno">🎓 Empréstimo para Aluno (Uso em Aula)</option>
+                  <option value="professor">👩‍🏫 Entrega / Vínculo para Professor(a)</option>
+                </select>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-group">
+                  <label for="loanDate">Data</label>
+                  <input type="date" id="loanDate" required />
+                </div>
+                <div class="form-group">
+                  <label for="loanPeriod">Aula / Período</label>
+                  <select id="loanPeriod">
+                    <option value="1ª Aula">1ª Aula</option>
+                    <option value="2ª Aula">2ª Aula</option>
+                    <option value="3ª Aula">3ª Aula</option>
+                    <option value="4ª Aula">4ª Aula</option>
+                    <option value="5ª Aula">5ª Aula</option>
+                    <option value="6ª Aula">6ª Aula</option>
+                    <option value="7ª Aula">7ª Aula</option>
+                    <option value="8ª Aula">8ª Aula</option>
+                    <option value="9ª Aula">9ª Aula</option>
+                    <option value="Integral / Uso Contínuo">Integral / Uso Contínuo</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Campos Aluno -->
+              <div id="loanStudentFieldsWrap">
+                <div class="form-group">
+                  <label for="loanClassSelect">Turma</label>
+                  <select id="loanClassSelect" onchange="onLoanClassChange()"></select>
+                </div>
+                <div class="form-group">
+                  <label for="loanStudentSelect">Estudante</label>
+                  <select id="loanStudentSelect" onchange="onLoanClassChange()"></select>
+                  <small id="loanStudentActiveInfo" class="field-hint"></small>
+                </div>
+              </div>
+
+              <!-- Campos Professor -->
+              <div id="loanTeacherFieldsWrap" class="hidden">
+                <div class="form-group">
+                  <label for="loanBorrowerTeacherSelect">Professor(a) Responsável</label>
+                  <select id="loanBorrowerTeacherSelect" onchange="onLoanBorrowerTeacherChange()"></select>
+                  <small id="loanBorrowerTeacherInfo" class="field-hint"></small>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="loanEquipSelect">Equipamento Disponível</label>
+                <select id="loanEquipSelect" required></select>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block">Confirmar Retirada</button>
+            </form>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3 id="activeLoansPanelTitle">⏳ Empréstimos Ativos (Aguardando Devolução)</h3>
+              <p id="activeLoansPanelHint" class="panel-hint">Cada aluno pode retirar apenas 1 equipamento por vez.</p>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Data/Aula</th>
+                    <th>Equipamento</th>
+                    <th>Beneficiário</th>
+                    <th>Turma/Resp.</th>
+                    <th>Ação</th>
+                  </tr>
+                </thead>
+                <tbody id="activeLoansTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ABA 3: INVENTÁRIO ==================== -->
+      <section id="view-inventory" class="view-section">
+        <div class="panel admin-only-control">
+          <div class="panel-header">
+            <h3>➕ Cadastrar Novo Equipamento</h3>
+          </div>
+          <form id="equipForm" onsubmit="addEquipment(event)">
+            <div class="form-row-3">
+              <div class="form-group">
+                <label for="eqCategorySelect">Categoria</label>
+                <select id="eqCategorySelect" onchange="onEquipCategoryChange()">
+                  <option value="NOTEBOOK">Notebook / Chromebook</option>
+                  <option value="TABLET">Tablet</option>
+                  <option value="SMARTPHONE">Smartphone</option>
+                  <option value="DESKTOP">Desktop / PC</option>
+                  <option value="PROJETOR">Projetor / DataShow</option>
+                  <option value="OUTRO">Outro Equipamento</option>
+                </select>
+              </div>
+              <div id="eqCustomCategoryWrap" class="form-group hidden">
+                <label for="eqCustomCategory">Especifique a Categoria</label>
+                <input type="text" id="eqCustomCategory" placeholder="Ex: LOUSA DIGITAL" />
+              </div>
+              <div class="form-group">
+                <label for="eqBrand">Marca e Modelo</label>
+                <input type="text" id="eqBrand" placeholder="Ex: POSITIVO N4340 / SAMSUNG TAB A9" required />
+              </div>
+              <div class="form-group">
+                <label for="eqUsageMode">Destinação de Uso</label>
+                <select id="eqUsageMode" onchange="onEquipUsageModeChange()">
+                  <option value="sala">Uso Pedagógico (Sala de Aula)</option>
+                  <option value="setor">Uso Administrativo / Setor</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row-4">
+              <div id="eqDeptWrap" class="form-group hidden">
+                <label for="eqDepartment">Setor</label>
+                <input type="text" id="eqDepartment" placeholder="Ex: SECRETARIA / COORDENAÇÃO" />
+              </div>
+              <div class="form-group">
+                <label for="eqPatrimonio">Nº Patrimônio</label>
+                <input type="text" id="eqPatrimonio" placeholder="Ex: 0012345" />
+              </div>
+              <div class="form-group">
+                <label for="eqSerial">Nº de Série</label>
+                <input type="text" id="eqSerial" placeholder="Ex: SN987654321" />
+              </div>
+              <div id="eqImeiWrap" class="form-group">
+                <label for="eqImei">IMEI (Tablets/Celulares)</label>
+                <input type="text" id="eqImei" placeholder="Opcional" />
+              </div>
+              <div class="form-group">
+                <label for="eqEan">Código EAN / Barras</label>
+                <input type="text" id="eqEan" placeholder="Opcional" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="eqAssignedTeacherSelect">Vínculo Exclusivo com Docente (Opcional)</label>
+              <select id="eqAssignedTeacherSelect"></select>
+            </div>
+
+            <button type="submit" class="btn btn-primary">💾 Cadastrar Equipamento</button>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>💻 Inventário Completo da Unidade Escolar</h3>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nº</th>
+                  <th>Equipamento</th>
+                  <th>Local / Vínculo</th>
+                  <th>Identificação (Patrimônio / Série / IMEI)</th>
+                  <th>Status</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="inventoryTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ABA 4: TURMAS & ALUNOS ==================== -->
+      <section id="view-classes" class="view-section">
+        <div class="panel admin-only-control">
+          <div class="panel-header">
+            <h3 id="classFormTitle">➕ Cadastrar Nova Turma e Lista de Alunos</h3>
+          </div>
+          <form id="classForm" onsubmit="saveClass(event)">
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="classNameInput">Série / Nome da Turma</label>
+                <input type="text" id="classNameInput" placeholder="Ex: 9º Ano A - Ensino Fundamental" required />
+              </div>
+              <div class="form-group">
+                <label for="classPeriodSelect">Turno</label>
+                <select id="classPeriodSelect">
+                  <option value="Manhã">Manhã</option>
+                  <option value="Tarde">Tarde</option>
+                  <option value="Noite">Noite</option>
+                  <option value="Integral">Integral</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="classStudentsBulk">Lista de Alunos em Lote (Formato: <code>Nº Chamada;Nome Completo;RA</code> — um por linha)</label>
+              <textarea id="classStudentsBulk" rows="6" placeholder="1;ANA CLARA SOUZA;112233445-SP&#10;2;BRUNO HENRIQUE LIMA;998877665-SP"></textarea>
+            </div>
+
+            <div class="btn-row">
+              <button type="submit" id="classFormSubmitBtn" class="btn btn-primary">💾 Salvar Turma e Alunos</button>
+              <button type="button" id="classFormCancelBtn" class="btn btn-outline hidden" onclick="resetClassForm()">Cancelar Edição</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>🎓 Turmas Cadastradas</h3>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Turma</th>
+                  <th>Turno</th>
+                  <th>Qtd. Estudantes</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="classesTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ABA 5: RELATÓRIOS & LOGS ==================== -->
+      <section id="view-reports" class="view-section">
+        <div class="panel">
+          <div class="panel-header">
+            <h3>📄 Relatório de Empréstimos e Devoluções</h3>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary btn-sm" onclick="exportLoansPrintReport()">🖨️ Imprimir Empréstimos</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="exportInventoryPrintReport()">🖨️ Imprimir Inventário</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="exportLogsPrintReport()">🖨️ Imprimir Auditoria</button>
+              <button type="button" class="btn btn-accent btn-sm" onclick="exportLoansCsv()">📥 Exportar CSV</button>
+            </div>
+          </div>
+
+          <div class="form-row-4">
+            <div class="form-group">
+              <label for="repDateStart">Data Inicial</label>
+              <input type="date" id="repDateStart" onchange="renderReports()" />
+            </div>
+            <div class="form-group">
+              <label for="repDateEnd">Data Final</label>
+              <input type="date" id="repDateEnd" onchange="renderReports()" />
+            </div>
+            <div class="form-group">
+              <label for="repStatusFilter">Status</label>
+              <select id="repStatusFilter" onchange="renderReports()">
+                <option value="todos">Todos</option>
+                <option value="emprestado">Em Uso</option>
+                <option value="devolvido">Devolvido</option>
+                <option value="avaria">Com Avaria</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="repSearch">Busca Rápida</label>
+              <input type="text" id="repSearch" placeholder="Aluno, RA, turma, equipamento..." oninput="renderReports()" />
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Data/Aula</th>
+                  <th>Equipamento</th>
+                  <th>Aluno / Professor</th>
+                  <th>Turma / Resp.</th>
+                  <th>Status / Ocorrência</th>
+                  <th>Devolução</th>
+                </tr>
+              </thead>
+              <tbody id="reportsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>🛡️ Trilha de Auditoria (Logs do Sistema)</h3>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Data/Hora</th>
+                  <th>Ação</th>
+                  <th>Equipamento</th>
+                  <th>Usuário/Aluno</th>
+                  <th>Turma/Local</th>
+                  <th>Responsável / Detalhes</th>
+                </tr>
+              </thead>
+              <tbody id="logsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== ABA 6: ADMINISTRAÇÃO ==================== -->
+      <section id="view-admin" class="view-section">
+        <!-- Gestão Multi-Escolas (Super Admin) -->
+        <div id="superAdminSchoolsSection" class="panel hidden">
+          <div class="panel-header">
+            <h3>🏫 Unidades Escolares da Rede (Administrador Geral)</h3>
+            <button type="button" id="btnOpenNewSchoolModal" class="btn btn-primary btn-sm" onclick="openNewSchoolModal()">+ Cadastrar Nova Unidade Escolar</button>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Escola / CIE</th>
+                  <th>Diretoria / Cidade</th>
+                  <th>Contato</th>
+                  <th>Usuário Master</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="schoolsAdminTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="masterOnlySchoolsNotice" class="alert-banner info hidden">
+          Você está logado como <strong>Usuário Master da Escola</strong>. A criação de novas unidades escolares é exclusiva do Administrador Geral (<code>admin</code>).
+        </div>
+
+        <!-- Segurança do Super Admin -->
+        <div id="superAdminSecurityCard" class="panel hidden">
+          <div class="panel-header">
+            <h3>🔐 Segurança do Administrador Geral (Super Admin)</h3>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="cfgSuperAdminEmail">E-mail Institucional do Super Admin</label>
+              <input type="email" id="cfgSuperAdminEmail" />
+            </div>
+            <div class="form-group">
+              <label for="cfgSuperAdminRecoveryKey">Chave de Recuperação Offline (Emergência)</label>
+              <input type="text" id="cfgSuperAdminRecoveryKey" readonly />
+            </div>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-primary btn-sm" onclick="saveSuperAdminSecurityConfig()">💾 Salvar E-mail Super Admin</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="regenerateSuperAdminRecoveryKey()">🔄 Gerar Nova Chave Offline</button>
+          </div>
+        </div>
+
+        <!-- Dados da Unidade Escolar Ativa -->
+        <div class="panel">
+          <div class="panel-header">
+            <h3>🏛️ Identificação e Brasões da Unidade Escolar</h3>
+          </div>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label for="cfgSchoolName">Nome da Escola</label>
+              <input type="text" id="cfgSchoolName" />
+            </div>
+            <div class="form-group">
+              <label for="cfgSchoolCie">Código CIE</label>
+              <input type="text" id="cfgSchoolCie" />
+            </div>
+            <div class="form-group">
+              <label for="cfgSchoolDe">Diretoria de Ensino</label>
+              <input type="text" id="cfgSchoolDe" />
+            </div>
+          </div>
+          <div class="form-row-3">
+            <div class="form-group">
+              <label>Brasão da Escola (Cabeçalho/Relatórios)</label>
+              <input type="file" accept="image/*" onchange="handleSchoolLogoUpload(event)" />
+            </div>
+            <div class="form-group">
+              <label>Logo Secretaria de Educação (Relatórios)</label>
+              <input type="file" accept="image/*" onchange="handleSeducLogoUpload(event)" />
+            </div>
+            <div class="form-group">
+              <label>Logo Sala do Futuro (Relatórios)</label>
+              <input type="file" accept="image/*" onchange="handleSalaFuturoLogoUpload(event)" />
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="saveSchoolConfig()">💾 Salvar Dados da Escola</button>
+        </div>
+
+        <!-- Gestão de Usuários e Permissões de Turmas -->
+        <div class="panel">
+          <div class="panel-header">
+            <h3>👥 Usuários da Escola e Vínculo de Turmas</h3>
+          </div>
+          <form id="userForm" onsubmit="addUser(event)">
+            <div class="form-row-4">
+              <div class="form-group">
+                <label for="usrName">Nome Completo</label>
+                <input type="text" id="usrName" required />
+              </div>
+              <div class="form-group">
+                <label for="usrEmail">E-mail</label>
+                <input type="email" id="usrEmail" required />
+              </div>
+              <div class="form-group">
+                <label for="usrRole">Perfil</label>
+                <select id="usrRole">
+                  <option value="professor">Professor(a)</option>
+                  <option value="proati">PROATI</option>
+                  <option value="coordenador">Coordenador(a)</option>
+                  <option value="vice">Vice-Diretor(a)</option>
+                  <option value="diretor">Diretor(a)</option>
+                  <option value="master">Usuário Master</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="usrSubject">Disciplina / Cargo</label>
+                <input type="text" id="usrSubject" placeholder="Ex: História" />
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="usrPwd">Senha Inicial (padrão: 123456)</label>
+                <input type="text" id="usrPwd" value="123456" />
+              </div>
+              <div class="form-group" style="display:flex; align-items:flex-end;">
+                <button type="submit" class="btn btn-primary">➕ Cadastrar Usuário</button>
+              </div>
+            </div>
+          </form>
+
+          <div class="table-responsive" style="margin-top:16px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Usuário</th>
+                  <th>Perfil</th>
+                  <th>Turmas Autorizadas</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="usersAdminTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Sincronização Supabase, Senha de Edição e Backup -->
+        <div class="panel">
+          <div class="panel-header">
+            <h3>☁️ Conexão Supabase, Segurança de Edição e Backup</h3>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="sbUrl">Supabase Project URL</label>
+              <input type="text" id="sbUrl" />
+            </div>
+            <div class="form-group">
+              <label for="sbKey">Supabase Publishable / Anon Key</label>
+              <input type="text" id="sbKey" />
+            </div>
+          </div>
+          <div class="btn-row" style="margin-bottom:18px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="saveSyncConfig()">💾 Salvar e Testar Conexão Supabase</button>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="editLockPwdInput">Senha Extra de Bloqueio para Exclusões/Alterações (Opcional)</label>
+              <input type="password" id="editLockPwdInput" placeholder="Deixe vazio para desativar" />
+            </div>
+            <div class="form-group" style="display:flex; align-items:flex-end;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="saveEditLockPassword()">🔒 Salvar Senha de Bloqueio</button>
+            </div>
+          </div>
+
+          <hr class="divider" />
+
+          <div class="btn-row">
+            <button type="button" class="btn btn-accent btn-sm" onclick="exportFullBackupJson()">📦 Exportar Backup Completo (JSON)</button>
+            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
+              📂 Restaurar Backup (JSON)
+              <input type="file" accept=".json" style="display:none;" onchange="importFullBackupJson(event)" />
+            </label>
+            <button type="button" class="btn btn-danger btn-sm" onclick="openCleanupOldRecordsModal()">🧹 Limpar Registros (+12 meses)</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== MODAIS DO SISTEMA ==================== -->
+
+  <!-- Modal: Primeiro Acesso (Troca Obrigatória de Senha) -->
+  <div id="firstAccessModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 id="firstAccessModalTitle">🔐 Primeiro Acesso — Defina sua Nova Senha</h3>
+      <p>Por segurança, altere a senha provisória antes de continuar.</p>
+      <div class="form-group">
+        <label for="firstAccessNewPwd">Nova Senha (mínimo 6 caracteres)</label>
+        <input type="password" id="firstAccessNewPwd" minlength="6" />
+      </div>
+      <div class="form-group">
+        <label for="firstAccessConfirmPwd">Confirmar Nova Senha</label>
+        <input type="password" id="firstAccessConfirmPwd" minlength="6" />
+      </div>
+      <button type="button" class="btn btn-primary btn-block" onclick="saveFirstAccessPassword()">Salvar Nova Senha e Entrar</button>
+    </div>
+  </div>
+
+  <!-- Modal: Recuperação de Senha -->
+  <div id="passwordResetModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🔑 Recuperação de Senha</h3>
+        <button type="button" class="modal-close" onclick="closeModal('passwordResetModal')">✕</button>
+      </div>
+      <div class="form-group">
+        <label for="resetTargetMode">Tipo de Conta</label>
+        <select id="resetTargetMode" onchange="onResetModeChange()">
+          <option value="user">Usuário da Unidade Escolar (Professor / Master / Gestão)</option>
+          <option value="super_admin">Administrador Geral (Super Admin)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="resetEmailInput">E-mail Institucional Cadastrado</label>
+        <input type="email" id="resetEmailInput" placeholder="seu@email.com" />
+        <small id="resetEmailHint" class="field-hint"></small>
+      </div>
+      <button type="button" id="btnSendResetEmail" class="btn btn-primary btn-block" onclick="sendPasswordResetEmailSupabase()">📧 Enviar Link de Redefinição (Supabase Auth)</button>
+
+      <div id="resetOfflineKeySection" class="offline-reset-box hidden">
+        <hr class="divider" />
+        <h4>🛡️ Emergência Offline (Chave de Recuperação)</h4>
+        <div class="form-group">
+          <label for="resetOfflineKeyInput">Chave de Recuperação (SIGE-XXXX-XXXX-XXXX)</label>
+          <input type="text" id="resetOfflineKeyInput" placeholder="SIGE-...." />
+        </div>
+        <div class="form-group">
+          <label for="resetOfflineNewPwd">Nova Senha</label>
+          <input type="password" id="resetOfflineNewPwd" minlength="6" />
+        </div>
+        <button type="button" class="btn btn-accent btn-block" onclick="applyOfflineRecoveryKeyReset()">Redefinir com Chave Offline</button>
+      </div>
+
+      <div id="resetModalFeedback" class="auth-feedback hidden" style="margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Nova Senha após clicar no link do Supabase Auth -->
+  <div id="supabaseNewPasswordModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>🔐 Cadastrar Nova Senha (Link Validado)</h3>
+      <p>Digite e confirme sua nova senha de acesso ao SIGE-Tech.</p>
+      <div class="form-group">
+        <label for="sbTokenNewPwd">Nova Senha (mínimo 6 caracteres)</label>
+        <input type="password" id="sbTokenNewPwd" minlength="6" />
+      </div>
+      <div class="form-group">
+        <label for="sbTokenConfirmPwd">Confirmar Nova Senha</label>
+        <input type="password" id="sbTokenConfirmPwd" minlength="6" />
+      </div>
+      <button type="button" class="btn btn-primary btn-block" onclick="confirmSupabaseTokenNewPassword()">Salvar Nova Senha</button>
+    </div>
+  </div>
+
+  <!-- Modal: Devolução / Vistoria de Equipamento -->
+  <div id="returnModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>📥 Confirmar Devolução de Equipamento</h3>
+        <button type="button" class="modal-close" onclick="closeModal('returnModal')">✕</button>
+      </div>
+      <p id="returnModalInfo" style="margin-bottom:12px;"></p>
+      <div class="form-group">
+        <label for="returnConditionSelect">Estado na Vistoria</label>
+        <select id="returnConditionSelect">
+          <option value="ok">✅ Em perfeitas condições (Liberar para uso)</option>
+          <option value="avaria">⚠️ Com avaria / defeito (Enviar para Manutenção)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="returnIncidentNote">Observação / Descrição da Avaria (obrigatório se houver avaria)</label>
+        <textarea id="returnIncidentNote" rows="3" placeholder="Descreva o estado do equipamento..."></textarea>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" onclick="confirmReturnEquip()">Confirmar Devolução</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal('returnModal')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Cadastrar / Editar Unidade Escolar -->
+  <div id="newSchoolModal" class="modal-backdrop hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="newSchoolModalTitle">🏫 Cadastrar Nova Unidade Escolar</h3>
+        <button type="button" class="modal-close" onclick="closeModal('newSchoolModal')">✕</button>
+      </div>
+      <input type="hidden" id="editSchoolIdInput" />
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="newSchoolName">Nome da Unidade Escolar *</label>
+          <input type="text" id="newSchoolName" placeholder="Ex: E.E. Prof. Carlos Resende" required />
+        </div>
+        <div class="form-group">
+          <label for="newSchoolCie">Código CIE *</label>
+          <input type="text" id="newSchoolCie" placeholder="Ex: 123456" required />
+        </div>
+      </div>
+      <div class="form-row-2">
+        <div class="form-group">
+          <label for="newSchoolDe">Diretoria de Ensino *</label>
+          <input type="text" id="newSchoolDe" placeholder="Ex: D.E. Região Sul 2" required />
+        </div>
+        <div class="form-group">
+          <label for="newSchoolCity">Município</label>
+          <input type="text" id="newSchoolCity" placeholder="Ex: São Paulo" />
+        </div>
+      </div>
+      <div class="form-row-3">
+        <div class="form-group">
+          <label for="newSchoolAddress">Endereço</label>
+          <input type="text" id="newSchoolAddress" />
+        </div>
+        <div class="form-group">
+          <label for="newSchoolPhone">Telefone</label>
+          <input type="text" id="newSchoolPhone" />
+        </div>
+        <div class="form-group">
+          <label for="newSchoolEmail">E-mail da Escola</label>
+          <input type="email" id="newSchoolEmail" />
+        </div>
+      </div>
+
+      <div id="newSchoolMasterSection">
+        <hr class="divider" />
+        <h4>⭐ Usuário Master Inicial da Escola</h4>
+        <div class="form-row-3">
+          <div class="form-group">
+            <label for="newSchoolMasterName">Nome do Master *</label>
+            <input type="text" id="newSchoolMasterName" />
+          </div>
+          <div class="form-group">
+            <label for="newSchoolMasterEmail">E-mail do Master *</label>
+            <input type="email" id="newSchoolMasterEmail" />
+          </div>
+          <div class="form-group">
+            <label for="newSchoolMasterPwd">Senha Inicial (mín. 6) *</label>
+            <input type="text" id="newSchoolMasterPwd" value="Escola@2026" />
+          </div>
+        </div>
+      </div>
+
+      <div class="btn-row" style="margin-top:16px;">
+        <button type="button" class="btn btn-primary" onclick="saveNewSchool()">💾 Salvar Unidade Escolar</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal('newSchoolModal')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Excluir Unidade Escolar -->
+  <div id="deleteSchoolConfirmModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>⚠️ Excluir Unidade Escolar</h3>
+        <button type="button" class="modal-close" onclick="closeModal('deleteSchoolConfirmModal')">✕</button>
+      </div>
+      <p id="deleteSchoolModalDesc" style="margin-bottom:12px;"></p>
+      <div class="form-group">
+        <label for="deleteSchoolConfirmNameInput">Digite o Código CIE da escola</label>
+        <input type="text" id="deleteSchoolConfirmNameInput" />
+      </div>
+      <div class="form-group">
+        <label for="deleteSchoolAdminPwdInput">Senha do Administrador Geral (admin)</label>
+        <input type="password" id="deleteSchoolAdminPwdInput" />
+      </div>
+      <div class="btn-row">
+        <button type="button" id="confirmDeleteSchoolBtn" class="btn btn-danger" onclick="confirmDeleteSchool()">Excluir Definitivamente</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal('deleteSchoolConfirmModal')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Senha de Bloqueio de Alteração -->
+  <div id="editLockModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🔒 Confirmação de Permissão</h3>
+        <button type="button" class="modal-close" onclick="closeModal('editLockModal')">✕</button>
+      </div>
+      <p>Informe a senha de permissão de alteração configurada pela escola.</p>
+      <div class="form-group">
+        <input type="password" id="editLockVerifyInput" placeholder="Senha de alteração" />
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" onclick="confirmEditLockPassword()">Confirmar</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal('editLockModal')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Limpeza de Registros (+12 meses) -->
+  <div id="cleanupOldRecordsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🧹 Limpeza de Registros Antigos (+12 meses)</h3>
+        <button type="button" class="modal-close" onclick="closeModal('cleanupOldRecordsModal')">✕</button>
+      </div>
+      <p id="cleanupModalDesc" style="margin-bottom:12px;"></p>
+      <div id="cleanupPwdWrap" class="form-group hidden">
+        <label for="cleanupPwdInput">Senha de Permissão de Alteração</label>
+        <input type="password" id="cleanupPwdInput" />
+      </div>
+      <div class="btn-row">
+        <button type="button" id="confirmCleanupBtn" class="btn btn-danger" onclick="confirmCleanupOldRecordsSupabase()">Executar Limpeza</button>
+        <button type="button" class="btn btn-outline" onclick="closeModal('cleanupOldRecordsModal')">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SCRIPTS DO SISTEMA ==================== -->
+  <script src="./service-db.js"></script>
+  <script src="./service-auth.js"></script>
+  <script src="./service-loans.js"></script>
+  <script src="./service-inventory.js"></script>
+  <script src="./service-reports.js"></script>
   <script>
-    const form = document.getElementById('form-login');
-    const btn = document.getElementById('btn-entrar');
-    const msg = document.getElementById('mensagem');
+    window.addEventListener('DOMContentLoaded', async () => {
+      loadState();
+      setLoanDefaultDate();
+      onEquipCategoryChange();
+      onEquipUsageModeChange();
 
-    function exibirMensagem(texto, tipo) {
-      msg.textContent = texto;
-      msg.className = 'mensagem ' + tipo;
-    }
+      // Verifica se o usuário chegou através do link de redefinição de senha do Supabase
+      const hasRecoveryToken = checkUrlForSupabaseRecoveryToken();
 
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      btn.disabled = true;
-      btn.textContent = 'Entrando...';
+      if (hasSupabase()) {
+        await syncFromSupabase(false);
+      }
 
-      const email = document.getElementById('email').value.trim();
-      const password = document.getElementById('senha').value;
-
-      const { data, error } = await supabaseClient.auth.signInWithPassword({
-        email,
-        password
-      });
-
-      btn.disabled = false;
-      btn.textContent = 'Entrar';
-
-      if (error) {
-        exibirMensagem('Erro ao entrar: ' + error.message, 'erro');
+      if (restoreSession()) {
+        renderAuthenticatedWorkspace();
       } else {
-        exibirMensagem('Login realizado com sucesso! Bem-vindo, ' + data.user.email, 'sucesso');
+        renderRoleSpecificLoginScreen();
+      }
+
+      if (hasRecoveryToken) {
+        document.getElementById('supabaseNewPasswordModal')?.classList.remove('hidden');
+      }
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
     });
   </script>
