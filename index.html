@@ -12,7 +12,7 @@
 <body>
   <div id="toastContainer" class="toast-container"></div>
 
-  <!-- ==================== TELA DE LOGIN / CADASTRO ==================== -->
+  <!-- ==================== TELA DE LOGIN ==================== -->
   <div id="loginScreen" class="auth-overlay">
     <div class="auth-card">
       <div class="auth-brand">
@@ -24,7 +24,7 @@
       </div>
 
       <div id="loginNoSchoolBanner" class="alert-banner info hidden">
-        Nenhuma Unidade Escolar cadastrada ainda. Entre com o <strong>Administrador Geral (admin)</strong> para cadastrar a primeira escola.
+        Nenhuma Unidade Escolar cadastrada ainda. Entre como <strong>Administrador Geral</strong> para cadastrar a primeira escola.
       </div>
 
       <div class="form-group">
@@ -33,22 +33,13 @@
         <small id="loginSchoolBadge" class="field-hint"></small>
       </div>
 
-      <div id="loginSuperAdminHint" class="alert-banner warning hidden">
-        Acesso Central: usuário padrão <strong>admin</strong> (senha inicial <code>Admin@2026</code> se ainda não alterada).
-      </div>
-
-      <div class="auth-tabs">
-        <button type="button" id="tabAuthLogin" class="auth-tab active" onclick="switchAuthTab('login')">Entrar</button>
-        <button type="button" id="tabAuthRegister" class="auth-tab" onclick="switchAuthTab('register')">Primeiro Cadastro</button>
-      </div>
-
       <div id="authFeedbackBox" class="auth-feedback hidden"></div>
 
       <!-- Formulário de Login -->
       <form id="loginForm" onsubmit="handleLoginSubmit(event)">
         <div class="form-group">
           <label for="loginEmail">E-mail institucional ou Usuário</label>
-          <input type="text" id="loginEmail" placeholder="seu.email@prof.educacao.sp.gov.br ou admin" required />
+          <input type="text" id="loginEmail" placeholder="seu.email@prof.educacao.sp.gov.br" required />
         </div>
         <div class="form-group">
           <label for="loginPassword">Senha</label>
@@ -58,37 +49,6 @@
         <div class="auth-footer-links">
           <button type="button" class="btn-link" onclick="openPasswordResetModal()">Esqueci minha senha / Recuperar acesso</button>
         </div>
-      </form>
-
-      <!-- Formulário de Autocadastro Público -->
-      <form id="registerForm" class="hidden" onsubmit="handlePublicRegisterSubmit(event)">
-        <div class="form-group">
-          <label for="regName">Nome Completo</label>
-          <input type="text" id="regName" placeholder="Ex: Maria Oliveira" required />
-        </div>
-        <div class="form-group">
-          <label for="regEmail">E-mail Institucional</label>
-          <input type="email" id="regEmail" placeholder="maria@prof.educacao.sp.gov.br" required />
-        </div>
-        <div class="form-row-2">
-          <div class="form-group">
-            <label for="regRole">Função</label>
-            <select id="regRole">
-              <option value="professor">Professor(a)</option>
-              <option value="proati">PROATI / Tecnologia</option>
-              <option value="gestao">Apoio Escolar</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label for="regSubject">Disciplina / Área</label>
-            <input type="text" id="regSubject" placeholder="Ex: Matemática" />
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="regPassword">Crie uma Senha (mín. 4 caracteres)</label>
-          <input type="password" id="regPassword" minlength="4" placeholder="••••••••" required />
-        </div>
-        <button type="submit" class="btn btn-primary btn-block">Criar Cadastro</button>
       </form>
     </div>
   </div>
@@ -500,7 +460,7 @@
         </div>
 
         <div id="masterOnlySchoolsNotice" class="alert-banner info hidden">
-          Você está logado como <strong>Usuário Master da Escola</strong>. A criação de novas unidades escolares é exclusiva do Administrador Geral (<code>admin</code>).
+          Você está logado como <strong>Usuário Master da Escola</strong>. A criação de novas unidades escolares é exclusiva do Administrador Geral.
         </div>
 
         <!-- Segurança do Super Admin -->
@@ -844,7 +804,7 @@
         <input type="text" id="deleteSchoolConfirmNameInput" />
       </div>
       <div class="form-group">
-        <label for="deleteSchoolAdminPwdInput">Senha do Administrador Geral (admin)</label>
+        <label for="deleteSchoolAdminPwdInput">Senha do Administrador Geral</label>
         <input type="password" id="deleteSchoolAdminPwdInput" />
       </div>
       <div class="btn-row">
