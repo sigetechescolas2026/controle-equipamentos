@@ -10,12 +10,45 @@ function formatRoleLabel(role) {
 
 let tempPwdPopupItems = [];
 
+function getLoginSiteUrl() {
+  try {
+    const clean = String(window.location.href || '').split('#')[0].split('?')[0];
+    if (clean && /^https?:\/\//i.test(clean)) return clean;
+  } catch (e) {}
+  return '';
+}
+
+function getSelectedLoginUrlForShare() {
+  const chk = document.getElementById('includeLoginUrlChk');
+  const inp = document.getElementById('tempPwdLoginUrlInput');
+  if (chk && !chk.checked) return '';
+  return String(inp?.value || getLoginSiteUrl() || '').trim();
+}
+
+function buildTempPwdShareMessage() {
+  if (!tempPwdPopupItems.length) return '';
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const schoolLine = s ? `Unidade Escolar: ${s.name}\n` : '';
+  const loginUrl = getSelectedLoginUrlForShare();
+  const urlLine = loginUrl ? `\nSite de Login: ${loginUrl}` : '';
+
+  if (tempPwdPopupItems.length === 1) {
+    const it = tempPwdPopupItems[0];
+    return `${schoolLine}Nome: ${it.name}\nE-mail: ${it.email}\nSenha Provisória (1º Acesso): ${it.password}${urlLine}`;
+  }
+  const listText = tempPwdPopupItems.map(it => `${it.name} | ${it.email} | Senha: ${it.password}`).join('\n');
+  return `${schoolLine}${listText}${urlLine}`;
+}
+
 function openTempPwdPopup(title, subtitle, items) {
   const modal = document.getElementById('tempPwdPopupModal');
   const titleEl = document.getElementById('tempPwdPopupTitle');
   const subEl = document.getElementById('tempPwdPopupSubtitle');
   const bodyEl = document.getElementById('tempPwdPopupBody');
   const csvBtn = document.getElementById('btnDownloadTempPwdCsv');
+  const emailBtn = document.getElementById('btnSendTempPwdEmail');
+  const urlInp = document.getElementById('tempPwdLoginUrlInput');
+  const urlChk = document.getElementById('includeLoginUrlChk');
 
   tempPwdPopupItems = Array.isArray(items) ? items : [];
   if (!modal || !bodyEl || !tempPwdPopupItems.length) return;
@@ -23,6 +56,9 @@ function openTempPwdPopup(title, subtitle, items) {
   if (titleEl) titleEl.textContent = title || '🔑 Senha Provisória de 1º Acesso Gerada';
   if (subEl) subEl.textContent = subtitle || '';
   if (csvBtn) csvBtn.classList.toggle('hidden', tempPwdPopupItems.length <= 1);
+  if (emailBtn) emailBtn.classList.toggle('hidden', tempPwdPopupItems.length !== 1);
+  if (urlInp) urlInp.value = getLoginSiteUrl();
+  if (urlChk) urlChk.checked = true;
 
   if (tempPwdPopupItems.length === 1) {
     const it = tempPwdPopupItems[0];
@@ -58,12 +94,8 @@ function openTempPwdPopup(title, subtitle, items) {
 }
 
 async function copyTempPwdPopupAll() {
-  if (!tempPwdPopupItems.length) return;
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const schoolLine = s ? `Unidade Escolar: ${s.name}\n` : '';
-  const text = tempPwdPopupItems.length === 1
-    ? `${schoolLine}Nome: ${tempPwdPopupItems[0].name}\nE-mail: ${tempPwdPopupItems[0].email}\nSenha Provisória (1º Acesso): ${tempPwdPopupItems[0].password}`
-    : schoolLine + tempPwdPopupItems.map(it => `${it.name} | ${it.email} | Senha: ${it.password}`).join('\n');
+  const text = buildTempPwdShareMessage();
+  if (!text) return;
 
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -76,19 +108,40 @@ async function copyTempPwdPopupAll() {
       document.execCommand('copy');
       ta.remove();
     }
-    notify('Dados de acesso copiados para a área de transferência!', 'success');
+    notify('Dados de acesso e link de login copiados!', 'success');
   } catch (e) {
     notify('Selecione e copie a senha diretamente no pop-up.', 'info');
   }
 }
 
+function sendTempPwdViaWhatsApp() {
+  const text = buildTempPwdShareMessage();
+  if (!text) return;
+  const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(waUrl, '_blank', 'noopener,noreferrer');
+}
+
+function sendTempPwdViaEmail() {
+  if (tempPwdPopupItems.length !== 1) return;
+  const it = tempPwdPopupItems[0];
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const subject = `Acesso SIGE-Tech${s ? ' — ' + s.name : ''}`;
+  const body = buildTempPwdShareMessage();
+  window.location.href = `mailto:${encodeURIComponent(it.email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
 function downloadTempPwdPopupCsv() {
   if (!tempPwdPopupItems.length || typeof triggerDownload !== 'function') return;
-  const header = 'Nome;Email;Funcao;Senha_Provisoria\n';
-  const rows = tempPwdPopupItems.map(it =>
-    [it.name, it.email, it.roleLabel || '', it.password]
-      .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')
-  ).join('\n');
+  const loginUrl = getSelectedLoginUrlForShare();
+  const header = loginUrl
+    ? 'Nome;Email;Funcao;Senha_Provisoria;Site_Login\n'
+    : 'Nome;Email;Funcao;Senha_Provisoria\n';
+  const rows = tempPwdPopupItems.map(it => {
+    const cols = loginUrl
+      ? [it.name, it.email, it.roleLabel || '', it.password, loginUrl]
+      : [it.name, it.email, it.roleLabel || '', it.password];
+    return cols.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';');
+  }).join('\n');
   triggerDownload(header + rows, 'senhas_provisorias_1_acesso.csv', 'text/csv;charset=utf-8;');
 }
 
