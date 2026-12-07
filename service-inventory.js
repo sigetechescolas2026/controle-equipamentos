@@ -1,14 +1,109 @@
 let assocSelectedClassIds = new Set();
 let selectedAdminEquipIds = new Set();
 let invAdminShowAllExpanded = false;
-
-function cleanCsvCell(val) {
-  return String(val ?? '')
-    .replace(/^\uFEFF/, '')
-    .trim()
-    .replace(/^"(.*)"$/, '$1')
-    .replace(/""/g, '"')
+let custodySelectedEquipIds = new Set();
+let directEquipFilterEan = '';
+function buildBrandPrefix(brand, fallback = 'EQ') {
+  const clean = String(brand || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
     .trim();
+  if (!clean) return fallback;
+  const ignore = new Set(['CHROMEBOOK', 'NOTEBOOK', 'NETBOOK', 'TABLET', 'TABLETE', 'CELULAR', 'COMPUTADOR', 'DE', 'DA', 'DO']);
+  const tokens = clean.split(/\s+/).filter(Boolean);
+  const chosen = tokens.find(t => !ignore.has(t) && t.length >= 2) || tokens[0];
+  return chosen.slice(0, 4) || fallback;
+}
+
+function generateUniqueEquipCode(existingList, brand, num, explicitPrefix = '') {
+  const prefix = (explicitPrefix || buildBrandPrefix(brand, 'EQ')).toUpperCase();
+  const pad = String(num).padStart(3, '0');
+  let candidate = `${prefix}-${pad}`;
+  let suffix = 2;
+  while (existingList.some(e => String(e.id).toLowerCase() === candidate.toLowerCase())) {
+    candidate = `${prefix}-${pad}-${suffix}`;
+    suffix++;
+  }
+  return candidate;
+}
+
+function onEanInputAutoFill(target) {
+  const eanId = target === 'batch' ? 'eqEan' : 'singleEqEan';
+  const ean = (document.getElementById(eanId)?.value || '').trim();
+  if (ean.length < 8) return;
+  const s = getSchool();
+  const found = (s.equipments || []).find(e => String(e.ean || '').trim() === ean);
+  if (!found) return;
+
+  if (target === 'batch') {
+    const catEl = document.getElementById('eqCategory');
+    const brandEl = document.getElementById('eqBrand');
+    const prefEl = document.getElementById('eqPrefix');
+    if (catEl && found.category) catEl.value = found.category;
+    if (brandEl && !brandEl.value.trim()) brandEl.value = found.brand || '';
+    if (prefEl && !prefEl.value.trim()) prefEl.value = buildBrandPrefix(found.brand || found.category);
+  } else {
+    const catEl = document.getElementById('singleEqCategory');
+    const brandEl = document.getElementById('singleEqBrand');
+    if (catEl && found.category) {
+      catEl.value = found.category;
+      toggleSingleEquipImeiField();
+    }
+    if (brandEl && !brandEl.value.trim()) brandEl.value = found.brand || '';
+  }
+  notify(`EAN reconhecido! Modelo preenchido: ${found.brand}`, 'info');
+}
+
+function batchCreateEquipments() {
+  const s = getSchool();
+  if (!s.equipments) s.equipments = [];
+  const cat = document.getElementById('eqCategory')?.value || 'CHROMEBOOK';
+  const brand = (document.getElementById('eqBrand')?.value || '').trim() || cat;
+  const rawPrefix = (document.getElementById('eqPrefix')?.value || '').trim().toUpperCase();
+  const prefix = rawPrefix || buildBrandPrefix(brand, 'EQ');
+  const patPrefix = (document.getElementById('eqPatPrefix')?.value || '').trim();
+  const serPrefix = (document.getElementById('eqSerialPrefix')?.value || '').trim();
+  const ean = (document.getElementById('eqEan')?.value || '').trim();
+  const startNum = Math.max(1, Math.min(1000, parseInt(document.getElementById('eqStartNum')?.value, 10) || 1));
+  const endNum = Math.max(startNum, Math.min(1000, parseInt(document.getElementById('eqEndNum')?.value, 10) || startNum));
+
+  let created = 0;
+  for (let n = startNum; n <= endNum; n++) {
+    const pad = String(n).padStart(3, '0');
+    const code = `${prefix}-${pad}`;
+    if (s.equipments.some(e => String(e.id).toLowerCase() === code.toLowerCase())) continue;
+    s.equipments.push({
+      id: code,
+      num: n,
+      category: cat,
+      brand,
+      department: 'SALA DE AULA',
+      classroomOnly: true,
+      patrimonio: patPrefix ? `${patPrefix}${pad}` : '-',
+      serial: serPrefix ? `${serPrefix}${pad}` : '-',
+      imei: '',
+      ean,
+      assignedTeacherId: '',
+      assignedTeacherName: '',
+      status: 'disponivel',
+      note: ''
+    });
+    created++;
+  }
+
+  saveStateLocalOnly();
+  if (hasSupabase() && created) {
+    sbUpsert('equipments', s.equipments.map(e => ({
+      id: e.id, school_id: s.id, num: e.num, brand: e.brand, department: e.department,
+      classroom_only: !!e.classroomOnly, patrimonio: e.patrimonio, serial: e.serial, status: e.status,
+      note: typeof serializeEquipNote === 'function' ? serializeEquipNote(e) : (e.note || '')
+    })));
+  }
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  notify(`${created} equipamento(s) criado(s) em lote (prefixo ${prefix})!`, created ? 'success' : 'warning');
 }
 
 function normalizeHeader(val) {
@@ -690,6 +785,7 @@ async function addSingleEquipment() {
   const rawNum = parseInt(document.getElementById('singleEqNum')?.value, 10);
   const serial = (document.getElementById('singleEqSerial')?.value || '').trim() || '-';
   const patrimonio = (document.getElementById('singleEqPat')?.value || '').trim() || '-';
+  const ean = (document.getElementById('singleEqEan')?.value || '').trim();
   const department = (document.getElementById('singleEqDept')?.value || '').trim() || 'SALA DE AULA';
   const imei = category === 'CELULAR' ? (document.getElementById('singleEqImei')?.value || '').trim() : '';
   const classroomOnly = !!document.getElementById('singleEqClassroomOnly')?.checked;
@@ -703,9 +799,13 @@ async function addSingleEquipment() {
     return;
   }
 
-  const maxNum = s.equipments.reduce((acc, item) => Math.max(acc, parseInt(item.num, 10) || 0), 0);
-  const num = !Number.isNaN(rawNum) && rawNum > 0 ? rawNum : (maxNum + 1);
-  const code = rawCode || `EQ-${String(num).padStart(3, '0')}`;
+  // Numeração independente por marca/modelo quando Nº não for informado
+  const sameBrandItems = s.equipments.filter(item =>
+    String(item.brand || '').trim().toLowerCase() === brand.toLowerCase()
+  );
+  const maxBrandNum = sameBrandItems.reduce((acc, item) => Math.max(acc, parseInt(item.num, 10) || 0), 0);
+  const num = !Number.isNaN(rawNum) && rawNum > 0 ? rawNum : (maxBrandNum + 1);
+  const code = rawCode || generateUniqueEquipCode(s.equipments, brand, num);
 
   if (s.equipments.some(e => String(e.id).toLowerCase() === code.toLowerCase())) {
     notify(`Já existe um equipamento com o código "${code}". Informe outro código.`, 'warning');
@@ -722,12 +822,15 @@ async function addSingleEquipment() {
     patrimonio,
     serial,
     imei,
+    ean,
+    assignedTeacherId: '',
+    assignedTeacherName: '',
     status: 'disponivel',
     note: ''
   };
 
   s.equipments.push(newEquip);
-  appendAuditLog('INCLUSÃO_EQUIP', newEquip.id, '-', newEquip.department, `Tipo: ${category} | Marca: ${brand}${imei ? ' | IMEI: ' + imei : ''}`);
+  appendAuditLog('INCLUSÃO_EQUIP', newEquip.id, '-', newEquip.department, `Tipo: ${category} | Marca: ${brand}${ean ? ' | EAN: ' + ean : ''}${imei ? ' | IMEI: ' + imei : ''}`);
   saveStateLocalOnly();
 
   if (hasSupabase()) {
@@ -745,7 +848,7 @@ async function addSingleEquipment() {
     }]);
   }
 
-  ['singleEqBrand', 'singleEqCode', 'singleEqNum', 'singleEqSerial', 'singleEqPat', 'singleEqImei'].forEach(id => {
+  ['singleEqBrand', 'singleEqCode', 'singleEqNum', 'singleEqSerial', 'singleEqPat', 'singleEqEan', 'singleEqImei'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -753,15 +856,15 @@ async function addSingleEquipment() {
   renderInventoryAdmin();
   renderGeneralInventory();
   if (typeof renderClassroom === 'function') renderClassroom();
-  notify(`Equipamento ${newEquip.id} (${category}) incluído com sucesso!`, 'success');
+  notify(`Equipamento ${newEquip.id} (Nº ${num} • ${category}) incluído com sucesso!`, 'success');
 }
 
 function downloadEquipmentsTemplateCSV() {
   const csv = [
-    'Codigo;Numero;Tipo;Marca_Modelo;Departamento;Sala_Aula;Patrimonio;Numero_Serie;IMEI;Status;Observacao',
-    'CHR-001;1;CHROMEBOOK;SAMSUNG XE310XBA;SALA DE AULA;SIM;PAT-1001;09X09QATC00694J;;disponivel;',
-    'TAB-002;2;TABLETE;MULTILASER M10;SALA DE AULA;SIM;PAT-1002;1PC25A401200217;;disponivel;',
-    'CEL-003;3;CELULAR;SAMSUNG GALAXY A15;SALA DE AULA;SIM;PAT-1003;R9XN801234A;356789012345678;disponivel;'
+    'Codigo;Numero;Tipo;Marca_Modelo;Departamento;Sala_Aula;Patrimonio;Numero_Serie;IMEI;EAN;Status;Observacao',
+    'SAM-001;1;CHROMEBOOK;SAMSUNG XE310XBA;SALA DE AULA;SIM;PAT-1001;09X09QATC00694J;;7892509112233;disponivel;',
+    'MUL-001;1;TABLETE;MULTILASER M10;SALA DE AULA;SIM;PAT-1002;1PC25A401200217;;7899838890123;disponivel;',
+    'CEL-001;1;CELULAR;SAMSUNG GALAXY A15;SALA DE AULA;SIM;PAT-1003;R9XN801234A;356789012345678;7892509134455;disponivel;'
   ].join('\n') + '\n';
   triggerDownload(csv, 'modelo_equipamentos_sige.csv', 'text/csv;charset=utf-8;');
 }
@@ -788,6 +891,7 @@ function handleEquipmentsCsvUpload(ev) {
     let colPat = 4;
     let colSer = 5;
     let colImei = -1;
+    let colEan = -1;
     let colStatus = 6;
     let colClassroom = -1;
     let colNote = -1;
@@ -803,11 +907,12 @@ function handleEquipmentsCsvUpload(ev) {
       const cPat = findColumnIndex(norm, [/patrim/, /^pat$/, /tombo/]);
       const cSer = findColumnIndex(norm, [/n[ºo°.]?\s*(de\s*)?serie/, /numero.*serie/, /serie/, /serial/, /^sn$/]);
       const cImei = findColumnIndex(norm, [/imei/]);
+      const cEan = findColumnIndex(norm, [/^ean/, /barras/, /gtin/]);
       const cStatus = findColumnIndex(norm, [/status/, /situacao/, /estado/]);
       const cRoom = findColumnIndex(norm, [/sala.*aula/, /uso.*sala/, /destino/, /^sala\??$/]);
       const cNote = findColumnIndex(norm, [/obs/, /nota/, /detalhe/]);
 
-      const matches = [cCode, cNum, cType, cBrand, cDept, cPat, cSer, cImei, cStatus].filter(x => x >= 0).length;
+      const matches = [cCode, cNum, cType, cBrand, cDept, cPat, cSer, cImei, cEan, cStatus].filter(x => x >= 0).length;
       if (matches >= 2) {
         headerIdx = i;
         colCode = cCode;
@@ -819,6 +924,7 @@ function handleEquipmentsCsvUpload(ev) {
         colPat = cPat;
         colSer = cSer;
         colImei = cImei;
+        colEan = cEan;
         colStatus = cStatus;
         colClassroom = cRoom;
         colNote = cNote;
@@ -834,7 +940,6 @@ function handleEquipmentsCsvUpload(ev) {
       if (!cols.some(c => c)) return;
       const rawNum = colNum >= 0 ? parseInt(cleanCsvCell(cols[colNum]), 10) : NaN;
       const num = !Number.isNaN(rawNum) ? rawNum : (idx + 1);
-      const code = (colCode >= 0 ? cleanCsvCell(cols[colCode]) : '') || `EQ-${String(num).padStart(3, '0')}`;
 
       const rawType = colType >= 0 ? cleanCsvCell(cols[colType]) : '';
       const brandPart = colBrand >= 0 ? cleanCsvCell(cols[colBrand]) : '';
@@ -845,10 +950,8 @@ function handleEquipmentsCsvUpload(ev) {
       }
       brand = brand || rawType || 'EQUIPAMENTO';
 
-      let category = rawType ? rawType.toUpperCase() : '';
-      if (!category) {
-        const hay = normalizeHeader(brand);
-        if (hay.includes('celul') || hay.includes('smartph') || hay.includes('motorola') || hay.includes('galaxy a') || hay.includes('iphone')) category = 'CELULAR';
+      const explicitCode = colCode >= 0 ? cleanCsvCell(cols[colCode]) : '';
+      const code = explicitCode || generateUniqueEquipCode(list, brand, num);
         else if (hay.includes('chromeb')) category = 'CHROMEBOOK';
         else if (hay.includes('netb')) category = 'NETBOOK';
         else if (hay.includes('noteb')) category = 'NOTEBOOK';
@@ -861,6 +964,7 @@ function handleEquipmentsCsvUpload(ev) {
       const pat = (colPat >= 0 ? cleanCsvCell(cols[colPat]) : '') || '-';
       const ser = (colSer >= 0 ? cleanCsvCell(cols[colSer]) : '') || '-';
       const imei = colImei >= 0 ? cleanCsvCell(cols[colImei]) : '';
+      const ean = colEan >= 0 ? cleanCsvCell(cols[colEan]) : '';
       const note = colNote >= 0 ? cleanCsvCell(cols[colNote]) : '';
 
       const stRaw = normalizeHeader(colStatus >= 0 ? cols[colStatus] : 'disponivel');
@@ -883,6 +987,8 @@ function handleEquipmentsCsvUpload(ev) {
       if (onlyClassroom && !isClassroom) return;
 
       const existingIdx = list.findIndex(x => x.id === code);
+      const prevAssignedId = existingIdx >= 0 ? (list[existingIdx].assignedTeacherId || '') : '';
+      const prevAssignedName = existingIdx >= 0 ? (list[existingIdx].assignedTeacherName || '') : '';
       const item = {
         id: code,
         num,
@@ -893,6 +999,9 @@ function handleEquipmentsCsvUpload(ev) {
         patrimonio: pat,
         serial: ser,
         imei,
+        ean,
+        assignedTeacherId: prevAssignedId,
+        assignedTeacherName: prevAssignedName,
         status,
         note
       };
@@ -927,7 +1036,7 @@ function getFilteredAdminEquipments() {
     const cat = String(e.category || 'EQUIPAMENTO').toUpperCase();
     if (typeF !== 'ALL' && cat !== typeF) return false;
     if (q) {
-      const hay = `${e.id} ${e.num} ${cat} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.imei || ''}`.toLowerCase();
+      const hay = `${e.id} ${e.num} ${cat} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.imei || ''} ${e.ean || ''} ${e.assignedTeacherName || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1075,16 +1184,18 @@ function renderInventoryAdmin() {
     const cat = String(e.category || 'EQUIPAMENTO').toUpperCase();
     const checked = selectedAdminEquipIds.has(e.id) ? 'checked' : '';
     const imeiLine = e.imei ? `<br/><small style="color:var(--primary); font-weight:600;">IMEI: ${escapeHtml(e.imei)}</small>` : '';
+    const eanLine = e.ean ? `<br/><small style="color:#475569;">EAN: ${escapeHtml(e.ean)}</small>` : '';
+    const custodyLine = e.assignedTeacherName ? `<br/><span class="badge b-purple" style="margin-top:2px;">🔑 ${escapeHtml(e.assignedTeacherName)}</span>` : '';
     return `
       <tr>
         <td><input type="checkbox" class="inv-admin-row-chk" style="width:auto;" ${checked} onchange="toggleAdminEquipRow('${escapeHtml(e.id)}', this.checked)" /></td>
         <td><strong>${escapeHtml(e.id)}</strong></td>
         <td>${escapeHtml(e.num)}</td>
         <td><span class="badge b-gray">${escapeHtml(cat)}</span></td>
-        <td>${escapeHtml(e.brand || '-')}</td>
+        <td>${escapeHtml(e.brand || '-')}${custodyLine}</td>
         <td>${escapeHtml(e.department || '-')}</td>
         <td>${e.classroomOnly ? '<span class="badge b-green">Sim</span>' : '<span class="badge b-gray">Não</span>'}</td>
-        <td>Pat: ${escapeHtml(e.patrimonio || '-')}<br/><small>Série: ${escapeHtml(e.serial || '-')}</small>${imeiLine}</td>
+        <td>Pat: ${escapeHtml(e.patrimonio || '-')}<br/><small>Série: ${escapeHtml(e.serial || '-')}</small>${imeiLine}${eanLine}</td>
         <td>${renderEquipStatusBadge(e.status)}</td>
         <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteEquipmentItem('${escapeHtml(e.id)}')">🗑️</button></td>
       </tr>`;
@@ -1151,8 +1262,7 @@ function renderGeneralInventory() {
     if (stF !== 'ALL' && e.status !== stF) return false;
     if (usF === 'CLASSROOM' && !e.classroomOnly) return false;
     if (usF === 'FIXED' && e.classroomOnly) return false;
-    if (brF !== 'ALL' && e.brand !== brF) return false;
-    if (q && !`${e.id} ${e.category || ''} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.imei || ''} ${e.note || ''}`.toLowerCase().includes(q)) return false;
+    if (q && !`${e.id} ${e.category || ''} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.imei || ''} ${e.ean || ''} ${e.assignedTeacherName || ''} ${e.note || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
 
@@ -1160,8 +1270,9 @@ function renderGeneralInventory() {
     const activeLoan = (s.loans || []).find(l => l.equipId === e.id && l.status === 'em_uso');
     const obs = activeLoan
       ? `Em uso por ${escapeHtml(activeLoan.studentName)} (${escapeHtml(activeLoan.className)})`
-      : escapeHtml(e.note || '-');
+      : (e.assignedTeacherName ? `🔑 Sob custódia: ${escapeHtml(e.assignedTeacherName)}${e.note ? ' • ' + escapeHtml(e.note) : ''}` : escapeHtml(e.note || '-'));
     const imeiTxt = e.imei ? ` • IMEI: ${escapeHtml(e.imei)}` : '';
+    const eanTxt = e.ean ? ` • EAN: ${escapeHtml(e.ean)}` : '';
     const catBadge = e.category ? `<span class="badge b-gray" style="margin-right:4px;">${escapeHtml(String(e.category).toUpperCase())}</span>` : '';
     return `
       <tr>
@@ -1169,7 +1280,7 @@ function renderGeneralInventory() {
         <td>${escapeHtml(e.num)}</td>
         <td>${catBadge}${escapeHtml(e.brand || '-')}</td>
         <td>${escapeHtml(e.department || '-')}</td>
-        <td>Pat: ${escapeHtml(e.patrimonio || '-')} • Série: ${escapeHtml(e.serial || '-')}${imeiTxt}</td>
+        <td>Pat: ${escapeHtml(e.patrimonio || '-')} • Série: ${escapeHtml(e.serial || '-')}${imeiTxt}${eanTxt}</td>
         <td>${renderEquipStatusBadge(e.status)}</td>
         <td>${obs}</td>
         <td class="no-print">
@@ -1221,12 +1332,455 @@ function changeEquipmentStatus(eqId, newStatus) {
 
 function exportInventoryCSV() {
   const s = getSchool();
-  const header = 'Codigo;Numero;Tipo;Marca_Modelo;Departamento;Sala_Aula;Patrimonio;Numero_Serie;IMEI;Status;Observacao\n';
+  const header = 'Codigo;Numero;Tipo;Marca_Modelo;Departamento;Sala_Aula;Patrimonio;Numero_Serie;IMEI;EAN;Custodia_Professor;Status;Observacao\n';
   const rows = (s.equipments || []).map(e =>
-    [e.id, e.num, e.category || '', e.brand, e.department, e.classroomOnly ? 'SIM' : 'NAO', e.patrimonio, e.serial, e.imei || '', e.status, (e.note || '').replace(/;/g, ',')]
+    [e.id, e.num, e.category || '', e.brand, e.department, e.classroomOnly ? 'SIM' : 'NAO', e.patrimonio, e.serial, e.imei || '', e.ean || '', e.assignedTeacherName || '', e.status, (e.note || '').replace(/;/g, ',')]
       .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')
   ).join('\n');
   triggerDownload(header + rows, `inventario_${s.cie || 'escola'}.csv`, 'text/csv;charset=utf-8;');
+}
+
+/* ==================== CUSTÓDIA DOCENTE & RETIRADA DIRETA PELA GESTÃO ==================== */
+
+function initCustodyTab() {
+  const s = getSchool();
+  const teachSel = document.getElementById('custodyTeacherSelect');
+  const typeSel = document.getElementById('custodyTypeFilter');
+  const brandSel = document.getElementById('custodyBrandFilter');
+  const classEqs = (s.equipments || []).filter(e => e.classroomOnly !== false);
+
+  if (teachSel) {
+    const prev = teachSel.value;
+    const professors = (s.users || []).filter(u => !u.blocked && String(u.role || '').toLowerCase() === 'professor');
+    if (!professors.length) {
+      teachSel.innerHTML = '<option value="">Nenhum(a) professor(a) ativo(a) cadastrado(a)</option>';
+    } else {
+      teachSel.innerHTML = professors.map(p => {
+        const subj = p.subject ? ` — ${p.subject}` : '';
+        return `<option value="${escapeHtml(p.id)}" ${p.id === prev ? 'selected' : ''}>${escapeHtml(p.name)}${escapeHtml(subj)}</option>`;
+      }).join('');
+      if (!professors.some(p => p.id === teachSel.value)) teachSel.value = professors[0].id;
+    }
+  }
+
+  if (typeSel) {
+    const cur = typeSel.value || 'ALL';
+    const types = [...new Set(classEqs.map(e => String(e.category || 'EQUIPAMENTO').toUpperCase()))].sort();
+    typeSel.innerHTML = '<option value="ALL">Todos os Tipos</option>' + types.map(t => `<option value="${escapeHtml(t)}" ${t === cur ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
+  }
+
+  if (brandSel) {
+    const cur = brandSel.value || 'ALL';
+    const brands = [...new Set(classEqs.map(e => e.brand).filter(Boolean))].sort();
+    brandSel.innerHTML = '<option value="ALL">Todas as Marcas</option>' + brands.map(b => `<option value="${escapeHtml(b)}" ${b === cur ? 'selected' : ''}>${escapeHtml(b)}</option>`).join('');
+  }
+
+  renderCustodyTeacherPanel();
+  initDirectWithdrawalPanel();
+}
+
+function getCustodyAvailableEquips() {
+  const s = getSchool();
+  const typeF = document.getElementById('custodyTypeFilter')?.value || 'ALL';
+  const brandF = document.getElementById('custodyBrandFilter')?.value || 'ALL';
+  const inUseIds = new Set((s.loans || []).filter(l => l.status === 'em_uso').map(l => l.equipId));
+
+  return (s.equipments || []).filter(e => {
+    if (e.classroomOnly === false) return false;
+    if (e.status !== 'disponivel' || inUseIds.has(e.id)) return false;
+    if (e.assignedTeacherId) return false;
+    const cat = String(e.category || 'EQUIPAMENTO').toUpperCase();
+    if (typeF !== 'ALL' && cat !== typeF) return false;
+    if (brandF !== 'ALL' && e.brand !== brandF) return false;
+    return true;
+  });
+}
+
+function updateCustodySelectedBadge() {
+  const badge = document.getElementById('custodySelectedBadge');
+  if (!badge) return;
+  const n = custodySelectedEquipIds.size;
+  badge.textContent = `${n} selecionado(s)`;
+  badge.className = n > 0 ? 'badge b-green' : 'badge b-gray';
+}
+
+function toggleCustodyEquipSelection(eqId, isChecked) {
+  if (isChecked) custodySelectedEquipIds.add(eqId);
+  else custodySelectedEquipIds.delete(eqId);
+  updateCustodySelectedBadge();
+}
+
+function toggleAllCustodyEquips(checkAll) {
+  const list = getCustodyAvailableEquips();
+  list.forEach(e => {
+    if (checkAll) custodySelectedEquipIds.add(e.id);
+    else custodySelectedEquipIds.delete(e.id);
+  });
+  document.querySelectorAll('.custody-eq-chk').forEach(chk => { chk.checked = !!checkAll; });
+  updateCustodySelectedBadge();
+}
+
+function renderCustodyTeacherPanel() {
+  const availBox = document.getElementById('custodyAvailEqList');
+  const activeBox = document.getElementById('custodyActiveTeachersBox');
+  const s = getSchool();
+  const avail = getCustodyAvailableEquips();
+  const availIdSet = new Set(avail.map(e => e.id));
+  Array.from(custodySelectedEquipIds).forEach(id => {
+    if (!availIdSet.has(id)) custodySelectedEquipIds.delete(id);
+  });
+
+  if (availBox) {
+    if (!avail.length) {
+      availBox.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">Nenhum equipamento livre disponível para os filtros selecionados.</span>';
+    } else {
+      availBox.innerHTML = avail.map(e => {
+        const checked = custodySelectedEquipIds.has(e.id) ? 'checked' : '';
+        return `<label class="class-chip"><input type="checkbox" class="custody-eq-chk" value="${escapeHtml(e.id)}" ${checked} onchange="toggleCustodyEquipSelection('${escapeHtml(e.id)}', this.checked)" /> <strong>${escapeHtml(e.id)}</strong> • Nº ${escapeHtml(e.num)} <small style="color:var(--muted);">(${escapeHtml(e.brand)})</small></label>`;
+      }).join('');
+    }
+  }
+  updateCustodySelectedBadge();
+
+  if (activeBox) {
+    const assigned = (s.equipments || []).filter(e => e.assignedTeacherId);
+    if (!assigned.length) {
+      activeBox.innerHTML = '<p style="font-size:0.83rem; color:var(--muted); margin:0;">Nenhum equipamento sob custódia de professores(as) no momento.</p>';
+      return;
+    }
+    const byTeacher = {};
+    assigned.forEach(e => {
+      const tid = e.assignedTeacherId;
+      if (!byTeacher[tid]) {
+        byTeacher[tid] = { teacherId: tid, teacherName: e.assignedTeacherName || 'Professor(a)', items: [] };
+      }
+      byTeacher[tid].items.push(e);
+    });
+
+    activeBox.innerHTML = Object.values(byTeacher).map(grp => `
+      <div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <div><strong>👨‍🏫 ${escapeHtml(grp.teacherName)}</strong> <span class="badge b-purple">${grp.items.length} aparelho(s)</span></div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="unassignAllEquipsFromTeacher('${escapeHtml(grp.teacherId)}')">↩️ Devolver Kit ao Estoque</button>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${grp.items.map(eq => {
+            const inUseTag = eq.status === 'em_uso' ? ' 🟡' : '';
+            return `<span class="badge b-gray" style="display:inline-flex; align-items:center; gap:5px; padding:4px 8px;">
+              <strong>${escapeHtml(eq.id)}</strong> (Nº ${escapeHtml(eq.num)} • ${escapeHtml(eq.brand)})${inUseTag}
+              <button type="button" style="border:none; background:none; color:#dc2626; cursor:pointer; font-weight:800; padding:0 2px;" title="Desvincular este item" onclick="unassignSingleEquipFromTeacher('${escapeHtml(eq.id)}')">✖</button>
+            </span>`;
+          }).join('')}
+        </div>
+      </div>`).join('');
+  }
+}
+
+function handleCustodyQuickScan() {
+  const inp = document.getElementById('custodyEqScanInput');
+  const raw = typeof parseScannedCode === 'function' ? parseScannedCode(inp?.value || '') : String(inp?.value || '').trim();
+  if (!raw) return;
+
+  const avail = getCustodyAvailableEquips();
+  // 1. Tenta código exato ou nº de série
+  let match = avail.find(e =>
+    String(e.id).toLowerCase() === raw.toLowerCase() ||
+    (e.serial && e.serial !== '-' && String(e.serial).toLowerCase() === raw.toLowerCase())
+  );
+
+  // 2. Se for EAN (comum ao modelo), auto-seleciona o próximo aparelho livre ainda não marcado daquele modelo
+  if (!match) {
+    match = avail.find(e =>
+      e.ean && String(e.ean).trim().toLowerCase() === raw.toLowerCase() && !custodySelectedEquipIds.has(e.id)
+    );
+  }
+
+  if (!match) {
+    notify(`Nenhum equipamento livre encontrado para "${raw}".`, 'warning');
+    return;
+  }
+
+  custodySelectedEquipIds.add(match.id);
+  if (inp) inp.value = '';
+  renderCustodyTeacherPanel();
+  notify(`Selecionado para o kit: ${match.id} (Nº ${match.num} • ${match.brand})`, 'success');
+}
+
+async function assignSelectedEquipsToTeacher() {
+  const teachId = document.getElementById('custodyTeacherSelect')?.value || '';
+  if (!teachId) {
+    notify('Selecione um(a) professor(a) responsável.', 'warning');
+    return;
+  }
+  const ids = Array.from(custodySelectedEquipIds);
+  if (!ids.length) {
+    notify('Selecione ao menos um equipamento livre para vincular.', 'warning');
+    return;
+  }
+
+  const s = getSchool();
+  const prof = (s.users || []).find(u => u.id === teachId);
+  if (!prof) return;
+
+  const updatedRows = [];
+  ids.forEach(id => {
+    const eq = (s.equipments || []).find(e => e.id === id);
+    if (!eq || eq.status !== 'disponivel') return;
+    eq.assignedTeacherId = prof.id;
+    eq.assignedTeacherName = prof.name;
+    updatedRows.push({
+      id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+      classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial, status: eq.status,
+      note: serializeEquipNote(eq)
+    });
+  });
+
+  custodySelectedEquipIds.clear();
+  appendAuditLog('CUSTÓDIA_ENTREGA', `${updatedRows.length} item(ns)`, prof.name, 'Gestão → Docente', `Equipamentos: ${updatedRows.map(r => r.id).join(', ')}`);
+  saveStateLocalOnly();
+  if (hasSupabase() && updatedRows.length) await sbUpsert('equipments', updatedRows);
+
+  renderCustodyTeacherPanel();
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  if (typeof renderClassroom === 'function') renderClassroom();
+  notify(`${updatedRows.length} equipamento(s) vinculado(s) a ${prof.name}!`, 'success');
+}
+
+async function unassignSingleEquipFromTeacher(eqId) {
+  const s = getSchool();
+  const eq = (s.equipments || []).find(e => e.id === eqId);
+  if (!eq) return;
+  const oldName = eq.assignedTeacherName || 'Docente';
+  eq.assignedTeacherId = '';
+  eq.assignedTeacherName = '';
+  appendAuditLog('CUSTÓDIA_DEVOLUÇÃO', eq.id, oldName, 'Docente → Estoque', 'Item devolvido ao estoque geral');
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('equipments', [{
+      id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+      classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial, status: eq.status,
+      note: serializeEquipNote(eq)
+    }]);
+  }
+  renderCustodyTeacherPanel();
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  if (typeof renderClassroom === 'function') renderClassroom();
+  notify(`${eq.id} devolvido ao estoque geral.`, 'info');
+}
+
+async function unassignAllEquipsFromTeacher(teacherId) {
+  const s = getSchool();
+  const items = (s.equipments || []).filter(e => e.assignedTeacherId === teacherId);
+  if (!items.length) return;
+  const profName = items[0].assignedTeacherName || 'Docente';
+  const updatedRows = [];
+  items.forEach(eq => {
+    eq.assignedTeacherId = '';
+    eq.assignedTeacherName = '';
+    updatedRows.push({
+      id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+      classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial, status: eq.status,
+      note: serializeEquipNote(eq)
+    });
+  });
+  appendAuditLog('CUSTÓDIA_DEVOLUÇÃO_KIT', `${updatedRows.length} item(ns)`, profName, 'Docente → Estoque', `Kit devolvido: ${updatedRows.map(r => r.id).join(', ')}`);
+  saveStateLocalOnly();
+  if (hasSupabase() && updatedRows.length) await sbUpsert('equipments', updatedRows);
+  renderCustodyTeacherPanel();
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  if (typeof renderClassroom === 'function') renderClassroom();
+  notify(`Kit de ${profName} (${updatedRows.length} item(ns)) devolvido ao estoque geral!`, 'success');
+}
+
+function initDirectWithdrawalPanel() {
+  const s = getSchool();
+  const clsSel = document.getElementById('directClassSelect');
+  const classes = s.classes || [];
+  if (clsSel) {
+    const prev = clsSel.value;
+    clsSel.innerHTML = classes.length
+      ? classes.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === prev ? 'selected' : ''}>${escapeHtml(c.name)}${c.period ? ' (' + escapeHtml(c.period) + ')' : ''}</option>`).join('')
+      : '<option value="">Nenhuma turma cadastrada</option>';
+    if (classes.length && !classes.some(c => c.id === clsSel.value)) clsSel.value = classes[0].id;
+  }
+  onDirectClassChange();
+  renderDirectEquipSelect();
+  renderDirectActiveLoansTable();
+}
+
+function onDirectClassChange() {
+  const s = getSchool();
+  const clsId = document.getElementById('directClassSelect')?.value || '';
+  const stSel = document.getElementById('directStudentSelect');
+  if (!stSel) return;
+  const cls = (s.classes || []).find(c => c.id === clsId);
+  const students = cls?.students || [];
+  stSel.innerHTML = students.length
+    ? '<option value="">-- Selecionar Aluno --</option>' + students.map((st, idx) => {
+        const callNum = st.callNum || (idx + 1);
+        return `<option value="${escapeHtml(st.ra || st.name)}" data-name="${escapeHtml(st.name)}" data-ra="${escapeHtml(st.ra || '')}" data-call="${escapeHtml(callNum)}">${escapeHtml(callNum)}. ${escapeHtml(st.name)}${st.ra ? ' (RA: ' + escapeHtml(st.ra) + ')' : ''}</option>`;
+      }).join('')
+    : '<option value="">Nenhum aluno nesta turma</option>';
+}
+
+function renderDirectEquipSelect(selectedEqId = '') {
+  const s = getSchool();
+  const eqSel = document.getElementById('directEquipSelect');
+  if (!eqSel) return;
+  const inUseIds = new Set((s.loans || []).filter(l => l.status === 'em_uso').map(l => l.equipId));
+  let avail = (s.equipments || []).filter(e => e.classroomOnly !== false && e.status === 'disponivel' && !inUseIds.has(e.id));
+  if (directEquipFilterEan) {
+    avail = avail.filter(e => String(e.ean || '').trim().toLowerCase() === directEquipFilterEan.toLowerCase());
+  }
+  eqSel.innerHTML = avail.length
+    ? '<option value="">-- Selecionar Equipamento Livre --</option>' + avail.map(e => {
+        const cust = e.assignedTeacherName ? ` [Kit ${e.assignedTeacherName}]` : '';
+        return `<option value="${escapeHtml(e.id)}" ${e.id === selectedEqId ? 'selected' : ''}>${escapeHtml(e.brand)} — ${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})${escapeHtml(cust)}</option>`;
+      }).join('')
+    : '<option value="">Sem equipamentos livres</option>';
+}
+
+function handleDirectEquipScan() {
+  const inp = document.getElementById('directEqScanInput');
+  const raw = typeof parseScannedCode === 'function' ? parseScannedCode(inp?.value || '') : String(inp?.value || '').trim();
+  if (!raw) {
+    directEquipFilterEan = '';
+    renderDirectEquipSelect();
+    return;
+  }
+  const s = getSchool();
+  const inUseIds = new Set((s.loans || []).filter(l => l.status === 'em_uso').map(l => l.equipId));
+  const avail = (s.equipments || []).filter(e => e.classroomOnly !== false && e.status === 'disponivel' && !inUseIds.has(e.id));
+
+  const exact = avail.find(e =>
+    String(e.id).toLowerCase() === raw.toLowerCase() ||
+    (e.serial && e.serial !== '-' && String(e.serial).toLowerCase() === raw.toLowerCase())
+  );
+  if (exact) {
+    directEquipFilterEan = '';
+    renderDirectEquipSelect(exact.id);
+    if (inp) inp.value = '';
+    notify(`Equipamento ${exact.id} selecionado!`, 'success');
+    return;
+  }
+
+  const eanMatches = avail.filter(e => e.ean && String(e.ean).trim().toLowerCase() === raw.toLowerCase());
+  if (eanMatches.length) {
+    directEquipFilterEan = raw;
+    renderDirectEquipSelect();
+    if (inp) inp.value = '';
+    notify(`EAN reconhecido (${eanMatches[0].brand})! Lista filtrada — selecione o Nº exato.`, 'info');
+    return;
+  }
+
+  notify(`Nenhum equipamento disponível encontrado para "${raw}".`, 'warning');
+}
+
+function registerDirectStudentWithdrawal() {
+  const s = getSchool();
+  const clsId = document.getElementById('directClassSelect')?.value || '';
+  const stSel = document.getElementById('directStudentSelect');
+  const eqId = document.getElementById('directEquipSelect')?.value || '';
+  const periodVal = document.getElementById('directPeriodSelect')?.value || '1ª Aula';
+  const obsVal = (document.getElementById('directObsInput')?.value || '').trim() || 'Falta do(a) Professor(a)';
+
+  const clsObj = (s.classes || []).find(c => c.id === clsId);
+  const opt = stSel?.options[stSel.selectedIndex];
+  const stName = opt?.dataset?.name || '';
+  const stRa = opt?.dataset?.ra || '';
+  const stCall = opt?.dataset?.call || '';
+
+  if (!clsObj || !stName) {
+    notify('Selecione a turma e o aluno para registrar a retirada direta.', 'warning');
+    return;
+  }
+  if (!eqId) {
+    notify('Selecione um equipamento disponível.', 'warning');
+    return;
+  }
+
+  const eq = (s.equipments || []).find(e => e.id === eqId);
+  const inUse = (s.loans || []).some(l => l.equipId === eqId && l.status === 'em_uso');
+  if (!eq || eq.status !== 'disponivel' || inUse) {
+    notify('Este equipamento não está mais disponível.', 'error');
+    return;
+  }
+
+  const stKey = String(stRa || stName).trim().toLowerCase();
+  const alreadyHas = (s.loans || []).find(l =>
+    l.status === 'em_uso' &&
+    (String(l.studentKey || l.studentRa || l.studentName || '').trim().toLowerCase() === stKey ||
+      String(l.studentName || '').trim().toLowerCase() === stName.toLowerCase())
+  );
+  if (alreadyHas) {
+    notify(`${stName} já possui o equipamento ${alreadyHas.equipId} em uso!`, 'error');
+    return;
+  }
+
+  const mgrName = appState.currentUser?.name || 'Gestão';
+  const teacherLabel = `Gestão (${mgrName}) — Falta de Professor`;
+  const todayIso = typeof getTodayIsoDate === 'function' ? getTodayIsoDate() : new Date().toISOString().slice(0, 10);
+
+  eq.status = 'em_uso';
+  const loan = {
+    id: 'loan_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+    timestamp: new Date().toISOString(),
+    date: todayIso,
+    period: periodVal,
+    classId: clsObj.id,
+    className: `${clsObj.name}${clsObj.period ? ' (' + clsObj.period + ')' : ''}`,
+    teacherName: teacherLabel,
+    studentKey: String(stRa || stName),
+    studentName: stName,
+    studentRa: stRa,
+    callNum: stCall,
+    equipId: eq.id,
+    equipNum: eq.num,
+    equipBrand: eq.brand,
+    status: 'em_uso',
+    returnedAt: null,
+    incidentNote: obsVal
+  };
+
+  s.loans.unshift(loan);
+  appendAuditLog('RETIRADA_DIRETA_GESTÃO', eq.id, stName, `${loan.className} • ${periodVal}`, `${teacherLabel} | ${obsVal}`);
+  saveStateLocalOnly();
+  if (typeof syncLoanAndEquipToSb === 'function') syncLoanAndEquipToSb(s, loan, eq);
+
+  directEquipFilterEan = '';
+  renderCustodyTeacherPanel();
+  renderDirectEquipSelect();
+  renderDirectActiveLoansTable();
+  if (typeof renderLivePosse === 'function') renderLivePosse();
+  notify(`Retirada direta registrada: ${eq.id} para ${stName}!`, 'success');
+}
+
+function renderDirectActiveLoansTable() {
+  const tbody = document.getElementById('directActiveLoansTbody');
+  if (!tbody) return;
+  const s = getSchool();
+  const active = (s.loans || []).filter(l => l.status === 'em_uso');
+  tbody.innerHTML = active.map(l => `
+    <tr>
+      <td>${escapeHtml(l.date || '-')}<br/><small>${escapeHtml(l.period || '-')}</small></td>
+      <td>${escapeHtml(l.className || '-')}</td>
+      <td><strong>${escapeHtml(l.studentName || '-')}</strong>${l.studentRa ? '<br/><small>RA: ' + escapeHtml(l.studentRa) + '</small>' : ''}</td>
+      <td><strong>${escapeHtml(l.equipId)}</strong><br/><small>Nº ${escapeHtml(l.equipNum || '-')} • ${escapeHtml(l.equipBrand || '-')}</small></td>
+      <td>${escapeHtml(l.teacherName || '-')}</td>
+      <td>${escapeHtml(l.incidentNote || '-')}</td>
+      <td><button type="button" class="btn btn-success btn-sm" onclick="returnDirectLoan('${escapeHtml(l.id)}')">✔ Devolver</button></td>
+    </tr>`).join('') || '<tr><td colspan="7" style="text-align:center; color:var(--muted);">Nenhum equipamento em posse de alunos no momento.</td></tr>';
+}
+
+function returnDirectLoan(loanId) {
+  if (typeof returnLoanById === 'function') returnLoanById(loanId);
+  renderCustodyTeacherPanel();
+  renderDirectEquipSelect();
+  renderDirectActiveLoansTable();
+  if (typeof renderLivePosse === 'function') renderLivePosse();
 }
 
 function downloadStudentsTemplateCSV() {
