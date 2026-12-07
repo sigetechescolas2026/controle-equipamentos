@@ -1,8 +1,8 @@
 const STUDENT_PHOTOS_STORAGE_PREFIX = 'SIGE_TECH_STUDENT_PHOTOS_V1_';
 let studentPhotoCache = {};
 let pendingDirectPhotoTarget = null;
-
-function getStudentPhotosKey(schoolId) {
+let selectedStudentCardKeys = new Set();
+let lastVisibleStudentCardKeys = [];
   return `${STUDENT_PHOTOS_STORAGE_PREFIX}${schoolId || 'default'}`;
 }
 
@@ -442,9 +442,13 @@ function renderStudentCards() {
     const classLabel = `${c.name}${c.period ? ' • ' + c.period : ''}`;
     (c.students || []).forEach((st, idx) => {
       if (q && !String(st.name || '').toLowerCase().includes(q) && !String(st.ra || '').toLowerCase().includes(q)) return;
-      list.push({ ...st, callNum: st.callNum || (idx + 1), className: classLabel });
+      const callNum = st.callNum || (idx + 1);
+      const cardKey = `${c.id}__${String(st.ra || st.name || '').trim()}__${callNum}`;
+      list.push({ ...st, callNum, className: classLabel, cardKey });
     });
   });
+
+  lastVisibleStudentCardKeys = list.map(item => item.cardKey);
 
   const schoolHeaderLogoHtml = s.logoDataUrl
     ? `<img src="${s.logoDataUrl}" alt="Logo Escola" style="max-height:8.5mm; max-width:22mm; object-fit:contain; background:#fff; border-radius:3px; padding:1px 2px;" />`
@@ -460,6 +464,8 @@ function renderStudentCards() {
     const encRa = encodeURIComponent(String(st.ra || '')).replace(/'/g, '%27');
     const encName = encodeURIComponent(String(st.name || '')).replace(/'/g, '%27');
     const encClass = encodeURIComponent(String(st.className || '')).replace(/'/g, '%27');
+    const encCardKey = encodeURIComponent(String(st.cardKey || '')).replace(/'/g, '%27');
+    const isChecked = selectedStudentCardKeys.has(st.cardKey);
     const photoBox = photoUrl
       ? `
         <div class="id-card-photo-wrap">
@@ -482,13 +488,149 @@ function renderStudentCards() {
     const qrPayload = `RA:${st.ra}|NOME:${st.name}|TURMA:${st.className}`;
 
     return `
-      <div class="student-id-card">
-        <div class="id-card-header">
-          <div>
-            <div class="id-card-school">${escapeHtml(s.name)}</div>
-            <div class="id-card-subtitle">CIE: ${escapeHtml(s.cie)} • Ano Letivo ${escapeHtml(year)} • ${escapeHtml(ver)}</div>
+      <div class="student-card-pair ${isChecked ? 'is-selected' : ''}" data-card-key="${escapeHtml(st.cardKey)}">
+        <div class="card-select-bar no-print">
+          <label class="card-select-label">
+            <input type="checkbox" class="student-card-chk" value="${escapeHtml(st.cardKey)}" ${isChecked ? 'checked' : ''} onchange="toggleStudentCardSelection('${encCardKey}', this.checked)" />
+            Selecionar — ${escapeHtml(st.name)} (Nº ${escapeHtml(st.callNum)} • ${escapeHtml(st.className)})
+          </label>
+          <button type="button" class="btn btn-outline btn-sm" onclick="printSingleStudentCard('${encCardKey}')">🖨️ Imprimir Individual</button>
+        </div>
+        <div class="student-card-pair-grid">
+          <div class="student-id-card">
+            <div class="id-card-header">
+              <div>
+                <div class="id-card-school">${escapeHtml(s.name)}</div>
+                <div class="id-card-subtitle">CIE: ${escapeHtml(s.cie)} • Ano Letivo ${escapeHtml(year)} • ${escapeHtml(ver)}</div>
+              </div>
+              ${schoolHeaderLogoHtml}
+            </div>
+            <div class="id-card-body">
+              ${photoBox}
+              <div class="id-card-details">
+                <div class="id-card-name">${escapeHtml(st.name)}</div>
+                <div><b>RA:</b> ${escapeHtml(st.ra)}${st.dg ? '-' + escapeHtml(st.dg) : ''} (${escapeHtml(st.uf || 'SP')})</div>
+                <div><b>Turma:</b> ${escapeHtml(st.className)}</div>
+                <div><b>Chamada:</b> Nº ${escapeHtml(st.callNum)}</div>
+              </div>
+              <div class="id-card-qr">${buildQrSvgMarkup(qrPayload, 96)}</div>
+            </div>
+            <div class="id-card-footer">
+              <span>Carteirinha Estudantil — Controle de Equipamentos</span>
+              <div class="id-card-footer-logos">${footerLogosHtml}</div>
+            </div>
           </div>
-          ${schoolHeaderLogoHtml}
+
+          <div class="student-id-card-back">
+            <div class="id-card-back-title">Regras de Utilização dos Equipamentos — ${escapeHtml(s.name)}</div>
+            <ol class="id-card-back-rules">
+              <li>O equipamento é de uso pedagógico exclusivo durante a aula e nas dependências da unidade escolar.</li>
+              <li>É obrigatório conferir o estado físico do aparelho no ato da retirada e comunicá-lo imediatamente ao docente.</li>
+              <li>É proibido alterar configurações do sistema, remover etiquetas patrimoniais ou utilizar para fins ilícitos.</li>
+              <li>O equipamento deve ser devolvido ao final da aula nas mesmas condições em que foi recebido.</li>
+            </ol>
+            <div class="id-card-back-footer">
+              <span>RA: <b>${escapeHtml(st.ra)}${st.dg ? '-' + escapeHtml(st.dg) : ''}</b> • Ano ${escapeHtml(year)}</span>
+              <div class="id-card-footer-logos">${footerLogosHtml}</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }).join('') || '<p style="color:var(--muted);">Nenhum aluno encontrado para os filtros atuais.</p>';
+
+  const countEl = document.getElementById('cardsCountInfo');
+  if (countEl) countEl.textContent = `${list.length} carteirinha(s) (frente e verso) exibida(s) • ${ver}`;
+  updateStudentCardSelectionUI();
+}
+
+function updateStudentCardSelectionUI() {
+  const visibleSet = new Set(lastVisibleStudentCardKeys);
+  const selectedVisibleCount = Array.from(selectedStudentCardKeys).filter(k => visibleSet.has(k)).length;
+
+  const badge = document.getElementById('cardsSelectedBadge');
+  if (badge) {
+    badge.textContent = `${selectedVisibleCount} selecionada(s)`;
+    badge.className = selectedVisibleCount > 0 ? 'badge b-green' : 'badge b-gray';
+  }
+
+  const btnPrintSel = document.getElementById('btnPrintSelectedCards');
+  if (btnPrintSel) {
+    btnPrintSel.disabled = selectedVisibleCount === 0;
+    btnPrintSel.textContent = `🖨️ Imprimir Selecionadas (${selectedVisibleCount})`;
+  }
+}
+
+function toggleStudentCardSelection(encodedKey, isChecked) {
+  const key = decodeURIComponent(encodedKey || '');
+  if (!key) return;
+  if (isChecked) selectedStudentCardKeys.add(key);
+  else selectedStudentCardKeys.delete(key);
+
+  document.querySelectorAll('.student-card-pair').forEach(el => {
+    if (el.dataset.cardKey === key) {
+      el.classList.toggle('is-selected', !!isChecked);
+    }
+  });
+  updateStudentCardSelectionUI();
+}
+
+function toggleSelectAllStudentCards(selectAll) {
+  lastVisibleStudentCardKeys.forEach(key => {
+    if (selectAll) selectedStudentCardKeys.add(key);
+    else selectedStudentCardKeys.delete(key);
+  });
+
+  document.querySelectorAll('.student-card-pair').forEach(el => {
+    const key = el.dataset.cardKey || '';
+    const checked = selectedStudentCardKeys.has(key);
+    el.classList.toggle('is-selected', checked);
+    const chk = el.querySelector('.student-card-chk');
+    if (chk) chk.checked = checked;
+  });
+  updateStudentCardSelectionUI();
+}
+
+function executeFilteredCardsPrint(allowedKeysSet) {
+  const pairs = Array.from(document.querySelectorAll('#cardsContainer .student-card-pair'));
+  if (!pairs.length) {
+    if (typeof notify === 'function') notify('Nenhuma carteirinha disponível para impressão.', 'warning');
+    return;
+  }
+
+  pairs.forEach(el => {
+    const key = el.dataset.cardKey || '';
+    const keep = allowedKeysSet === null || allowedKeysSet.has(key);
+    el.classList.toggle('print-excluded', !keep);
+  });
+
+  const cleanup = () => {
+    pairs.forEach(el => el.classList.remove('print-excluded'));
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  setTimeout(cleanup, 1000);
+}
+
+function printAllStudentCards() {
+  executeFilteredCardsPrint(null);
+}
+
+function printSelectedStudentCards() {
+  const visibleSet = new Set(lastVisibleStudentCardKeys);
+  const chosen = new Set(Array.from(selectedStudentCardKeys).filter(k => visibleSet.has(k)));
+  if (!chosen.size) {
+    if (typeof notify === 'function') notify('Selecione ao menos uma carteirinha para imprimir.', 'warning');
+    return;
+  }
+  executeFilteredCardsPrint(chosen);
+}
+
+function printSingleStudentCard(encodedKey) {
+  const key = decodeURIComponent(encodedKey || '');
+  if (!key) return;
+  executeFilteredCardsPrint(new Set([key]));
+}
         </div>
         <div class="id-card-body">
           ${photoBox}
