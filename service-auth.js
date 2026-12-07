@@ -8,6 +8,20 @@ function formatRoleLabel(role) {
   return map[String(role || '').toLowerCase()] || role || 'Usuário';
 }
 
+function openLoginHelpModal() {
+  const m = document.getElementById('loginHelpModal');
+  if (m) m.classList.remove('hidden');
+}
+
+function getUserInitials(nameOrEmail) {
+  const clean = String(nameOrEmail || 'US').trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
 let tempPwdPopupItems = [];
 
 function getLoginSiteUrl() {
@@ -522,10 +536,23 @@ function applySchoolBranding() {
   const hdrLogo = document.getElementById('hdrSchoolLogo');
   const footerInfo = document.getElementById('footerSchoolInfo');
 
+  const avatarEl = document.getElementById('hdrUserAvatar');
+  const nameEl = document.getElementById('hdrUserName');
+  const roleBadgeEl = document.getElementById('hdrUserRoleBadge');
+  const emailEl = document.getElementById('hdrUserEmail');
+
   if (hdrName) hdrName.textContent = `${s.name} • CIE ${s.cie || '-'}`;
-  if (hdrUser && u) {
+  if (hdrUser) {
+    hdrUser.textContent = s.de ? `Regional: ${s.de}` : 'Controle de Equipamentos';
+  }
+  if (u) {
+    const displayName = u.name || u.email || 'Usuário';
+    const roleLabel = formatRoleLabel(u.role);
     const subjPart = u.subject ? ` • ${u.subject}` : '';
-    hdrUser.textContent = `${u.name || u.email} • ${formatRoleLabel(u.role)}${subjPart}`;
+    if (avatarEl) avatarEl.textContent = getUserInitials(displayName);
+    if (nameEl) nameEl.textContent = displayName;
+    if (roleBadgeEl) roleBadgeEl.textContent = `${roleLabel}${subjPart}`;
+    if (emailEl) emailEl.textContent = u.email || '';
   }
   if (hdrLogo) {
     if (s.logoDataUrl) {
@@ -604,6 +631,16 @@ function logout() {
     localStorage.removeItem('SIGE_TECH_SESSION_V19');
   } catch (e) {}
   appState.currentUser = null;
+
+  const pwdInp = document.getElementById('loginPassword');
+  if (pwdInp) pwdInp.value = '';
+  const teachSel = document.getElementById('clsTeacherSelect');
+  if (teachSel) {
+    teachSel.innerHTML = '';
+    teachSel.disabled = false;
+    delete teachSel.dataset.sessionUser;
+  }
+
   const appShell = document.getElementById('appShell');
   const authScreen = document.getElementById('authScreen');
   if (appShell) appShell.classList.add('hidden');
