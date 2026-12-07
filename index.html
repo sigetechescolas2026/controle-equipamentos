@@ -68,10 +68,12 @@
     input, select, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.92rem; background: #fff; }
     select:disabled { background: #f1f5f9; color: #0f172a; font-weight: 600; cursor: not-allowed; opacity: 0.92; }
     .btn { padding: 9px 15px; border: none; border-radius: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--primary); color: #fff; } .btn-accent { background: var(--accent); color: #fff; }
     .btn-success { background: var(--success); color: #fff; } .btn-warning { background: var(--warning); color: #fff; }
     .btn-danger { background: var(--danger); color: #fff; } .btn-dark { background: var(--dark); color: #fff; }
     .btn-purple { background: var(--purple); color: #fff; } .btn-outline { background: #fff; border: 1px solid var(--border); color: #0f172a; }
+    .btn-gold { background: #f59e0b; color: #0f172a; font-weight: 800; }
     .btn-sm { padding: 5px 9px; font-size: 0.78rem; }
     .btn-link-subtle { background: none; border: none; color: var(--accent); font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 2px 4px; text-decoration: underline; }
     .btn-pwa-install { background: #fbbf24; color: #0f172a; font-weight: 800; }
@@ -86,6 +88,7 @@
     .b-green { background: var(--success-bg); color: #166534; } .b-amber { background: var(--warning-bg); color: #92400e; }
     .b-red { background: var(--danger-bg); color: #991b1b; } .b-purple { background: var(--purple-bg); color: #5b21b6; }
     .b-dark { background: #1e293b; color: #fff; } .b-gray { background: #e2e8f0; color: #334155; }
+    .b-gold { background: #fef08a; color: #854d0e; border: 1px solid #facc15; }
     .live-banner { background: #fffbeb; border: 1px solid #fcd34d; border-left: 5px solid var(--warning); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
     .live-banner.blocked-alert { background: #fef2f2; border-color: #fca5a5; border-left-color: var(--danger); color: #991b1b; }
     .equip-status-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; }
@@ -95,9 +98,16 @@
     .lesson-chip input { width: auto; margin: 0; }
     .lesson-chip.selected { background: #dbeafe; border-color: var(--primary); color: var(--primary); }
     .auth-wrapper { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(135deg, #0f3d68 0%, #1e40af 100%); }
-    .auth-box { background: #fff; width: 100%; max-width: 490px; border-radius: 16px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
+    .auth-box { background: #fff; width: 100%; max-width: 500px; border-radius: 16px; padding: 28px; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
+    .setup-hint-box { background: #eff6ff; border: 1.5px solid #93c5fd; border-left: 4px solid var(--primary); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; font-size: 0.8rem; color: #0f3d68; line-height: 1.45; }
+    .session-expired-box { background: #fef2f2; border: 1.5px solid #fca5a5; border-left: 4px solid var(--danger); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; font-size: 0.82rem; color: #991b1b; font-weight: 600; line-height: 1.45; }
+    .critical-danger-banner { background: #fef2f2; border: 1.5px solid #f87171; border-left: 5px solid var(--danger); border-radius: 10px; padding: 12px 14px; color: #7f1d1d; font-size: 0.84rem; line-height: 1.5; margin-bottom: 12px; }
+    .del-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 10px 0; }
+    .del-summary-item { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; text-align: center; }
+    .del-summary-item strong { display: block; font-size: 1.15rem; color: var(--primary); }
+    .del-summary-item span { font-size: 0.74rem; color: var(--muted); font-weight: 600; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 999; }
-    .modal-box { background: #fff; width: 100%; max-width: 540px; border-radius: 14px; padding: 22px; max-height: 90vh; overflow-y: auto; }
+    .modal-box { background: #fff; width: 100%; max-width: 580px; border-radius: 14px; padding: 22px; max-height: 92vh; overflow-y: auto; }
     .pwd-rules { font-size: 0.8rem; margin: 8px 0 14px; padding-left: 18px; }
     .pwd-rules li.ok { color: var(--success); font-weight: 600; } .pwd-rules li.no { color: var(--danger); }
     .bar-row { margin-bottom: 10px; }
@@ -205,27 +215,38 @@
 
   <div id="authScreen" class="auth-wrapper">
     <div class="auth-box">
-      <div style="text-align:center; margin-bottom:18px;">
+      <div style="text-align:center; margin-bottom:16px;">
         <img id="loginSchoolLogo" class="login-school-logo hidden" alt="Logo da Escola" />
         <span class="badge b-purple" style="margin-bottom:6px;">REDE ESTADUAL • VERSÃO 20</span>
         <h2 style="margin:4px 0; color:var(--primary);">Controle de Equipamentos</h2>
         <p style="margin:0; font-size:0.84rem; color:var(--muted);">
-          Docentes / Apoio Tech: <strong>@prof.educacao.sp.gov.br</strong><br/>
-          Administrativo / Gestão: <strong>@educacao.sp.gov.br</strong>
+          <strong>Administrador Geral:</strong> usuário <code>admin</code> + senha provisória<br/>
+          <strong>Equipe Escolar / Docentes:</strong> e-mail institucional cadastrado
         </p>
       </div>
-      <div style="margin-bottom:12px;">
-        <label>Unidade Escolar</label>
+
+      <div id="loginSessionExpiredBanner" class="session-expired-box hidden">
+        🔒 Sessão encerrada após 30 minutos de inatividade. Informe suas credenciais novamente.
+      </div>
+
+      <div id="initialAdminSetupBanner" class="setup-hint-box hidden">
+        <strong>🛡️ Implantação Inicial (Nenhuma escola cadastrada):</strong><br/>
+        Entre como <strong>Administrador</strong> (usuário <code>admin</code>) e a senha inicial provisória para definir sua senha definitiva e cadastrar a Unidade Escolar com todos os dados.
+      </div>
+
+      <div id="loginSchoolWrap" style="margin-bottom:12px;">
+        <label>Unidade Escolar / Perfil de Acesso</label>
         <select id="loginSchoolSelect"></select>
       </div>
+
       <form id="loginForm" onsubmit="handleLogin(event)">
         <div style="margin-bottom:12px;">
-          <label>E-mail Institucional</label>
-          <input type="email" id="loginEmail" placeholder="nome@prof.educacao.sp.gov.br ou @educacao.sp.gov.br" required />
+          <label>Usuário Administrador ou E-mail Institucional</label>
+          <input type="text" id="loginEmail" placeholder="admin ou nome@prof.educacao.sp.gov.br" autocomplete="username" required />
         </div>
         <div style="margin-bottom:14px;">
           <label>Senha</label>
-          <input type="password" id="loginPassword" placeholder="Digite sua senha" required />
+          <input type="password" id="loginPassword" placeholder="Digite sua senha" autocomplete="current-password" required />
         </div>
         <div id="loginError" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:10px;"></div>
         <button type="submit" class="btn btn-primary" style="width:100%;">Entrar no Sistema</button>
@@ -234,7 +255,7 @@
         <button type="button" class="btn btn-pwa-install" style="width:100%;" onclick="triggerPwaInstall()">📲 Instalar App SIGE-Tech no Celular</button>
       </div>
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid #e2e8f0; font-size:0.78rem; color:var(--muted); text-align:center; line-height:1.5;">
-        Acesso restrito a servidores cadastrados na unidade escolar.<br/>
+        Acesso restrito a servidores e administradores cadastrados.<br/>
         <button type="button" class="btn-link-subtle" onclick="openLoginHelpModal()">❓ Precisa de ajuda para acessar?</button>
       </div>
     </div>
@@ -262,14 +283,14 @@
     <div class="modal-box">
       <h3 style="margin-top:0; color:var(--primary);">❓ Ajuda e Suporte de Acesso</h3>
       <div style="font-size:0.86rem; color:#334155; line-height:1.55;">
-        <p style="margin-top:0;"><strong>1. Primeiro Acesso:</strong><br/>
-          Selecione a sua <strong>Unidade Escolar</strong>, digite o seu <strong>e-mail institucional</strong> e a <strong>senha provisória</strong> entregue pela Gestão Escolar ou Apoio Tech. Ao entrar, o sistema pedirá que você cadastre sua senha pessoal definitiva.
+        <p style="margin-top:0;"><strong>1. Acesso do Administrador Geral (Implantação):</strong><br/>
+          Digite o usuário <code>admin</code> e a senha inicial provisória. No primeiro acesso, será solicitada a definição de uma senha forte definitiva. O Administrador pode cadastrar unidades escolares (sem duplicidade no banco) e conceder poderes de <strong>Usuário Master</strong> aos responsáveis da escola.
         </p>
-        <p><strong>2. Esqueceu sua senha ou ainda não tem cadastro?</strong><br/>
-          Procure a <strong>Gestão Escolar</strong> ou o <strong>Apoio Tech / Coordenação Tech</strong> da sua unidade para realizar o cadastro ou solicitar o reset de senha.
+        <p><strong>2. Primeiro Acesso da Equipe Escolar / Docentes:</strong><br/>
+          Selecione a sua <strong>Unidade Escolar</strong>, digite o seu <strong>e-mail institucional</strong> e a <strong>senha provisória</strong> entregue pelo Administrador ou pelo Usuário Master da unidade.
         </p>
-        <p style="margin-bottom:0;"><strong>3. Acesso de Implantação / Administração:</strong><br/>
-          O acesso administrativo inicial é entregue exclusivamente ao responsável pela implantação da unidade escolar e não fica exibido na tela de login por segurança.
+        <p style="margin-bottom:0;"><strong>3. Esqueceu sua senha ou ainda não tem cadastro?</strong><br/>
+          Procure o <strong>Usuário Master da Escola</strong> ou o <strong>Administrador Geral</strong> para realizar o cadastro ou solicitar o reset de senha.
         </p>
       </div>
       <div style="display:flex; justify-content:flex-end; margin-top:16px;">
@@ -280,7 +301,8 @@
 
   <div id="forcePwdModal" class="modal-backdrop hidden">
     <div class="modal-box">
-      <h3 style="margin-top:0; color:var(--primary);">🔒 Primeiro Acesso: Defina sua Nova Senha</h3>
+      <h3 id="forcePwdModalTitle" style="margin-top:0; color:var(--primary);">🔒 Primeiro Acesso: Defina sua Nova Senha</h3>
+      <p id="forcePwdModalDesc" style="font-size:0.83rem; color:var(--muted); margin-top:0;">Por segurança, substitua a senha inicial provisória por uma senha pessoal forte.</p>
       <div style="margin-bottom:10px;"><label>Nova Senha</label><input type="password" id="newPwdInput" oninput="validatePwdUI()" /></div>
       <div style="margin-bottom:10px;"><label>Confirmar Nova Senha</label><input type="password" id="confirmPwdInput" oninput="validatePwdUI()" /></div>
       <ul class="pwd-rules">
@@ -295,19 +317,85 @@
   </div>
 
   <div id="newSchoolModal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <h3>Cadastrar Nova Unidade Escolar</h3>
-      <div style="margin-bottom:10px;"><label>Nome Oficial da Escola *</label><input type="text" id="nsName" placeholder="Ex: E.E. Prof. João da Silva" /></div>
-      <div class="grid-2">
-        <div><label>Código CIE *</label><input type="text" id="nsCie" placeholder="Ex: 012345" /></div>
-        <div><label>Diretoria / Regional de Ensino</label><input type="text" id="nsDe" placeholder="Ex: Taboão da Serra" /></div>
+    <div class="modal-box" style="max-width:640px;">
+      <h3 id="schoolModalTitle" style="margin-top:0; color:var(--primary);">🏫 Cadastrar Unidade Escolar (Dados Completos)</h3>
+      <input type="hidden" id="editSchoolIdInput" value="" />
+      <div style="margin-bottom:10px;">
+        <label>Nome Oficial da Unidade Escolar *</label>
+        <input type="text" id="nsName" placeholder="Ex: E.E. Prof. João da Silva" />
       </div>
-      <div style="margin:12px 0;"><label>E-mail do Gestor / Apoio Tech *</label><input type="email" id="nsAdminEmail" placeholder="gestao.nome@educacao.sp.gov.br" /></div>
+      <div class="grid-3" style="margin-bottom:10px;">
+        <div><label>Código CIE *</label><input type="text" id="nsCie" placeholder="Ex: 012345" /></div>
+        <div><label>Diretoria / Regional de Ensino *</label><input type="text" id="nsDe" placeholder="Ex: Taboão da Serra" /></div>
+        <div><label>Município / Cidade</label><input type="text" id="nsCity" placeholder="Ex: São Paulo - SP" /></div>
+      </div>
+      <div style="margin-bottom:10px;">
+        <label>Endereço Completo (Rua, Nº, Bairro, CEP)</label>
+        <input type="text" id="nsAddress" placeholder="Ex: Rua das Escolas, 100 - Centro - CEP 00000-000" />
+      </div>
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div><label>Telefone Institucional</label><input type="text" id="nsPhone" placeholder="Ex: (11) 4000-0000" /></div>
+        <div><label>E-mail Institucional da Escola</label><input type="email" id="nsSchoolEmail" placeholder="e012345a@educacao.sp.gov.br" /></div>
+      </div>
+
+      <div id="nsMasterSection" style="background:#fefce8; border:1.5px solid #fde047; border-left:4px solid #f59e0b; border-radius:10px; padding:12px; margin-bottom:12px;">
+        <h4 style="margin:0 0 6px 0; color:#854d0e; font-size:0.9rem;">⭐ Usuário Master Inicial da Unidade Escolar (Poderes Administrativos na Escola)</h4>
+        <p style="margin:0 0 10px 0; font-size:0.78rem; color:#713f12;">
+          Este usuário receberá poderes de <strong>Master</strong> para administrar esta escola. Os demais usuários cadastrados posteriormente terão perfil restrito até que você conceda poderes Master.
+        </p>
+        <div class="grid-3">
+          <div><label>Nome do(a) Usuário Master *</label><input type="text" id="nsMasterName" placeholder="Ex: Dir. Carlos Mendes" /></div>
+          <div><label>E-mail Institucional Master *</label><input type="email" id="nsAdminEmail" placeholder="carlos@educacao.sp.gov.br" /></div>
+          <div>
+            <label>Cargo / Função Base</label>
+            <select id="nsMasterBaseRole">
+              <option value="gestao">Gestão Escolar (Master)</option>
+              <option value="proati">Apoio Tech / Coord. Tech (Master)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
       <div id="nsErrorMsg" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:8px;"></div>
-      <p style="font-size:0.8rem; color:var(--muted);">Senha aleatória gerada automaticamente (troca obrigatória no 1º acesso).</p>
+      <p id="nsHelperNote" style="font-size:0.78rem; color:var(--muted); margin-top:0;">O sistema verifica automaticamente o banco de dados para impedir duplicidade de nome ou CIE.</p>
       <div style="display:flex; gap:8px; justify-content:flex-end;">
         <button type="button" class="btn btn-outline" onclick="closeModal('newSchoolModal')">Cancelar</button>
-        <button type="button" class="btn btn-primary" onclick="createSchool()">Criar Escola</button>
+        <button type="button" id="btnSaveSchoolModal" class="btn btn-primary" onclick="saveSchoolForm()">💾 Salvar Unidade Escolar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="deleteSchoolCriticalModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:610px; border:2px solid var(--danger);">
+      <h3 style="margin-top:0; color:var(--danger);">🚨 Alerta Crítico: Exclusão Definitiva de Unidade Escolar</h3>
+
+      <div class="critical-danger-banner">
+        <strong>⚠️ ATENÇÃO — PERDA TOTAL E IRREVERSÍVEL DA BASE DE DADOS:</strong><br/>
+        Esta operação apagará <strong>permanentemente</strong> a unidade escolar e <strong>todos os seus registros vinculados</strong> nas 6 tabelas do banco de dados <strong>Supabase</strong> (escola, usuários, turmas/alunos, equipamentos, empréstimos e logs de auditoria) e no armazenamento local, <strong>sem possibilidade de desfazimento</strong>.
+      </div>
+
+      <div id="delSchoolSummaryBox" style="margin-bottom:12px;"></div>
+
+      <div style="background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; padding:10px 12px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div style="font-size:0.8rem; color:#0f3d68;">
+          <strong>🛡️ Segurança recomendada:</strong> salve uma cópia completa antes de apagar.
+        </div>
+        <button type="button" id="btnDownloadPreDeleteBackup" class="btn btn-success btn-sm" onclick="downloadSchoolBackupBeforeDelete()">⬇️ Baixar Backup (.JSON) antes de excluir</button>
+      </div>
+
+      <div id="delSchoolEditPwdWrap" class="hidden" style="margin-bottom:10px;">
+        <label style="color:var(--danger);">🔒 Senha de Permissão de Alteração *</label>
+        <input type="password" id="delSchoolEditPwdInput" placeholder="Digite a senha de alteração configurada" oninput="validateDeleteSchoolModalUI()" />
+      </div>
+
+      <div style="margin-bottom:14px;">
+        <label style="color:#7f1d1d;">Para confirmar a exclusão total da base, digite a palavra <code>EXCLUIR</code> abaixo *</label>
+        <input type="text" id="delSchoolConfirmWordInput" placeholder="Digite EXCLUIR" autocomplete="off" oninput="validateDeleteSchoolModalUI()" />
+      </div>
+
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('deleteSchoolCriticalModal')">Cancelar</button>
+        <button type="button" id="btnConfirmDeleteSchoolCritical" class="btn btn-danger" disabled onclick="confirmDeleteSchoolCritical()">🗑️ Confirmar Exclusão Definitiva da Base</button>
       </div>
     </div>
   </div>
@@ -459,20 +547,23 @@
         </div>
       </div>
       <div class="header-meta">
+        <div id="hdrSuperAdminSchoolWrap" class="hidden" style="display:flex; align-items:center; gap:6px;">
+          <select id="hdrSuperAdminSchoolSelect" onchange="switchActiveSchoolAsSuperAdmin(this.value)" style="padding:6px 10px; font-size:0.82rem; font-weight:700; border-radius:8px; max-width:250px;"></select>
+        </div>
         <div id="hdrUserProfile" class="user-profile-pill">
-          <div id="hdrUserAvatar" class="user-avatar-circle">US</div>
+          <div id="hdrUserAvatar" class="user-avatar-circle">AD</div>
           <div class="user-profile-text">
             <div id="hdrUserName" class="user-profile-name">Usuário Logado</div>
             <div class="user-profile-meta">
               <span id="hdrUserRoleBadge" class="user-role-chip">Perfil</span>
-              <span id="hdrUserEmail">email@educacao.sp.gov.br</span>
+              <span id="hdrUserEmail">admin</span>
             </div>
           </div>
         </div>
         <button type="button" id="pwaHeaderInstallBtn" class="btn btn-sm btn-pwa-install hidden" onclick="triggerPwaInstall()">📲 Instalar App</button>
         <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.18); color:#fff;" onclick="syncFromSupabase(true)">🔄 Sincronizar Banco</button>
         <span id="connStatus" class="status-pill status-online">● Conectado</span>
-        <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.25); color:#fff;" onclick="logout()">Sair</button>
+        <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.25); color:#fff;" onclick="logout('manual')">Sair</button>
       </div>
     </header>
 
@@ -485,7 +576,7 @@
       <button type="button" id="tabBtnLabels" class="hidden" onclick="switchTab('labels')">🏷️ Etiquetas & QR Code</button>
       <button type="button" id="tabBtnCards" class="hidden" onclick="switchTab('cards')">🪪 Carteirinhas</button>
       <button type="button" id="tabBtnLogs" class="hidden" onclick="switchTab('logs')">🛡️ Log de Auditoria (12m)</button>
-      <button type="button" id="tabBtnAdmin" class="hidden" onclick="switchTab('admin')">⚙️ Administração (Gestão / Apoio Tech)</button>
+      <button type="button" id="tabBtnAdmin" class="hidden" onclick="switchTab('admin')">⚙️ Administração (Master / Admin)</button>
     </nav>
 
     <div class="container">
@@ -647,9 +738,9 @@
         </div>
 
         <div class="card" style="border-left:5px solid var(--accent);">
-          <h2 style="margin:0 0 4px 0;">🎓 Retirada Direta por Aluno (Gestão — Falta do(a) Professor(a))</h2>
+          <h2 style="margin:0 0 4px 0;">🎓 Retirada Direta por Aluno (Falta do(a) Professor(a))</h2>
           <p style="margin:0 0 14px 0; font-size:0.84rem; color:var(--muted);">
-            Permite à Gestão / Apoio Tech selecionar a turma e o aluno para registrar retirada e devolução direta de equipamento quando o(a) docente estiver ausente.
+            Permite selecionar a turma e o aluno para registrar retirada e devolução direta de equipamento quando o(a) docente estiver ausente.
           </p>
           <div class="grid-4" style="margin-bottom:12px;">
             <div>
@@ -696,7 +787,7 @@
             </div>
           </div>
 
-          <h4 style="margin:12px 0 8px 0; color:var(--primary);">📋 Equipamentos Retirados Atualmente (Devolução Rápida pela Gestão)</h4>
+          <h4 style="margin:12px 0 8px 0; color:var(--primary);">📋 Equipamentos Retirados Atualmente (Devolução Rápida)</h4>
           <div class="table-wrap">
             <table>
               <thead><tr><th>Data / Aula</th><th>Turma</th><th>Aluno (RA)</th><th>Equipamento</th><th>Responsável / Origem</th><th>Observação</th><th>Ação</th></tr></thead>
@@ -887,27 +978,33 @@
 
       <section id="tabAdmin" class="hidden">
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Professores(as) & Usuários (CSV)</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Professores(as) & Usuários (Master / Restrito)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('equipments')">💻 Equipamentos (CSV / 1-1000)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('classes')">🎓 Turmas & Alunos (CSV SED)</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('sync')">🗄️ Banco Supabase, Escolas & Backup</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('sync')">🏫 Unidades Escolares, Banco Supabase & Backup</button>
         </div>
 
         <div id="adminSubUsers" class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-            <h3 style="margin:0;">Professores(as) & Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
+            <div>
+              <h3 style="margin:0;">Usuários da Unidade Escolar — Controle de Perfil Master & Restrito</h3>
+              <p style="margin:3px 0 0; font-size:0.8rem; color:var(--muted);">
+                Somente o <strong>Administrador Geral</strong> pode conceder ou revogar poderes de <strong>Usuário Master</strong>. Os demais usuários permanecem com <strong>Perfil Restrito</strong>.
+              </p>
+            </div>
             <button type="button" class="btn btn-outline btn-sm" onclick="downloadUsersTemplateCSV()">⬇️ Modelo CSV</button>
           </div>
           <div class="grid-4" style="margin-bottom:12px;">
             <div><label>Nome Completo *</label><input type="text" id="usrName" placeholder="Ex: Prof. Maria Oliveira" /></div>
             <div><label>E-mail Institucional *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
             <div>
-              <label>Função</label>
+              <label>Perfil / Função</label>
               <select id="usrRole" onchange="toggleNewUserClassPicker()">
-                <option value="professor">Professor(a) (@prof)</option>
-                <option value="proati">Apoio Tech / Coord. Tech</option>
-                <option value="gestao">Gestão Escolar (@educacao)</option>
-                <option value="administrativo">Administrativo (@educacao)</option>
+                <option value="professor">🔒 Professor(a) — Perfil Restrito</option>
+                <option value="proati">🔒 Apoio Tech / Coord. Tech — Perfil Restrito</option>
+                <option value="gestao">🔒 Gestão Escolar — Perfil Restrito</option>
+                <option value="administrativo">🔒 Administrativo — Perfil Restrito</option>
+                <option value="master" id="usrRoleMasterOption">⭐ Usuário Master da Escola (Poderes Totais)</option>
               </select>
             </div>
             <div id="newUserSubjectWrap">
@@ -945,7 +1042,7 @@
             <div id="newUserClassesCheckboxes" class="class-chip-box"></div>
           </div>
 
-          <button type="button" class="btn btn-primary" onclick="addUser()">+ Incluir Professor(a) / Usuário</button>
+          <button type="button" class="btn btn-primary" onclick="addUser()">+ Incluir Usuário na Escola</button>
 
           <div id="teacherAssociationPanel" class="assoc-panel">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
@@ -1009,7 +1106,7 @@
           </div>
 
           <div class="import-box">
-            <h4>📥 Importar CSV ou Planilha Google (Professores(as), Gestão e Administrativo)</h4>
+            <h4>📥 Importar CSV ou Planilha Google (Todos importados entram inicialmente com Perfil Restrito)</h4>
             <div class="grid-2">
               <div>
                 <label>Arquivo .CSV</label><input type="file" accept=".csv,.txt" onchange="handleUsersCsvUpload(event)" />
@@ -1026,7 +1123,7 @@
 
           <div class="table-wrap" style="margin-top:16px;">
             <table>
-              <thead><tr><th>Nome, Disciplina e Turmas Vinculadas</th><th>E-mail</th><th>Função</th><th>Situação / Acesso</th><th>1º Acesso</th><th>Ações (Turmas • Resetar • Bloquear • Excluir)</th></tr></thead>
+              <thead><tr><th>Nome, Disciplina e Turmas Vinculadas</th><th>E-mail</th><th>Nível de Acesso / Perfil</th><th>Situação</th><th>1º Acesso</th><th>Ações (Poder Master • Turmas • Resetar • Bloquear • Excluir)</th></tr></thead>
               <tbody id="usersTbody"></tbody>
             </table>
           </div>
@@ -1195,13 +1292,30 @@
         </div>
 
         <div id="adminSubSync" class="card hidden">
-          <div style="padding:14px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; margin-bottom:18px;">
-            <h3 style="margin:0 0 6px 0; color:var(--primary);">🏫 Gestão de Unidades Escolares (Exclusivo Administrador)</h3>
-            <p style="margin:0 0 10px 0; font-size:0.83rem; color:#475569;">Somente administradores logados podem incluir novas escolas ou excluir a unidade escolar selecionada.</p>
-            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-              <select id="adminSchoolManageSelect" style="max-width:340px;"></select>
-              <button type="button" class="btn btn-primary btn-sm" onclick="openNewSchoolModal()">+ Incluir Nova Escola</button>
-              <button type="button" class="btn btn-danger btn-sm" onclick="deleteSelectedSchool()">🗑️ Excluir Escola Selecionada</button>
+          <div id="superAdminSchoolsPanel" style="padding:16px; background:#eff6ff; border:1.5px solid #93c5fd; border-left:5px solid var(--primary); border-radius:10px; margin-bottom:18px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+              <div>
+                <h3 style="margin:0 0 4px 0; color:var(--primary);">🏫 Unidades Escolares Cadastradas (Exclusivo Administrador Geral)</h3>
+                <p style="margin:0; font-size:0.83rem; color:#475569;">
+                  Cadastre escolas com dados completos sem duplicidade no banco. Ao excluir uma escola, todas as tabelas (usuários, turmas, equipamentos, empréstimos e logs) são limpas e atualizadas automaticamente.
+                </p>
+              </div>
+              <button type="button" class="btn btn-primary" onclick="openNewSchoolModal()">+ Cadastrar Nova Unidade Escolar</button>
+            </div>
+
+            <div class="table-wrap" style="background:#fff; border:1px solid #cbd5e1; border-radius:8px;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Unidade Escolar / CIE</th>
+                    <th>Regional / Município</th>
+                    <th>Endereço & Contato</th>
+                    <th>Usuário(s) Master</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="schoolsAdminTbody"></tbody>
+              </table>
             </div>
           </div>
 
@@ -1246,11 +1360,11 @@
     </footer>
   </div>
 
-  <script src="service-db.js?v=39"></script>
-  <script src="service-auth.js?v=39"></script>
-  <script src="service-classroom.js?v=39"></script>
-  <script src="service-inventory.js?v=39"></script>
-  <script src="service-media.js?v=39"></script>
+  <script src="service-db.js?v=41"></script>
+  <script src="service-auth.js?v=41"></script>
+  <script src="service-classroom.js?v=41"></script>
+  <script src="service-inventory.js?v=41"></script>
+  <script src="service-media.js?v=41"></script>
   <script>
     /* ==================== PWA: REGISTRO DO SERVICE WORKER E INSTALAÇÃO ==================== */
     let deferredPwaPrompt = null;
