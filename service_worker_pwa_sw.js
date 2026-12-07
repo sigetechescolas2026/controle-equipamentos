@@ -1,14 +1,14 @@
-const CACHE_NAME = 'sige-tech-pwa-v38';
+const CACHE_NAME = 'sige-tech-pwa-v41';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-app.svg',
-  './service-db.js?v=38',
-  './service-auth.js?v=38',
-  './service-classroom.js?v=38',
-  './service-inventory.js?v=38',
-  './service-media.js?v=38'
+  './service-db.js?v=41',
+  './service-auth.js?v=41',
+  './service-classroom.js?v=41',
+  './service-inventory.js?v=41',
+  './service-media.js?v=41'
 ];
 
 self.addEventListener('install', event => {
@@ -44,12 +44,10 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
 
-  // Nunca faz cache de requisições do Supabase para garantir sincronização em tempo real
   if (url.hostname.includes('supabase.co') || url.pathname.includes('/rest/v1/')) {
     return;
   }
 
-  // Estratégia Network-First para arquivos do próprio domínio (atualização automática ao subir no GitHub Pages)
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req)
@@ -67,7 +65,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Cache-First com fallback para bibliotecas CDN (QR Code / ZXing)
   event.respondWith(
     caches.match(req).then(cached => {
       if (cached) return cached;
