@@ -60,10 +60,40 @@ function serializeEquipNote(eq) {
   const metaParts = [];
   const cat = String(eq?.category || '').trim();
   const imei = String(eq?.imei || '').trim();
+  const ean = String(eq?.ean || '').trim();
+  const pid = String(eq?.assignedTeacherId || '').trim();
+  const pname = String(eq?.assignedTeacherName || '').trim();
   if (cat) metaParts.push(`TIPO=${encodeURIComponent(cat)}`);
   if (imei && imei !== '-') metaParts.push(`IMEI=${encodeURIComponent(imei)}`);
+  if (ean && ean !== '-') metaParts.push(`EAN=${encodeURIComponent(ean)}`);
+  if (pid) metaParts.push(`PID=${encodeURIComponent(pid)}`);
+  if (pname) metaParts.push(`PNAME=${encodeURIComponent(pname)}`);
   if (!metaParts.length) return cleanNote;
   return `${cleanNote}${EQUIP_META_MARKER}${metaParts.join('&')}`;
+}
+
+function parseEquipNote(rawNote, fallbackCategory = '', fallbackImei = '', fallbackEan = '', fallbackTeacherId = '', fallbackTeacherName = '') {
+  const raw = String(rawNote || '');
+  let note = raw;
+  let category = String(fallbackCategory || '').trim();
+  let imei = String(fallbackImei || '').trim();
+  let ean = String(fallbackEan || '').trim();
+  let assignedTeacherId = String(fallbackTeacherId || '').trim();
+  let assignedTeacherName = String(fallbackTeacherName || '').trim();
+  const idx = raw.indexOf(EQUIP_META_MARKER);
+  if (idx >= 0) {
+    note = raw.slice(0, idx).trim();
+    const metaStr = raw.slice(idx + EQUIP_META_MARKER.length);
+    metaStr.split('&').forEach(pair => {
+      const [k, v] = pair.split('=');
+      if (k === 'TIPO' && v) category = decodeURIComponent(v);
+      if (k === 'IMEI' && v) imei = decodeURIComponent(v);
+      if (k === 'EAN' && v) ean = decodeURIComponent(v);
+      if (k === 'PID' && v) assignedTeacherId = decodeURIComponent(v);
+      if (k === 'PNAME' && v) assignedTeacherName = decodeURIComponent(v);
+    });
+  }
+  return { note, category, imei, ean, assignedTeacherId, assignedTeacherName };
 }
 
 function parseEquipNote(rawNote, fallbackCategory = '', fallbackImei = '') {
@@ -204,10 +234,13 @@ function loadState() {
       u.subject = parsed.subject;
     });
     (s.equipments || []).forEach(eq => {
-      const parsedEq = parseEquipNote(eq.note, eq.category, eq.imei);
+      const parsedEq = parseEquipNote(eq.note, eq.category, eq.imei, eq.ean, eq.assignedTeacherId, eq.assignedTeacherName);
       eq.note = parsedEq.note;
       eq.category = parsedEq.category || (eq.brand ? String(eq.brand).split(' ')[0].toUpperCase() : 'EQUIPAMENTO');
       eq.imei = parsedEq.imei || '';
+      eq.ean = parsedEq.ean || '';
+      eq.assignedTeacherId = parsedEq.assignedTeacherId || '';
+      eq.assignedTeacherName = parsedEq.assignedTeacherName || '';
     });
   });
   getSchool();
@@ -486,7 +519,7 @@ async function syncFromSupabase(showToast = false) {
         const remoteEqs = await sbRequest('equipments', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
         if (Array.isArray(remoteEqs) && remoteEqs.length) {
           activeSchool.equipments = remoteEqs.map(re => {
-            const parsedEq = parseEquipNote(re.note, re.category, re.imei);
+            const parsedEq = parseEquipNote(re.note, re.category, re.imei, re.ean, re.assigned_teacher_id, re.assigned_teacher_name);
             return {
               id: re.id,
               num: re.num ?? 1,
@@ -497,6 +530,9 @@ async function syncFromSupabase(showToast = false) {
               patrimonio: re.patrimonio || '-',
               serial: re.serial || '-',
               imei: parsedEq.imei || '',
+              ean: parsedEq.ean || '',
+              assignedTeacherId: parsedEq.assignedTeacherId || '',
+              assignedTeacherName: parsedEq.assignedTeacherName || '',
               status: re.status || 'disponivel',
               note: parsedEq.note || ''
             };
@@ -564,6 +600,7 @@ async function syncFromSupabase(showToast = false) {
       if (typeof renderLivePosse === 'function' && appState.currentUser) renderLivePosse();
       if (typeof renderAdminAll === 'function' && appState.currentUser && typeof isAdminLikeRole === 'function' && isAdminLikeRole(appState.currentUser.role)) {
         renderAdminAll();
+        if (typeof initCustodyTab === 'function') initCustodyTab();
       }
     }
 
