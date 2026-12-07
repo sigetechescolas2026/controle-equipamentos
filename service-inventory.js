@@ -1,4 +1,6 @@
 let assocSelectedClassIds = new Set();
+let selectedAdminEquipIds = new Set();
+let invAdminShowAllExpanded = false;
 
 function cleanCsvCell(val) {
   return String(val ?? '')
@@ -616,11 +618,466 @@ function batchCreateEquipments() {
       classroomOnly: true,
       patrimonio: patPrefix ? `${patPrefix}${pad}` : '-',
       serial: serPrefix ? `${serPrefix}${pad}` : '-',
+      imei: '',
       status: 'disponivel',
       note: ''
     });
     created++;
   }
+
+  saveStateLocalOnly();
+  if (hasSupabase() && created) {
+    sbUpsert('equipments', s.equipments.map(e => ({
+      id: e.id, school_id: s.id, num: e.num, brand: e.brand, department: e.department,
+      classroom_only: !!e.classroomOnly, patrimonio: e.patrimonio, serial: e.serial, status: e.status,
+      note: typeof serializeEquipNote === 'function' ? serializeEquipNote(e) : (e.note || '')
+    })));
+  }
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  notify(`${created} equipamento(s) criado(s) em lote!`, created ? 'success' : 'warning');
+}
+
+function toggleSingleEquipImeiField() {
+  const cat = String(document.getElementById('singleEqCategory')?.value || '').toUpperCase();
+  const wrap = document.getElementById('singleEqImeiWrap');
+  if (!wrap) return;
+  if (cat === 'CELULAR') {
+    wrap.classList.remove('hidden');
+  } else {
+    wrap.classList.add('hidden');
+    const imeiInp = document.getElementById('singleEqImei');
+    if (imeiInp) imeiInp.value = '';
+  }
+}
+
+async function addSingleEquipment() {
+  const s = getSchool();
+  if (!s.equipments) s.equipments = [];
+
+  const category = String(document.getElementById('singleEqCategory')?.value || 'CHROMEBOOK').trim().toUpperCase();
+  const brand = (document.getElementById('singleEqBrand')?.value || '').trim();
+  const rawCode = (document.getElementById('singleEqCode')?.value || '').trim().toUpperCase();
+  const rawNum = parseInt(document.getElementById('singleEqNum')?.value, 10);
+  const serial = (document.getElementById('singleEqSerial')?.value || '').trim() || '-';
+  const patrimonio = (document.getElementById('singleEqPat')?.value || '').trim() || '-';
+  const department = (document.getElementById('singleEqDept')?.value || '').trim() || 'SALA DE AULA';
+  const imei = category === 'CELULAR' ? (document.getElementById('singleEqImei')?.value || '').trim() : '';
+  const classroomOnly = !!document.getElementById('singleEqClassroomOnly')?.checked;
+
+  if (!brand) {
+    notify('Informe a Marca / Modelo do equipamento.', 'warning');
+    return;
+  }
+  if (category === 'CELULAR' && !imei) {
+    notify('Para equipamentos do tipo Celular, informe o IMEI do aparelho.', 'warning');
+    return;
+  }
+
+  const maxNum = s.equipments.reduce((acc, item) => Math.max(acc, parseInt(item.num, 10) || 0), 0);
+  const num = !Number.isNaN(rawNum) && rawNum > 0 ? rawNum : (maxNum + 1);
+  const code = rawCode || `EQ-${String(num).padStart(3, '0')}`;
+
+  if (s.equipments.some(e => String(e.id).toLowerCase() === code.toLowerCase())) {
+    notify(`Já existe um equipamento com o código "${code}". Informe outro código.`, 'warning');
+    return;
+  }
+
+  const newEquip = {
+    id: code,
+    num,
+    category,
+    brand,
+    department,
+    classroomOnly,
+    patrimonio,
+    serial,
+    imei,
+    status: 'disponivel',
+    note: ''
+  };
+
+  s.equipments.push(newEquip);
+  appendAuditLog('INCLUSÃO_EQUIP', newEquip.id, '-', newEquip.department, `Tipo: ${category} | Marca: ${brand}${imei ? ' | IMEI: ' + imei : ''}`);
+  saveStateLocalOnly();
+
+  if (hasSupabase()) {
+    await sbUpsert('equipments', [{
+      id: newEquip.id,
+      school_id: s.id,
+      num: newEquip.num,
+      brand: newEquip.brand,
+      department: newEquip.department,
+      classroom_only: !!newEquip.classroomOnly,
+      patrimonio: newEquip.patrimonio,
+      serial: newEquip.serial,
+      status: newEquip.status,
+      note: typeof serializeEquipNote === 'function' ? serializeEquipNote(newEquip) : ''
+    }]);
+  }
+
+  ['singleEqBrand', 'singleEqCode', 'singleEqNum', 'singleEqSerial', 'singleEqPat', 'singleEqImei'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  if (typeof renderClassroom === 'function') renderClassroom();
+  notify(`Equipamento ${newEquip.id} (${category}) incluído com sucesso!`, 'success');
+}
+
+function downloadEquipmentsTemplateCSV() {
+  const csv = [
+    'Codigo;Numero;Tipo;Marca_Modelo;Departamento;Sala_Aula;Patrimonio;Numero_Serie;IMEI;Status;Observacao',
+    'CHR-001;1;CHROMEBOOK;SAMSUNG XE310XBA;SALA DE AULA;SIM;PAT-1001;09X09QATC00694J;;disponivel;',
+    'TAB-002;2;TABLETE;MULTILASER M10;SALA DE AULA;SIM;PAT-1002;1PC25A401200217;;disponivel;',
+    'CEL-003;3;CELULAR;SAMSUNG GALAXY A15;SALA DE AULA;SIM;PAT-1003;R9XN801234A;356789012345678;disponivel;'
+  ].join('\n') + '\n';
+  triggerDownload(csv, 'modelo_equipamentos_sige.csv', 'text/csv;charset=utf-8;');
+}
+
+function handleEquipmentsCsvUpload(ev) {
+  const f = ev.target.files[0];
+  if (!f) return;
+  const onlyClassroom = !!document.getElementById('impOnlyClassroom')?.checked;
+  const replaceAll = !!document.getElementById('impReplaceAllEquips')?.checked;
+
+  const r = new FileReader();
+  r.onload = e => {
+    const s = getSchool();
+    const rows = parseCsvRows(String(e.target.result || '').split(/\r?\n/));
+    if (!rows.length) return;
+
+    let headerIdx = -1;
+    let colCode = 0;
+    let colNum = 1;
+    let colType = -1;
+    let colBrand = 2;
+    let colModel = -1;
+    let colDept = 3;
+    let colPat = 4;
+    let colSer = 5;
+    let colImei = -1;
+    let colStatus = 6;
+    let colClassroom = -1;
+    let colNote = -1;
+
+    for (let i = 0; i < Math.min(rows.length, 15); i++) {
+      const norm = rows[i].map(normalizeHeader);
+      const cCode = findColumnIndex(norm, [/^cod/, /^id$/, /identific/, /etiqueta/]);
+      const cNum = findColumnIndex(norm, [/^n[ºo°.]?$/, /^num(ero)?$/, /ordem/]);
+      const cType = findColumnIndex(norm, [/^tipo/, /categ/, /especie/]);
+      const cBrand = findColumnIndex(norm, [/marca.*modelo/, /^marca$/, /equipamento/, /descricao/]);
+      const cModel = findColumnIndex(norm, [/^modelo$/]);
+      const cDept = findColumnIndex(norm, [/dep/, /setor/, /local/, /ambiente/]);
+      const cPat = findColumnIndex(norm, [/patrim/, /^pat$/, /tombo/]);
+      const cSer = findColumnIndex(norm, [/n[ºo°.]?\s*(de\s*)?serie/, /numero.*serie/, /serie/, /serial/, /^sn$/]);
+      const cImei = findColumnIndex(norm, [/imei/]);
+      const cStatus = findColumnIndex(norm, [/status/, /situacao/, /estado/]);
+      const cRoom = findColumnIndex(norm, [/sala.*aula/, /uso.*sala/, /destino/, /^sala\??$/]);
+      const cNote = findColumnIndex(norm, [/obs/, /nota/, /detalhe/]);
+
+      const matches = [cCode, cNum, cType, cBrand, cDept, cPat, cSer, cImei, cStatus].filter(x => x >= 0).length;
+      if (matches >= 2) {
+        headerIdx = i;
+        colCode = cCode;
+        colNum = cNum;
+        colType = cType;
+        colBrand = cBrand >= 0 ? cBrand : (cModel >= 0 ? cModel : cType);
+        colModel = cModel !== colBrand ? cModel : -1;
+        colDept = cDept;
+        colPat = cPat;
+        colSer = cSer;
+        colImei = cImei;
+        colStatus = cStatus;
+        colClassroom = cRoom;
+        colNote = cNote;
+        break;
+      }
+    }
+
+    const dataRows = headerIdx >= 0 ? rows.slice(headerIdx + 1) : rows.slice(1);
+    const list = replaceAll ? [] : [...(s.equipments || [])];
+    let added = 0;
+
+    dataRows.forEach((cols, idx) => {
+      if (!cols.some(c => c)) return;
+      const rawNum = colNum >= 0 ? parseInt(cleanCsvCell(cols[colNum]), 10) : NaN;
+      const num = !Number.isNaN(rawNum) ? rawNum : (idx + 1);
+      const code = (colCode >= 0 ? cleanCsvCell(cols[colCode]) : '') || `EQ-${String(num).padStart(3, '0')}`;
+
+      const rawType = colType >= 0 ? cleanCsvCell(cols[colType]) : '';
+      const brandPart = colBrand >= 0 ? cleanCsvCell(cols[colBrand]) : '';
+      const modelPart = colModel >= 0 ? cleanCsvCell(cols[colModel]) : '';
+      let brand = brandPart;
+      if (modelPart && !brandPart.toLowerCase().includes(modelPart.toLowerCase())) {
+        brand = brandPart ? `${brandPart} ${modelPart}` : modelPart;
+      }
+      brand = brand || rawType || 'EQUIPAMENTO';
+
+      let category = rawType ? rawType.toUpperCase() : '';
+      if (!category) {
+        const hay = normalizeHeader(brand);
+        if (hay.includes('celul') || hay.includes('smartph') || hay.includes('motorola') || hay.includes('galaxy a') || hay.includes('iphone')) category = 'CELULAR';
+        else if (hay.includes('chromeb')) category = 'CHROMEBOOK';
+        else if (hay.includes('netb')) category = 'NETBOOK';
+        else if (hay.includes('noteb')) category = 'NOTEBOOK';
+        else if (hay.includes('tablet') || hay.includes('ipad')) category = 'TABLETE';
+        else if (hay.includes('comput') || hay.includes('desktop') || hay.includes('pc')) category = 'COMPUTADOR';
+        else category = brand.split(' ')[0].toUpperCase() || 'EQUIPAMENTO';
+      }
+
+      const dept = (colDept >= 0 ? cleanCsvCell(cols[colDept]) : '') || (onlyClassroom ? 'SALA DE AULA' : 'GERAL');
+      const pat = (colPat >= 0 ? cleanCsvCell(cols[colPat]) : '') || '-';
+      const ser = (colSer >= 0 ? cleanCsvCell(cols[colSer]) : '') || '-';
+      const imei = colImei >= 0 ? cleanCsvCell(cols[colImei]) : '';
+      const note = colNote >= 0 ? cleanCsvCell(cols[colNote]) : '';
+
+      const stRaw = normalizeHeader(colStatus >= 0 ? cols[colStatus] : 'disponivel');
+      let status = 'disponivel';
+      if (stRaw.includes('uso')) status = 'em_uso';
+      else if (stRaw.includes('manut')) status = 'manutencao';
+      else if (stRaw.includes('danif') || stRaw.includes('quebr') || stRaw.includes('defeit')) status = 'danificado';
+      else if (stRaw.includes('desap') || stRaw.includes('extravi') || stRaw.includes('sumi')) status = 'desaparecido';
+
+      let isClassroom = onlyClassroom ? true : !/adm|secret|diret|coord|fixo/i.test(dept);
+      if (colClassroom >= 0 && cols[colClassroom]) {
+        const roomVal = normalizeHeader(cols[colClassroom]);
+        if (roomVal === 'nao' || roomVal === 'false' || roomVal === '0' || roomVal.includes('fixo') || roomVal.includes('adm')) {
+          isClassroom = false;
+        } else if (roomVal === 'sim' || roomVal === 'true' || roomVal === '1' || roomVal.includes('sala')) {
+          isClassroom = true;
+        }
+      }
+
+      if (onlyClassroom && !isClassroom) return;
+
+      const existingIdx = list.findIndex(x => x.id === code);
+      const item = {
+        id: code,
+        num,
+        category,
+        brand,
+        department: dept,
+        classroomOnly: isClassroom,
+        patrimonio: pat,
+        serial: ser,
+        imei,
+        status,
+        note
+      };
+      if (existingIdx >= 0) list[existingIdx] = item;
+      else list.push(item);
+      added++;
+    });
+
+    s.equipments = list;
+    selectedAdminEquipIds.clear();
+    saveStateLocalOnly();
+    if (hasSupabase() && s.equipments.length) {
+      sbUpsert('equipments', s.equipments.map(eq => ({
+        id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+        classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial, status: eq.status,
+        note: typeof serializeEquipNote === 'function' ? serializeEquipNote(eq) : (eq.note || '')
+      })));
+    }
+    renderInventoryAdmin();
+    renderGeneralInventory();
+    notify(`${added} equipamento(s) importado(s)!`, added ? 'success' : 'warning');
+  };
+  r.readAsText(f, 'UTF-8');
+  ev.target.value = '';
+}
+
+function getFilteredAdminEquipments() {
+  const s = getSchool();
+  const typeF = document.getElementById('invAdminTypeFilter')?.value || 'ALL';
+  const q = (document.getElementById('invSearchInput')?.value || '').trim().toLowerCase();
+  return (s.equipments || []).filter(e => {
+    const cat = String(e.category || 'EQUIPAMENTO').toUpperCase();
+    if (typeF !== 'ALL' && cat !== typeF) return false;
+    if (q) {
+      const hay = `${e.id} ${e.num} ${cat} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.imei || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function updateAdminEquipSelectionUI(visibleItems = null) {
+  const s = getSchool();
+  const validIds = new Set((s.equipments || []).map(e => e.id));
+  Array.from(selectedAdminEquipIds).forEach(id => {
+    if (!validIds.has(id)) selectedAdminEquipIds.delete(id);
+  });
+
+  const count = selectedAdminEquipIds.size;
+  const badge = document.getElementById('invSelectedCount');
+  const btnDel = document.getElementById('btnBatchDeleteEquips');
+  const selectAllChk = document.getElementById('invSelectAllChk');
+
+  if (badge) {
+    badge.textContent = `${count} selecionado(s)`;
+    badge.className = count > 0 ? 'badge b-red' : 'badge b-gray';
+  }
+  if (btnDel) {
+    btnDel.disabled = count === 0;
+    btnDel.textContent = count > 0 ? `🗑️ Excluir Selecionados (${count})` : '🗑️ Excluir Selecionados';
+  }
+  if (selectAllChk) {
+    const list = visibleItems || getFilteredAdminEquipments();
+    selectAllChk.checked = list.length > 0 && list.every(e => selectedAdminEquipIds.has(e.id));
+  }
+}
+
+function toggleAdminEquipRow(eqId, isChecked) {
+  if (isChecked) selectedAdminEquipIds.add(eqId);
+  else selectedAdminEquipIds.delete(eqId);
+  updateAdminEquipSelectionUI();
+}
+
+function toggleSelectAllAdminEquips(checkAll) {
+  const items = getFilteredAdminEquipments();
+  items.forEach(e => {
+    if (checkAll) selectedAdminEquipIds.add(e.id);
+    else selectedAdminEquipIds.delete(e.id);
+  });
+  document.querySelectorAll('.inv-admin-row-chk').forEach(chk => {
+    chk.checked = !!checkAll;
+  });
+  updateAdminEquipSelectionUI(items);
+}
+
+function toggleExpandAllAdminEquips() {
+  const searchInp = document.getElementById('invSearchInput');
+  const typeSel = document.getElementById('invAdminTypeFilter');
+  const hasFilter = Boolean((searchInp && searchInp.value.trim()) || (typeSel && typeSel.value !== 'ALL'));
+
+  if (hasFilter) {
+    if (searchInp) searchInp.value = '';
+    if (typeSel) typeSel.value = 'ALL';
+    invAdminShowAllExpanded = true;
+  } else {
+    invAdminShowAllExpanded = !invAdminShowAllExpanded;
+  }
+
+  const wrap = document.getElementById('invAdminTableWrap');
+  const btn = document.getElementById('btnToggleExpandEquips');
+  if (wrap) {
+    wrap.style.maxHeight = invAdminShowAllExpanded ? 'none' : '400px';
+  }
+  if (btn) {
+    btn.textContent = invAdminShowAllExpanded ? '🔼 Recolher Lista' : '📋 Exibir Todos os Equipamentos';
+  }
+  renderInventoryAdmin();
+}
+
+function openBatchDeleteEquipsModal() {
+  const count = selectedAdminEquipIds.size;
+  if (!count) {
+    notify('Selecione ao menos um equipamento para excluir.', 'warning');
+    return;
+  }
+  const desc = document.getElementById('batchDeleteEquipDesc');
+  const modal = document.getElementById('batchDeleteEquipModal');
+  if (desc) {
+    desc.innerHTML = `Deseja excluir permanentemente <strong>${count} equipamento(s)</strong> selecionado(s) do inventário local e do <strong>Supabase</strong>? Esta ação não pode ser desfeita.`;
+  }
+  if (modal) modal.classList.remove('hidden');
+}
+
+async function confirmBatchDeleteEquips() {
+  const ids = Array.from(selectedAdminEquipIds);
+  if (!ids.length) return;
+
+  const btn = document.getElementById('confirmBatchDeleteEquipBtn');
+  if (btn) btn.disabled = true;
+
+  const s = getSchool();
+  const idSet = new Set(ids);
+  s.equipments = (s.equipments || []).filter(e => !idSet.has(e.id));
+  selectedAdminEquipIds.clear();
+  appendAuditLog('EXCLUSÃO_LOTE_EQUIP', `${ids.length} item(ns)`, '-', 'Inventário', `Removidos: ${ids.slice(0, 10).join(', ')}${ids.length > 10 ? '...' : ''}`);
+  saveStateLocalOnly();
+
+  try {
+    if (hasSupabase()) {
+      const chunkSize = 40;
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const chunk = ids.slice(i, i + chunkSize).map(id => `"${String(id).replace(/"/g, '\\"')}"`).join(',');
+        await sbRequest('equipments', 'DELETE', null, `school_id=eq.${encodeURIComponent(s.id)}&id=in.(${encodeURIComponent(chunk)})`);
+      }
+    }
+    if (typeof closeModal === 'function') closeModal('batchDeleteEquipModal');
+    renderInventoryAdmin();
+    renderGeneralInventory();
+    if (typeof renderClassroom === 'function') renderClassroom();
+    notify(`${ids.length} equipamento(s) excluído(s) em lote!`, 'success');
+  } catch (e) {
+    console.error('[SIGE-Tech] Erro ao excluir equipamentos em lote no Supabase:', e);
+    if (typeof closeModal === 'function') closeModal('batchDeleteEquipModal');
+    renderInventoryAdmin();
+    renderGeneralInventory();
+    notify(`Excluídos localmente, mas houve aviso no Supabase: ${e.message}`, 'warning');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function renderInventoryAdmin() {
+  const tbody = document.getElementById('invAdminTbody');
+  const cntEl = document.getElementById('invTotalCount');
+  if (!tbody) return;
+  const s = getSchool();
+  const all = s.equipments || [];
+
+  const typeSel = document.getElementById('invAdminTypeFilter');
+  if (typeSel) {
+    const curType = typeSel.value || 'ALL';
+    const types = [...new Set(all.map(e => String(e.category || 'EQUIPAMENTO').toUpperCase()))].sort();
+    typeSel.innerHTML = '<option value="ALL">Todos os Tipos</option>' + types.map(t => `<option value="${escapeHtml(t)}" ${t === curType ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
+  }
+
+  const items = getFilteredAdminEquipments();
+  if (cntEl) cntEl.textContent = `${items.length}${items.length !== all.length ? ' / ' + all.length : ''}`;
+
+  tbody.innerHTML = items.map(e => {
+    const cat = String(e.category || 'EQUIPAMENTO').toUpperCase();
+    const checked = selectedAdminEquipIds.has(e.id) ? 'checked' : '';
+    const imeiLine = e.imei ? `<br/><small style="color:var(--primary); font-weight:600;">IMEI: ${escapeHtml(e.imei)}</small>` : '';
+    return `
+      <tr>
+        <td><input type="checkbox" class="inv-admin-row-chk" style="width:auto;" ${checked} onchange="toggleAdminEquipRow('${escapeHtml(e.id)}', this.checked)" /></td>
+        <td><strong>${escapeHtml(e.id)}</strong></td>
+        <td>${escapeHtml(e.num)}</td>
+        <td><span class="badge b-gray">${escapeHtml(cat)}</span></td>
+        <td>${escapeHtml(e.brand || '-')}</td>
+        <td>${escapeHtml(e.department || '-')}</td>
+        <td>${e.classroomOnly ? '<span class="badge b-green">Sim</span>' : '<span class="badge b-gray">Não</span>'}</td>
+        <td>Pat: ${escapeHtml(e.patrimonio || '-')}<br/><small>Série: ${escapeHtml(e.serial || '-')}</small>${imeiLine}</td>
+        <td>${renderEquipStatusBadge(e.status)}</td>
+        <td><button type="button" class="btn btn-danger btn-sm" onclick="deleteEquipmentItem('${escapeHtml(e.id)}')">🗑️</button></td>
+      </tr>`;
+  }).join('') || '<tr><td colspan="10" style="text-align:center; color:var(--muted);">Nenhum equipamento encontrado.</td></tr>';
+
+  updateAdminEquipSelectionUI(items);
+}
+
+async function deleteEquipmentItem(eqId) {
+  const s = getSchool();
+  s.equipments = (s.equipments || []).filter(e => e.id !== eqId);
+  selectedAdminEquipIds.delete(eqId);
+  appendAuditLog('EXCLUSÃO_EQUIP', eqId, '-', 'Inventário', 'Exclusão individual');
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    try { await sbRequest('equipments', 'DELETE', null, `school_id=eq.${encodeURIComponent(s.id)}&id=eq.${encodeURIComponent(eqId)}`); } catch (e) {}
+  }
+  renderInventoryAdmin();
+  renderGeneralInventory();
+  if (typeof renderClassroom === 'function') renderClassroom();
+  notify(`Equipamento ${eqId} removido.`, 'info');
+}
 
   saveStateLocalOnly();
   if (hasSupabase() && created) {
@@ -846,7 +1303,7 @@ function renderGeneralInventory() {
     if (usF === 'CLASSROOM' && !e.classroomOnly) return false;
     if (usF === 'FIXED' && e.classroomOnly) return false;
     if (brF !== 'ALL' && e.brand !== brF) return false;
-    if (q && !`${e.id} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.note || ''}`.toLowerCase().includes(q)) return false;
+    if (q && !`${e.id} ${e.category || ''} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.imei || ''} ${e.note || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
 
@@ -855,13 +1312,15 @@ function renderGeneralInventory() {
     const obs = activeLoan
       ? `Em uso por ${escapeHtml(activeLoan.studentName)} (${escapeHtml(activeLoan.className)})`
       : escapeHtml(e.note || '-');
+    const imeiTxt = e.imei ? ` • IMEI: ${escapeHtml(e.imei)}` : '';
+    const catBadge = e.category ? `<span class="badge b-gray" style="margin-right:4px;">${escapeHtml(String(e.category).toUpperCase())}</span>` : '';
     return `
       <tr>
         <td><strong>${escapeHtml(e.id)}</strong></td>
         <td>${escapeHtml(e.num)}</td>
-        <td>${escapeHtml(e.brand || '-')}</td>
+        <td>${catBadge}${escapeHtml(e.brand || '-')}</td>
         <td>${escapeHtml(e.department || '-')}</td>
-        <td>Pat: ${escapeHtml(e.patrimonio || '-')} • Série: ${escapeHtml(e.serial || '-')}</td>
+        <td>Pat: ${escapeHtml(e.patrimonio || '-')} • Série: ${escapeHtml(e.serial || '-')}${imeiTxt}</td>
         <td>${renderEquipStatusBadge(e.status)}</td>
         <td>${obs}</td>
         <td class="no-print">
@@ -901,7 +1360,8 @@ function changeEquipmentStatus(eqId, newStatus) {
   if (hasSupabase()) {
     sbUpsert('equipments', [{
       id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
-      classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial, status: eq.status, note: eq.note || ''
+      classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial, status: eq.status,
+      note: typeof serializeEquipNote === 'function' ? serializeEquipNote(eq) : (eq.note || '')
     }]);
   }
   renderGeneralInventory();
@@ -912,9 +1372,9 @@ function changeEquipmentStatus(eqId, newStatus) {
 
 function exportInventoryCSV() {
   const s = getSchool();
-  const header = 'Codigo;Numero;Marca_Modelo;Departamento;Sala_Aula;Patrimonio;Serie;Status;Observacao\n';
+  const header = 'Codigo;Numero;Tipo;Marca_Modelo;Departamento;Sala_Aula;Patrimonio;Numero_Serie;IMEI;Status;Observacao\n';
   const rows = (s.equipments || []).map(e =>
-    [e.id, e.num, e.brand, e.department, e.classroomOnly ? 'SIM' : 'NAO', e.patrimonio, e.serial, e.status, (e.note || '').replace(/;/g, ',')]
+    [e.id, e.num, e.category || '', e.brand, e.department, e.classroomOnly ? 'SIM' : 'NAO', e.patrimonio, e.serial, e.imei || '', e.status, (e.note || '').replace(/;/g, ',')]
       .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')
   ).join('\n');
   triggerDownload(header + rows, `inventario_${s.cie || 'escola'}.csv`, 'text/csv;charset=utf-8;');
