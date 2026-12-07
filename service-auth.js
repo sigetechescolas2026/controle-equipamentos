@@ -365,7 +365,8 @@ async function handleLoginSubmit(event) {
       email === String(currentSa.username || DEFAULT_SUPER_ADMIN_USER).toLowerCase() ||
       email === String(currentSa.email || DEFAULT_SUPER_ADMIN_EMAIL).toLowerCase();
 
-    if (!validUser || pwd !== String(currentSa.password || DEFAULT_SUPER_ADMIN_PWD)) {
+    const validPwd = await verifyPasswordMatch(pwd, String(currentSa.password || DEFAULT_SUPER_ADMIN_PWD));
+    if (!validUser || !validPwd) {
       showAuthFeedback('Credenciais inválidas para o Administrador Geral (admin).');
       return;
     }
@@ -424,7 +425,8 @@ async function handleLoginSubmit(event) {
 
   const expectedPwd = String(user.password || '').trim();
   const isFirstAccessBlank = !expectedPwd && pwd === '123456';
-  if (expectedPwd && pwd !== expectedPwd) {
+  const pwdMatches = expectedPwd ? await verifyPasswordMatch(pwd, expectedPwd) : false;
+  if (expectedPwd && !pwdMatches) {
     showAuthFeedback('Senha incorreta. Tente novamente.');
     return;
   }
@@ -487,8 +489,11 @@ async function saveFirstAccessPassword() {
       return;
     }
     const sa = appState.superAdmin || createDefaultSuperAdmin();
-    sa.password = newPwd;
+    sa.password = await hashPasswordSha256(newPwd);
     sa.mustChangePassword = false;
+    if (!sa.recoveryKey) {
+      sa.recoveryKey = generateSuperAdminRecoveryKey();
+    }
     appState.superAdmin = sa;
     pendingFirstAccessSuperAdmin = false;
     saveStateLocalOnly();
@@ -521,7 +526,8 @@ async function saveFirstAccessPassword() {
   const school = (appState.schools || []).find(s => s.id === pendingFirstAccessSchoolId);
   if (!school) return;
 
-  pendingFirstAccessUser.password = newPwd;
+  const hashedUserPwd = await hashPasswordSha256(newPwd);
+  pendingFirstAccessUser.password = hashedUserPwd;
   pendingFirstAccessUser.mustChangePassword = false;
   saveStateLocalOnly();
 
@@ -532,7 +538,7 @@ async function saveFirstAccessPassword() {
       name: pendingFirstAccessUser.name,
       email: pendingFirstAccessUser.email,
       role: pendingFirstAccessUser.role,
-      password_hash: newPwd,
+      password_hash: hashedUserPwd,
       must_change_password: false,
       blocked: !!pendingFirstAccessUser.blocked,
       allowed_class_ids: serializeUserAllowedClasses(pendingFirstAccessUser)
@@ -583,13 +589,14 @@ async function handlePublicRegisterSubmit(event) {
     return;
   }
 
+  const hashedRegPwd = await hashPasswordSha256(pwd);
   const newUser = {
     id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     name,
     email,
     subject,
     role,
-    password: pwd,
+    password: hashedRegPwd,
     mustChangePassword: false,
     blocked: false,
     allowedClassIds: []
@@ -861,7 +868,8 @@ async function confirmDeleteSchool() {
     notify(`Digite exatamente o código CIE "${target.cie}" para confirmar a exclusão.`, 'error');
     return;
   }
-  if (typedAdminPwd !== String(sa.password || DEFAULT_SUPER_ADMIN_PWD)) {
+  const validDelPwd = await verifyPasswordMatch(typedAdminPwd, String(sa.password || DEFAULT_SUPER_ADMIN_PWD));
+  if (!validDelPwd) {
     notify('Senha do Administrador Geral (admin) incorreta.', 'error');
     return;
   }
@@ -931,4 +939,291 @@ function refreshAllTablesAndViews() {
   if (typeof renderSchoolsAdminTable === 'function') renderSchoolsAdminTable();
   if (typeof renderUsersAdmin === 'function') renderUsersAdmin();
   if (typeof populateSyncFields === 'function') populateSyncFields();
+  if (typeof renderSuperAdminSecurityCard === 'function') renderSuperAdminSecurityCard();
+}
+
+
+// ==================== RECUPERAÇÃO DE SENHA (SUPABASE AUTH + CHAVE OFFLINE) ====================
+let pendingSupabaseRecoveryToken = '';
+
+function generateSuperAdminRecoveryKey() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const block = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+  return `SIGE-${block()}-${block()}-${block()}`;
+}
+
+function openPasswordResetModal() {
+  const selSchool = document.getElementById('loginSchoolSelect')?.value || '';
+  const modeSel = document.getElementById('resetTargetMode');
+  const emailInp = document.getElementById('resetEmailInput');
+  const fbBox = document.getElementById('resetModalFeedback');
+  const keyInp = document.getElementById('resetOfflineKeyInput');
+  const newPwdInp = document.getElementById('resetOfflineNewPwd');
+
+  if (fbBox) fbBox.classList.add('hidden');
+  if (keyInp) keyInp.value = '';
+  if (newPwdInp) newPwdInp.value = '';
+
+  if (modeSel) {
+    modeSel.value = selSchool === SYSTEM_ADMIN_SCHOOL_ID ? 'super_admin' : 'user';
+  }
+  if (emailInp) {
+    const typedLogin = (document.getElementById('loginEmail')?.value || '').trim();
+    if (typedLogin.includes('@')) {
+      emailInp.value = typedLogin;
+    } else if (selSchool === SYSTEM_ADMIN_SCHOOL_ID) {
+      const sa = appState.superAdmin || createDefaultSuperAdmin();
+      emailInp.value = sa.email || DEFAULT_SUPER_ADMIN_EMAIL;
+    } else {
+      emailInp.value = '';
+    }
+  }
+  onResetModeChange();
+  document.getElementById('passwordResetModal')?.classList.remove('hidden');
+}
+
+function onResetModeChange() {
+  const mode = document.getElementById('resetTargetMode')?.value || 'super_admin';
+  const offlineBox = document.getElementById('resetOfflineKeySection');
+  const emailHint = document.getElementById('resetEmailHint');
+  if (offlineBox) {
+    offlineBox.classList.toggle('hidden', mode !== 'super_admin');
+  }
+  if (emailHint) {
+    emailHint.textContent = mode === 'super_admin'
+      ? 'O link oficial será enviado pelo Supabase Auth exclusivamente para o e-mail institucional cadastrado do Administrador Geral.'
+      : 'Informe seu e-mail institucional cadastrado na escola para receber o link de redefinição.';
+  }
+}
+
+function showResetModalFeedback(msg, isSuccess = false) {
+  const box = document.getElementById('resetModalFeedback');
+  if (!box) return;
+  box.textContent = msg;
+  box.classList.remove('hidden');
+  box.style.background = isSuccess ? '#ecfdf5' : '#fef2f2';
+  box.style.color = isSuccess ? '#065f46' : '#991b1b';
+  box.style.borderColor = isSuccess ? '#a7f3d0' : '#fecaca';
+}
+
+async function sendPasswordResetEmailSupabase() {
+  const mode = document.getElementById('resetTargetMode')?.value || 'super_admin';
+  const email = (document.getElementById('resetEmailInput')?.value || '').trim().toLowerCase();
+  const btn = document.getElementById('btnSendResetEmail');
+
+  if (!email || !email.includes('@')) {
+    showResetModalFeedback('Informe um e-mail institucional válido.');
+    return;
+  }
+
+  if (!hasSupabase()) {
+    showResetModalFeedback('Sem conexão com o Supabase no momento. Use a Chave de Emergência Offline abaixo.');
+    return;
+  }
+
+  if (mode === 'super_admin') {
+    await syncSuperAdminFromSupabase();
+    const sa = appState.superAdmin || createDefaultSuperAdmin();
+    const registeredSaEmail = String(sa.email || DEFAULT_SUPER_ADMIN_EMAIL).trim().toLowerCase();
+    if (email !== registeredSaEmail) {
+      showResetModalFeedback('Este e-mail não corresponde ao e-mail institucional vinculado ao Administrador Geral.');
+      return;
+    }
+  } else {
+    const schoolId = document.getElementById('loginSchoolSelect')?.value;
+    const school = (appState.schools || []).find(s => s.id === schoolId && !isFictitiousSchool(s));
+    if (!school) {
+      showResetModalFeedback('Selecione sua Unidade Escolar na tela de login antes de solicitar o reset.');
+      return;
+    }
+    await syncSchoolUsersFromSupabase(school.id);
+    const found = (school.users || []).find(u => String(u.email || '').trim().toLowerCase() === email);
+    if (!found) {
+      showResetModalFeedback('E-mail não encontrado no cadastro desta Unidade Escolar.');
+      return;
+    }
+  }
+
+  if (btn) btn.disabled = true;
+  try {
+    const redirectUrl = window.location.origin + window.location.pathname;
+    await sbAuthRequest('recover', 'POST', {
+      email,
+      redirect_to: redirectUrl
+    });
+    showResetModalFeedback(
+      `✅ Link seguro de redefinição enviado para ${email}! Verifique sua caixa de entrada (e spam) e clique no link para cadastrar a nova senha.`,
+      true
+    );
+  } catch (e) {
+    showResetModalFeedback(
+      `Não foi possível enviar via Supabase Auth (${e.message}). Verifique se o usuário existe em Authentication → Users no painel do Supabase ou utilize a Chave de Emergência Offline.`
+    );
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function applyOfflineRecoveryKeyReset() {
+  const keyTyped = (document.getElementById('resetOfflineKeyInput')?.value || '').trim().toUpperCase();
+  const newPwd = (document.getElementById('resetOfflineNewPwd')?.value || '').trim();
+
+  if (!keyTyped || newPwd.length < 6) {
+    showResetModalFeedback('Informe a Chave de Recuperação e a nova senha (mínimo 6 caracteres).');
+    return;
+  }
+
+  const sa = appState.superAdmin || createDefaultSuperAdmin();
+  const validKey = String(sa.recoveryKey || '').trim().toUpperCase();
+  if (!validKey || keyTyped !== validKey) {
+    showResetModalFeedback('Chave de Recuperação Offline inválida.');
+    return;
+  }
+
+  sa.password = await hashPasswordSha256(newPwd);
+  sa.mustChangePassword = false;
+  sa.recoveryKey = generateSuperAdminRecoveryKey();
+  appState.superAdmin = sa;
+  saveStateLocalOnly();
+
+  if (hasSupabase()) {
+    await syncSuperAdminToSupabase();
+  }
+
+  showResetModalFeedback(
+    `✅ Senha do Administrador Geral redefinida! Sua NOVA Chave de Emergência é: ${sa.recoveryKey} (anote em local seguro).`,
+    true
+  );
+  notify('Senha do Administrador Geral redefinida com sucesso!', 'success');
+}
+
+function checkUrlForSupabaseRecoveryToken() {
+  try {
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    const rawParams = hash.startsWith('#') ? hash.slice(1) : (search.startsWith('?') ? search.slice(1) : '');
+    if (!rawParams) return false;
+
+    const params = new URLSearchParams(rawParams);
+    const type = params.get('type');
+    const accessToken = params.get('access_token');
+
+    if (type === 'recovery' && accessToken) {
+      pendingSupabaseRecoveryToken = accessToken;
+      window.history.replaceState({}, document.title, window.location.pathname);
+      document.getElementById('supabaseNewPasswordModal')?.classList.remove('hidden');
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+async function confirmSupabaseTokenNewPassword() {
+  const newPwd = (document.getElementById('sbTokenNewPwd')?.value || '').trim();
+  const confPwd = (document.getElementById('sbTokenConfirmPwd')?.value || '').trim();
+
+  if (newPwd.length < 6) {
+    notify('A nova senha deve ter no mínimo 6 caracteres.', 'error');
+    return;
+  }
+  if (newPwd !== confPwd) {
+    notify('As senhas digitadas não conferem.', 'error');
+    return;
+  }
+  if (!pendingSupabaseRecoveryToken) {
+    notify('Token de recuperação expirado ou inválido.', 'error');
+    return;
+  }
+
+  try {
+    const updated = await sbAuthRequest('user', 'PUT', { password: newPwd }, pendingSupabaseRecoveryToken);
+    const recoveredEmail = String(updated?.email || updated?.user?.email || '').trim().toLowerCase();
+    const hashed = await hashPasswordSha256(newPwd);
+
+    const sa = appState.superAdmin || createDefaultSuperAdmin();
+    if (recoveredEmail && recoveredEmail === String(sa.email || DEFAULT_SUPER_ADMIN_EMAIL).toLowerCase()) {
+      sa.password = hashed;
+      sa.mustChangePassword = false;
+      appState.superAdmin = sa;
+      saveStateLocalOnly();
+      await syncSuperAdminToSupabase();
+    } else if (recoveredEmail) {
+      for (const s of (appState.schools || [])) {
+        const u = (s.users || []).find(x => String(x.email || '').trim().toLowerCase() === recoveredEmail);
+        if (u) {
+          u.password = hashed;
+          u.mustChangePassword = false;
+          saveStateLocalOnly();
+          await sbUpsert('users', [{
+            id: u.id,
+            school_id: s.id,
+            name: u.name,
+            email: u.email,
+            role: u.role,
+            password_hash: hashed,
+            must_change_password: false,
+            blocked: !!u.blocked,
+            allowed_class_ids: serializeUserAllowedClasses(u)
+          }]);
+        }
+      }
+    }
+
+    pendingSupabaseRecoveryToken = '';
+    closeModal('supabaseNewPasswordModal');
+    notify('Nova senha salva com sucesso! Faça login com sua nova credencial.', 'success');
+  } catch (e) {
+    notify(`Erro ao atualizar senha no Supabase: ${e.message}`, 'error');
+  }
+}
+
+async function saveSuperAdminSecurityConfig() {
+  if (!isSuperAdmin()) return;
+  const emailInp = document.getElementById('cfgSuperAdminEmail');
+  const newEmail = (emailInp?.value || '').trim().toLowerCase();
+  if (!newEmail || !newEmail.includes('@')) {
+    notify('Informe um e-mail institucional válido para o Administrador Geral.', 'error');
+    return;
+  }
+  const sa = appState.superAdmin || createDefaultSuperAdmin();
+  sa.email = newEmail;
+  if (!sa.recoveryKey) {
+    sa.recoveryKey = generateSuperAdminRecoveryKey();
+  }
+  appState.superAdmin = sa;
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await syncSuperAdminToSupabase();
+  }
+  renderSuperAdminSecurityCard();
+  notify('E-mail institucional do Administrador Geral atualizado!', 'success');
+}
+
+function regenerateSuperAdminRecoveryKey() {
+  if (!isSuperAdmin()) return;
+  const sa = appState.superAdmin || createDefaultSuperAdmin();
+  sa.recoveryKey = generateSuperAdminRecoveryKey();
+  appState.superAdmin = sa;
+  saveStateLocalOnly();
+  renderSuperAdminSecurityCard();
+  notify('Nova Chave de Recuperação Offline gerada! Guarde-a em local seguro.', 'success');
+}
+
+function renderSuperAdminSecurityCard() {
+  const card = document.getElementById('superAdminSecurityCard');
+  if (!card) return;
+  const superAdm = isSuperAdmin();
+  card.classList.toggle('hidden', !superAdm);
+  if (!superAdm) return;
+
+  const sa = appState.superAdmin || createDefaultSuperAdmin();
+  if (!sa.recoveryKey) {
+    sa.recoveryKey = generateSuperAdminRecoveryKey();
+    appState.superAdmin = sa;
+    saveStateLocalOnly();
+  }
+  const emailEl = document.getElementById('cfgSuperAdminEmail');
+  const keyEl = document.getElementById('cfgSuperAdminRecoveryKey');
+  if (emailEl) emailEl.value = sa.email || DEFAULT_SUPER_ADMIN_EMAIL;
+  if (keyEl) keyEl.value = sa.recoveryKey;
 }
