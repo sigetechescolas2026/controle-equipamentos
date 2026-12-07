@@ -211,23 +211,22 @@ function clearClassroomEanFilter() {
   renderClassroom();
 }
 
-function getAvailableClassroomEquipmentsForCurrentUser() {
-  const classEqs = getClassroomEquipments().filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id));
+function getScopedClassroomEquipmentsForCurrentUser() {
+  const classEqs = getClassroomEquipments();
   const currUser = appState.currentUser;
   const isProf = String(currUser?.role || '').toLowerCase() === 'professor';
+  if (!isProf) return classEqs;
   const myId = currUser?.id || '';
+  return myId ? classEqs.filter(e => e.assignedTeacherId === myId) : [];
+}
 
-  let list = classEqs;
-  if (isProf && myId) {
-    // Protege equipamentos sob custódia de outros docentes; libera o kit do próprio docente + estoque geral
-    list = classEqs.filter(e => !e.assignedTeacherId || e.assignedTeacherId === myId);
-    list.sort((a, b) => {
-      const aMine = a.assignedTeacherId === myId ? 0 : 1;
-      const bMine = b.assignedTeacherId === myId ? 0 : 1;
-      if (aMine !== bMine) return aMine - bMine;
-      return String(a.brand || '').localeCompare(String(b.brand || '')) || (Number(a.num) - Number(b.num));
-    });
-  }
+function getAvailableClassroomEquipmentsForCurrentUser() {
+  const scopedEqs = getScopedClassroomEquipmentsForCurrentUser();
+  let list = scopedEqs.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id));
+
+  list.sort((a, b) =>
+    String(a.brand || '').localeCompare(String(b.brand || '')) || (Number(a.num) - Number(b.num))
+  );
 
   if (classroomModelFilterEan) {
     const target = classroomModelFilterEan.toLowerCase();
@@ -277,14 +276,18 @@ function openUnavailableDetailsModal() {
   const body = document.getElementById('unavailableModalBody');
   const modal = document.getElementById('unavailableModal');
   if (!body || !modal) return;
-  const classEqs = getClassroomEquipments();
+  const isProf = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const classEqs = getScopedClassroomEquipmentsForCurrentUser();
   const problemEqs = classEqs.filter(e => ['manutencao', 'danificado', 'desaparecido'].includes(e.status));
   const availCount = classEqs.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id)).length;
   const inUseCount = classEqs.filter(e => e.status === 'em_uso' || isEquipmentCurrentlyInUse(e.id)).length;
 
-  let html = `<p style="font-size:0.86rem; margin-top:0;"><strong>Total de Sala:</strong> ${classEqs.length} | 🟢 <strong>${availCount} disponíveis</strong> | 🟡 <strong>${inUseCount} em uso</strong> | ⚠️ <strong>${problemEqs.length} indisponíveis</strong></p>`;
+  const scopeTitle = isProf ? 'Total sob sua Custódia:' : 'Total de Sala:';
+  let html = `<p style="font-size:0.86rem; margin-top:0;"><strong>${scopeTitle}</strong> ${classEqs.length} | 🟢 <strong>${availCount} disponíveis</strong> | 🟡 <strong>${inUseCount} em uso</strong> | ⚠️ <strong>${problemEqs.length} indisponíveis</strong></p>`;
   if (!problemEqs.length) {
-    html += '<p style="color:var(--success); font-weight:600;">Nenhum equipamento de sala está em manutenção, danificado ou desaparecido.</p>';
+    html += isProf
+      ? '<p style="color:var(--success); font-weight:600;">Nenhum equipamento sob sua custódia está em manutenção, danificado ou desaparecido.</p>'
+      : '<p style="color:var(--success); font-weight:600;">Nenhum equipamento de sala está em manutenção, danificado ou desaparecido.</p>';
   } else {
     const badgeMap = {
       manutencao: '<span class="badge b-purple">🟣 Manutenção</span>',
@@ -319,22 +322,31 @@ function renderClassroom() {
   if (printTitle) printTitle.textContent = `${s.name} (CIE ${s.cie || '-'})`;
   if (printMeta) printMeta.textContent = `Turma: ${clsObj ? clsObj.name : '-'} | Data: ${dateVal} | Aulas: ${periodLabel} | Professor(a): ${teacherVal}`;
 
-  const classEqs = getClassroomEquipments();
+  const classEqs = getScopedClassroomEquipmentsForCurrentUser();
   updateClassroomEquipmentStatusBar(classEqs);
 
   const custodyBanner = document.getElementById('teacherCustodyBanner');
   if (custodyBanner) {
     const currUser = appState.currentUser;
     const isProf = String(currUser?.role || '').toLowerCase() === 'professor';
-    const myKit = (isProf && currUser?.id)
-      ? classEqs.filter(e => e.assignedTeacherId === currUser.id)
-      : [];
-    if (myKit.length) {
+    const myKit = (isProf && currUser?.id) ? classEqs : [];
+    if (isProf && myKit.length) {
       const availMine = myKit.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id)).length;
       const previewCodes = myKit.slice(0, 6).map(e => `${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})`).join(', ');
       const extra = myKit.length > 6 ? ` +${myKit.length - 6}` : '';
+      custodyBanner.style.background = '#eff6ff';
+      custodyBanner.style.borderColor = '#93c5fd';
+      custodyBanner.style.borderLeftColor = 'var(--primary)';
+      custodyBanner.style.color = '#0f3d68';
       custodyBanner.classList.remove('hidden');
-      custodyBanner.innerHTML = `<strong>🔑 Seu Kit de Custódia (${myKit.length} aparelho(s) • ${availMine} livre(s)):</strong> ${previewCodes}${extra} <span style="font-size:0.78rem; color:#475569;">(aparecem com ⭐ no topo da lista; estoque geral livre também disponível)</span>`;
+      custodyBanner.innerHTML = `<strong>🔑 Seu Kit sob Custódia (${myKit.length} aparelho(s) • ${availMine} livre(s)):</strong> ${previewCodes}${extra} <span style="font-size:0.78rem; color:#475569;">(somente equipamentos sob sua custódia podem ser vinculados aos alunos)</span>`;
+    } else if (isProf && !blockedProf) {
+      custodyBanner.style.background = '#fffbeb';
+      custodyBanner.style.borderColor = '#fcd34d';
+      custodyBanner.style.borderLeftColor = 'var(--warning)';
+      custodyBanner.style.color = '#92400e';
+      custodyBanner.classList.remove('hidden');
+      custodyBanner.innerHTML = '<strong>⚠️ Nenhum equipamento sob sua custódia:</strong> Solicite à <strong>Gestão Escolar ou Apoio Tech</strong> a entrega/vinculação dos equipamentos à sua custódia para poder associá-los aos alunos.';
     } else {
       custodyBanner.classList.add('hidden');
       custodyBanner.innerHTML = '';
@@ -463,15 +475,15 @@ function renderClassroom() {
     } else {
       const myId = appState.currentUser?.id || '';
       const opts = availableEqs.map(e => {
-        const kitTag = (myId && e.assignedTeacherId === myId) ? '⭐ [Meu Kit] ' : '';
+        const kitTag = (!isProfRole && e.assignedTeacherName) ? `🔑 [${escapeHtml(e.assignedTeacherName)}] ` : '';
         return `<option value="${escapeHtml(e.id)}">${kitTag}${escapeHtml(e.brand)} — ${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})</option>`;
       }).join('');
+      const emptyEqMsg = isProfRole
+        ? (classEqs.length ? 'Todos do seu kit em uso' : 'Sem equipamentos sob sua custódia')
+        : 'Sem saldo livre';
       freeEqSelect = opts
         ? `<select id="rowEqSel_${idx}" style="width:auto; min-width:190px; padding:5px 8px; font-size:0.82rem;"><option value="">-- Selecionar --</option>${opts}</select>`
-        : '<span style="font-size:0.78rem; color:var(--danger);">Sem saldo livre</span>';
-
-      if (lastLoan) {
-        const obsHtml = lastLoan.incidentNote
+        : `<span style="font-size:0.78rem; color:var(--danger);">${emptyEqMsg}</span>`;
           ? `<div style="font-size:0.74rem; color:#475569; margin-top:3px;">📝 ${escapeHtml(lastLoan.incidentNote)}</div>`
           : '';
         statusBadge = `<span class="badge b-green">🟢 Devolvido OK (${escapeHtml(lastLoan.period || periodLabel)})</span>${obsHtml}`;
@@ -548,8 +560,11 @@ function createLoanRecord(equipId, studentObj, initialNote = '', customPeriod = 
     notify(`Equipamento ${eq.id} não está disponível (status atual: ${eq.status}).`, 'warning');
     return false;
   }
-  if (isProfRole && eq.assignedTeacherId && eq.assignedTeacherId !== appState.currentUser?.id) {
-    notify(`Equipamento ${eq.id} está sob custódia de ${eq.assignedTeacherName || 'outro(a) docente'}.`, 'error');
+  if (isProfRole && eq.assignedTeacherId !== appState.currentUser?.id) {
+    const custodyReason = eq.assignedTeacherName
+      ? `está sob custódia de ${eq.assignedTeacherName}`
+      : 'não está sob sua custódia';
+    notify(`Equipamento ${eq.id} ${custodyReason}. Para vinculá-lo, solicite à Gestão / Apoio Tech a transferência para sua custódia.`, 'error');
     return false;
   }
 
@@ -644,11 +659,17 @@ function openReplaceEquipModal(loanId) {
   const loan = (s.loans || []).find(l => l.id === loanId && l.status === 'em_uso');
   if (!loan) return;
 
-  const availableEqs = getClassroomEquipments().filter(e =>
+  const isProfRole = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const availableEqs = getScopedClassroomEquipmentsForCurrentUser().filter(e =>
     e.id !== loan.equipId && e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id)
   );
   if (!availableEqs.length) {
-    notify('Não há equipamentos disponíveis no momento para fazer a substituição.', 'warning');
+    notify(
+      isProfRole
+        ? 'Não há outro equipamento livre sob sua custódia para fazer a substituição.'
+        : 'Não há equipamentos disponíveis no momento para fazer a substituição.',
+      'warning'
+    );
     return;
   }
 
@@ -690,8 +711,13 @@ function confirmReplaceEquipment() {
   const s = getSchool();
   const oldLoan = (s.loans || []).find(l => l.id === replaceContext.loanId && l.status === 'em_uso');
   const newEq = (s.equipments || []).find(e => e.id === newEquipId);
+  const isProfRole = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
   if (!oldLoan || !newEq || newEq.status !== 'disponivel' || isEquipmentCurrentlyInUse(newEq.id)) {
     notify('O equipamento substituto selecionado não está mais disponível.', 'error');
+    return;
+  }
+  if (isProfRole && newEq.assignedTeacherId !== appState.currentUser?.id) {
+    notify(`Equipamento ${newEq.id} não está sob sua custódia para substituição.`, 'error');
     return;
   }
 
@@ -855,7 +881,8 @@ function handleQuickScan() {
 
   // Se leu um código EAN (comum ao modelo), filtra a lista da sala para confirmar o Nº exato
   if (!matchedEq) {
-    const eanMatches = (s.equipments || []).filter(e =>
+    const scopedEqs = getScopedClassroomEquipmentsForCurrentUser();
+    const eanMatches = scopedEqs.filter(e =>
       e.ean && String(e.ean).trim().toLowerCase() === eqRaw.toLowerCase()
     );
     if (eanMatches.length) {
@@ -863,6 +890,13 @@ function handleQuickScan() {
       if (eqInp) eqInp.value = '';
       renderClassroom();
       notify(`EAN ${eqRaw} reconhecido (${eanMatches[0].brand})! Lista filtrada — selecione o Nº exato na linha do aluno.`, 'info');
+      return;
+    }
+    const anyEanExists = (s.equipments || []).some(e =>
+      e.ean && String(e.ean).trim().toLowerCase() === eqRaw.toLowerCase()
+    );
+    if (anyEanExists && String(appState.currentUser?.role || '').toLowerCase() === 'professor') {
+      notify(`Nenhum equipamento deste modelo (EAN ${eqRaw}) está sob sua custódia.`, 'error');
       return;
     }
   }
