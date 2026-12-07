@@ -323,7 +323,7 @@ function renderLabels() {
     : `<div class="label-top-logo"><span>${escapeHtml((s.name || 'ESCOLA').slice(0, 28))}</span></div>`;
 
   items.forEach(eq => {
-    const qrPayload = `COD:${eq.id}|NUM:${eq.num}|SER:${eq.serial || '-'}|PAT:${eq.patrimonio || '-'}`;
+    const qrPayload = `COD:${eq.id}|NUM:${eq.num}|SER:${eq.serial || '-'}|MOD:${eq.brand || '-'}|PAT:${eq.patrimonio || '-'}`;
     html += `
       <div class="label-item">
         ${topBannerHtml}
