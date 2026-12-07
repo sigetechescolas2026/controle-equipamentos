@@ -115,7 +115,7 @@ function syncLoanAndEquipToSb(school, loan, eq) {
       patrimonio: eq.patrimonio,
       serial: eq.serial,
       status: eq.status,
-      note: eq.note || ''
+      note: typeof serializeEquipNote === 'function' ? serializeEquipNote(eq) : (eq.note || '')
     }]);
   }
 }
