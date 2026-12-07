@@ -227,10 +227,13 @@ function renderSchoolSelector() {
   const sel = document.getElementById('loginSchoolSelect');
   if (sel) {
     sel.innerHTML = optionsHtml;
-    sel.onchange = () => {
+    sel.onchange = async () => {
       appState.activeSchoolId = sel.value;
       saveStateLocalOnly();
       updateLoginBranding();
+      if (typeof syncSchoolUsersFromSupabase === 'function' && hasSupabase()) {
+        await syncSchoolUsersFromSupabase(sel.value);
+      }
     };
   }
 
@@ -397,11 +400,17 @@ async function deleteSelectedSchool() {
   }
 }
 
-function handleLogin(ev) {
+async function handleLogin(ev) {
   ev.preventDefault();
+  const selSchool = document.getElementById('loginSchoolSelect');
+  if (selSchool && selSchool.value) {
+    appState.activeSchoolId = selSchool.value;
+  }
+
   const email = (document.getElementById('loginEmail')?.value || '').trim().toLowerCase();
   const pwd = document.getElementById('loginPassword')?.value || '';
   const errEl = document.getElementById('loginError');
+  const submitBtn = document.querySelector('#loginForm button[type="submit"]');
   if (errEl) errEl.textContent = '';
 
   const school = getSchool();
@@ -410,9 +419,43 @@ function handleLogin(ev) {
     return;
   }
 
-  const user = (school.users || []).find(u => String(u.email || '').trim().toLowerCase() === email);
+  const setLoading = loading => {
+    if (!submitBtn) return;
+    submitBtn.disabled = loading;
+    submitBtn.textContent = loading ? 'Verificando acesso...' : 'Entrar no Sistema';
+  };
+
+  let user = (school.users || []).find(u => String(u.email || '').trim().toLowerCase() === email);
+
+  if ((!user || String(user.password || '') !== pwd) && typeof hasSupabase === 'function' && hasSupabase()) {
+    setLoading(true);
+    try {
+      if (typeof syncSchoolUsersFromSupabase === 'function') {
+        await syncSchoolUsersFromSupabase(school.id);
+      }
+      user = (school.users || []).find(u => String(u.email || '').trim().toLowerCase() === email);
+
+      if (!user && typeof sbRequest === 'function') {
+        const matches = await sbRequest('users', 'GET', null, `email=ilike.${encodeURIComponent(email)}&select=school_id,email`).catch(() => []);
+        if (Array.isArray(matches) && matches.length) {
+          const otherSchoolId = matches[0].school_id;
+          const otherSchool = (appState.schools || []).find(s => s.id === otherSchoolId);
+          const otherName = otherSchool ? otherSchool.name : otherSchoolId;
+          if (errEl) {
+            errEl.textContent = `Este e-mail está cadastrado na unidade "${otherName}". Selecione essa unidade acima e tente novamente.`;
+          }
+          return;
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
   if (!user) {
-    if (errEl) errEl.textContent = 'Usuário não encontrado nesta unidade escolar.';
+    if (errEl) {
+      errEl.textContent = 'Usuário não encontrado nesta unidade escolar. Verifique o e-mail digitado ou peça à Gestão / Apoio Tech para cadastrar/sincronizar seu acesso.';
+    }
     return;
   }
   if (user.blocked) {
