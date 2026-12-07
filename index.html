@@ -130,7 +130,13 @@
     .label-num { font-weight: 900; font-size: 8.6pt; margin-top: 1px; }
     .label-qr { width: 21mm; height: 21mm; padding: 1mm; background: #fff; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
     .label-qr svg { width: 100%; height: 100%; display: block; }
-    .cards-grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 6mm; justify-content: center; margin-top: 14px; }
+    .cards-grid { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 14px; }
+    .student-card-pair { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1.5px solid transparent; border-radius: 10px; background: #f8fafc; transition: border-color 0.15s, background 0.15s; page-break-inside: avoid; break-inside: avoid; }
+    .student-card-pair.is-selected { border-color: var(--accent); background: #eff6ff; }
+    .student-card-pair-grid { display: grid; grid-template-columns: repeat(2, 85.6mm); gap: 6mm; justify-content: center; }
+    .card-select-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 2px 4px; font-size: 0.8rem; color: #334155; }
+    .card-select-label { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; font-weight: 700; color: var(--primary); user-select: none; }
+    .card-select-label input { width: auto; margin: 0; }
     .student-id-card { width: 85.6mm; height: 54mm; border: 1.5px solid #071e46; border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; background: linear-gradient(135deg, #0f3d68 0%, #1d4ed8 100%); color: #ffffff; page-break-inside: avoid; position: relative; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .id-card-header { background: linear-gradient(135deg, #071e46, #0f3d68); color: #fff; padding: 2.2mm 3mm; display: flex; align-items: center; justify-content: space-between; height: 12mm; border-bottom: 1px solid rgba(255,255,255,0.2); }
     .id-card-header img { max-height: 8.5mm; max-width: 28mm; object-fit: contain; }
@@ -164,7 +170,7 @@
     .class-chip input { width: auto; margin: 0; }
     footer.app-footer { margin-top: 28px; padding: 14px 20px; background: #fff; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.8rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
     @media (max-width: 768px) {
-      .labels-grid, .cards-grid { grid-template-columns: 1fr !important; justify-items: center; }
+      .labels-grid, .student-card-pair-grid { grid-template-columns: 1fr !important; justify-items: center; }
       header { padding: 10px 14px; }
       .user-profile-pill { width: 100%; }
       .container { padding: 0 10px; margin: 12px auto; }
@@ -182,7 +188,10 @@
       .labels-grid.tpl-pimaco21 { grid-template-columns: repeat(3, 63.5mm) !important; column-gap: 2.5mm !important; }
       .labels-grid.tpl-pimaco30 { grid-template-columns: repeat(3, 66.7mm) !important; column-gap: 2.5mm !important; }
       .labels-grid.tpl-pimaco14 { grid-template-columns: repeat(2, 99.1mm) !important; column-gap: 4mm !important; }
-      .cards-grid { display: grid !important; grid-template-columns: repeat(2, 85.6mm) !important; margin-top: 0; }
+      .cards-grid { display: flex !important; flex-direction: column !important; align-items: center !important; gap: 6mm !important; margin-top: 0 !important; }
+      .student-card-pair { padding: 0 !important; border: none !important; background: transparent !important; page-break-inside: avoid !important; break-inside: avoid !important; }
+      .student-card-pair.print-excluded { display: none !important; }
+      .student-card-pair-grid { display: grid !important; grid-template-columns: repeat(2, 85.6mm) !important; gap: 6mm !important; }
       .label-item { border: none; }
       .print-header { display: block !important; margin-bottom: 12px; border-bottom: 2px solid #000; padding-bottom: 6px; }
       body.print-monthly-pdf #tabReports > *:not(#monthlyPdfPrintSection) { display: none !important; }
@@ -816,7 +825,8 @@
               <input type="file" id="directStudentPhotoInput" accept="image/*" class="hidden" onchange="handleDirectStudentPhotoChange(event)" />
               <button type="button" class="btn btn-outline btn-sm" onclick="clearAllStudentPhotos()">🗑️ Limpar Fotos</button>
               <span id="folderPhotosStatus" style="font-size:0.8rem; color:#475569; font-weight:600;"></span>
-              <button type="button" class="btn btn-primary" onclick="printSimpleView()">🖨️ Imprimir Carteirinhas</button>
+              <button type="button" id="btnPrintSelectedCards" class="btn btn-accent" disabled onclick="printSelectedStudentCards()">🖨️ Imprimir Selecionadas (0)</button>
+              <button type="button" class="btn btn-primary" onclick="printAllStudentCards()">🖨️ Imprimir Todas</button>
             </div>
           </div>
           <div class="grid-4" style="margin-top:14px;">
@@ -853,7 +863,14 @@
           </div>
         </div>
         <div class="card">
-          <div id="cardsCountInfo" class="no-print" style="font-size:0.85rem; font-weight:600; color:var(--muted);"></div>
+          <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <div id="cardsCountInfo" style="font-size:0.85rem; font-weight:600; color:var(--muted);"></div>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+              <span id="cardsSelectedBadge" class="badge b-gray">0 selecionada(s)</span>
+              <button type="button" class="btn btn-outline btn-sm" onclick="toggleSelectAllStudentCards(true)">✔ Selecionar Todas</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="toggleSelectAllStudentCards(false)">✖ Limpar Seleção</button>
+            </div>
+          </div>
           <div id="cardsContainer" class="cards-grid"></div>
         </div>
       </section>
@@ -1229,11 +1246,11 @@
     </footer>
   </div>
 
-  <script src="service-db.js?v=34"></script>
-  <script src="service-auth.js?v=34"></script>
-  <script src="service-classroom.js?v=34"></script>
-  <script src="service-inventory.js?v=34"></script>
-  <script src="service-media.js?v=34"></script>
+  <script src="service-db.js?v=35"></script>
+  <script src="service-auth.js?v=35"></script>
+  <script src="service-classroom.js?v=35"></script>
+  <script src="service-inventory.js?v=35"></script>
+  <script src="service-media.js?v=35"></script>
   <script>
     /* ==================== PWA: REGISTRO DO SERVICE WORKER E INSTALAÇÃO ==================== */
     let deferredPwaPrompt = null;
