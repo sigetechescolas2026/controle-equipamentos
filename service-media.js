@@ -525,13 +525,55 @@ function renderStudentCards() {
   if (countEl) countEl.textContent = `${list.length} carteirinha(s) (frente e verso) exibida(s) • ${ver}`;
 }
 
-function uploadSchoolLogo(ev) {
+function compressLogoToDataUrl(file, maxW = 360, maxH = 180, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width || maxW;
+        let h = img.height || maxH;
+        const ratio = Math.min(maxW / w, maxH / h, 1);
+        w = Math.max(1, Math.round(w * ratio));
+        h = Math.max(1, Math.round(h * ratio));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        // Prioriza WebP (mantém transparência e gera arquivo bem menor); fallback para PNG/JPEG
+        let out = canvas.toDataURL('image/webp', quality);
+        if (!out || !out.startsWith('data:image/webp')) {
+          out = canvas.toDataURL('image/png');
+        }
+        // Se ainda ficar acima de ~140 KB em Base64, comprime em JPEG com fundo branco
+        if (out.length > 190000) {
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          out = canvas.toDataURL('image/jpeg', 0.78);
+        }
+        resolve(out);
+      };
+      img.onerror = () => resolve(ev.target.result);
+      img.src = ev.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadSchoolLogo(ev) {
   const f = ev.target.files[0];
   if (!f) return;
-  const r = new FileReader();
-  r.onload = async e => {
+  try {
+    const compressedDataUrl = await compressLogoToDataUrl(f, 360, 180, 0.82);
+    const approxKb = Math.max(1, Math.round((compressedDataUrl.length * 3) / 4 / 1024));
     const s = getSchool();
-    s.logoDataUrl = e.target.result;
+    s.logoDataUrl = compressedDataUrl;
     if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
     if (typeof applySchoolBranding === 'function') applySchoolBranding();
     renderLabels();
@@ -539,10 +581,16 @@ function uploadSchoolLogo(ev) {
     if (typeof sbUpsert === 'function') {
       await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: s.de, logo_data_url: s.logoDataUrl }]);
     }
-    if (typeof notify === 'function') notify('Logo da escola atualizado!', 'success');
-  };
-  r.readAsDataURL(f);
-  ev.target.value = '';
+    if (typeof notify === 'function') {
+      notify(`Logo da escola otimizado (${approxKb} KB) e salvo no banco!`, 'success');
+    }
+  } catch (err) {
+    if (typeof notify === 'function') {
+      notify('Não foi possível processar a imagem do logo.', 'error');
+    }
+  } finally {
+    ev.target.value = '';
+  }
 }
 
 async function removeSchoolLogo() {
