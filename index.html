@@ -338,6 +338,22 @@
     </div>
   </div>
 
+  <div id="tempPwdPopupModal" class="modal-backdrop hidden">
+    <div class="modal-box" style="max-width:600px;">
+      <h3 id="tempPwdPopupTitle" style="margin-top:0; color:var(--primary);">🔑 Senha Provisória de 1º Acesso Gerada</h3>
+      <p id="tempPwdPopupSubtitle" style="font-size:0.84rem; color:var(--muted); margin-top:0;"></p>
+      <div id="tempPwdPopupBody" style="margin:12px 0;"></div>
+      <p style="font-size:0.78rem; color:var(--muted); margin-bottom:14px;">
+        No primeiro acesso, o sistema solicitará automaticamente a definição de uma nova senha pessoal. A senha provisória também permanece visível na coluna <strong>1º Acesso</strong> até a troca.
+      </p>
+      <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+        <button type="button" id="btnDownloadTempPwdCsv" class="btn btn-outline btn-sm hidden" onclick="downloadTempPwdPopupCsv()">⬇️ Baixar CSV</button>
+        <button type="button" class="btn btn-accent" onclick="copyTempPwdPopupAll()">📋 Copiar Acesso</button>
+        <button type="button" class="btn btn-primary" onclick="closeModal('tempPwdPopupModal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="qrCameraModal" class="modal-backdrop hidden">
     <div class="modal-box" style="text-align:center;">
       <h3 id="qrCameraTitle">📷 Leitor de QR Code</h3>
@@ -397,7 +413,7 @@
           <div class="grid-3">
             <div><label>Turma</label><select id="clsSelect" onchange="onClassroomClassChange()"></select></div>
             <div><label>Data da Aula</label><input type="date" id="clsDate" onchange="renderClassroom()" /></div>
-            <div><label>Professor da Aula</label><select id="clsTeacherSelect" onchange="renderClassroom()"></select></div>
+            <div><label>Professor(a) da Aula</label><select id="clsTeacherSelect" onchange="renderClassroom()"></select></div>
           </div>
           <div style="margin-top:12px;">
             <label>Aulas em que os Equipamentos serão Utilizados (selecione uma ou mais aulas):</label>
@@ -467,7 +483,7 @@
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Marca / Modelo</th><th>Nº</th><th>Código</th><th>Professor</th><th>Turma</th><th>Aulas</th><th>Data</th><th>Aluno</th><th>Situação</th></tr></thead>
+              <thead><tr><th>Marca / Modelo</th><th>Nº</th><th>Código</th><th>Professor(a)</th><th>Turma</th><th>Aulas</th><th>Data</th><th>Aluno</th><th>Situação</th></tr></thead>
               <tbody id="livePosseTbody"></tbody>
             </table>
           </div>
@@ -514,7 +530,7 @@
           <div class="grid-4" style="margin-top:12px;">
             <div><label>Mês / Ano</label><input type="month" id="repMonthPicker" onchange="onMonthPickerChange()" /></div>
             <div><label>Turma</label><select id="repClassFilter" onchange="renderReports()"><option value="ALL">Todas</option></select></div>
-            <div><label>Professor</label><select id="repTeacherFilter" onchange="renderReports()"><option value="ALL">Todos</option></select></div>
+            <div><label>Professor(a)</label><select id="repTeacherFilter" onchange="renderReports()"><option value="ALL">Todos</option></select></div>
             <div><label>Marca</label><select id="repBrandFilter" onchange="renderReports()"><option value="ALL">Todas</option></select></div>
           </div>
         </div>
@@ -528,7 +544,7 @@
 
         <div class="grid-2 no-print">
           <div class="card"><h3>Uso por Marca / Modelo no Mês</h3><div id="chartBrands"></div></div>
-          <div class="card"><h3>Uso por Professor no Mês</h3><div id="chartTeachers"></div></div>
+          <div class="card"><h3>Uso por Professor(a) no Mês</h3><div id="chartTeachers"></div></div>
         </div>
 
         <div id="monthlyPdfPrintSection" class="card">
@@ -647,7 +663,7 @@
 
       <section id="tabAdmin" class="hidden">
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Professores & Usuários (CSV)</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="showAdminSub('users')">👤 Professores(as) & Usuários (CSV)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('equipments')">💻 Equipamentos (CSV / 1-1000)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('classes')">🎓 Turmas & Alunos (CSV SED)</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="showAdminSub('sync')">🗄️ Banco Supabase, Escolas & Backup</button>
@@ -655,16 +671,16 @@
 
         <div id="adminSubUsers" class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-            <h3 style="margin:0;">Professores & Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
+            <h3 style="margin:0;">Professores(as) & Usuários (@prof.educacao.sp.gov.br e @educacao.sp.gov.br)</h3>
             <button type="button" class="btn btn-outline btn-sm" onclick="downloadUsersTemplateCSV()">⬇️ Modelo CSV</button>
           </div>
-          <div class="grid-5" style="margin-bottom:12px;">
+          <div class="grid-4" style="margin-bottom:12px;">
             <div><label>Nome Completo *</label><input type="text" id="usrName" placeholder="Ex: Prof. Maria Oliveira" /></div>
             <div><label>E-mail Institucional *</label><input type="email" id="usrEmail" placeholder="maria@prof.educacao.sp.gov.br" /></div>
             <div>
               <label>Função</label>
               <select id="usrRole" onchange="toggleNewUserClassPicker()">
-                <option value="professor">Professor (@prof)</option>
+                <option value="professor">Professor(a) (@prof)</option>
                 <option value="proati">Apoio Tech / Coord. Tech</option>
                 <option value="gestao">Gestão Escolar (@educacao)</option>
                 <option value="administrativo">Administrativo (@educacao)</option>
@@ -694,35 +710,34 @@
                 <option value="Anos Iniciais (PEB I)">Anos Iniciais (PEB I)</option>
                 <option value="Educação Especial / AEE">Educação Especial / AEE</option>
                 <option value="Sala de Leitura">Sala de Leitura</option>
-                <option value="Professor Eventual / Substituto">Professor Eventual / Substituto</option>
+                <option value="Professor(a) Eventual / Substituto(a)">Professor(a) Eventual / Substituto(a)</option>
                 <option value="Itinerário Formativo / Eletiva">Itinerário Formativo / Eletiva</option>
               </select>
             </div>
-            <div><label>Senha Aleatória 1º Acesso</label><input type="text" id="usrTempPwd" readonly style="background:#f8fafc; font-weight:700;" /></div>
           </div>
 
           <div id="newUserClassesWrap" style="margin-bottom:12px; padding:10px 12px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px;">
-            <label style="margin-bottom:6px; color:var(--primary);">🎓 Turmas autorizadas para este professor (obrigatório vincular ao menos 1 turma para liberar acesso em sala):</label>
+            <label style="margin-bottom:6px; color:var(--primary);">🎓 Turmas autorizadas para este(a) professor(a) (obrigatório vincular ao menos 1 turma para liberar acesso em sala):</label>
             <div id="newUserClassesCheckboxes" class="class-chip-box"></div>
           </div>
 
-          <button type="button" class="btn btn-primary" onclick="addUser()">+ Incluir Professor / Usuário</button>
+          <button type="button" class="btn btn-primary" onclick="addUser()">+ Incluir Professor(a) / Usuário</button>
 
           <div id="teacherAssociationPanel" class="assoc-panel">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
               <div>
-                <h4 style="margin:0; color:var(--primary);">🎓 Associar Professores às Turmas (Múltiplos Professores por Turma)</h4>
-                <p style="margin:3px 0 0; font-size:0.8rem; color:#475569;">Selecione o professor, informe a disciplina e marque todas as turmas em que ele leciona. Uma mesma turma pode ter vários professores.</p>
+                <h4 style="margin:0; color:var(--primary);">🎓 Associar Professores(as) às Turmas (Múltiplos(as) Professores(as) por Turma)</h4>
+                <p style="margin:3px 0 0; font-size:0.8rem; color:#475569;">Selecione o(a) professor(a), informe a disciplina e marque todas as turmas em que leciona. Uma mesma turma pode ter vários(as) professores(as).</p>
               </div>
               <button type="button" class="btn btn-success" onclick="saveTeacherClassAssociation()">💾 Salvar Associação</button>
             </div>
             <div class="grid-2" style="margin-bottom:10px;">
               <div>
-                <label>1. Selecionar Professor</label>
+                <label>1. Selecionar Professor(a)</label>
                 <select id="assocTeacherSelect" onchange="onAssocTeacherChange()"></select>
               </div>
               <div>
-                <label>2. Cargo / Disciplina do Professor</label>
+                <label>2. Cargo / Disciplina do(a) Professor(a)</label>
                 <select id="assocTeacherSubject">
                   <option value="">-- Selecionar Disciplina / Cargo --</option>
                   <option value="Língua Portuguesa">Língua Portuguesa</option>
@@ -745,7 +760,7 @@
                   <option value="Anos Iniciais (PEB I)">Anos Iniciais (PEB I)</option>
                   <option value="Educação Especial / AEE">Educação Especial / AEE</option>
                   <option value="Sala de Leitura">Sala de Leitura</option>
-                  <option value="Professor Eventual / Substituto">Professor Eventual / Substituto</option>
+                  <option value="Professor(a) Eventual / Substituto(a)">Professor(a) Eventual / Substituto(a)</option>
                   <option value="Itinerário Formativo / Eletiva">Itinerário Formativo / Eletiva</option>
                 </select>
               </div>
@@ -770,7 +785,7 @@
           </div>
 
           <div class="import-box">
-            <h4>📥 Importar CSV ou Planilha Google (Professores, Gestão e Administrativo)</h4>
+            <h4>📥 Importar CSV ou Planilha Google (Professores(as), Gestão e Administrativo)</h4>
             <div class="grid-2">
               <div>
                 <label>Arquivo .CSV</label><input type="file" accept=".csv,.txt" onchange="handleUsersCsvUpload(event)" />
@@ -994,11 +1009,11 @@
     </footer>
   </div>
 
-  <script src="service-db.js?v=27"></script>
-  <script src="service-auth.js?v=27"></script>
-  <script src="service-classroom.js?v=27"></script>
-  <script src="service-inventory.js?v=27"></script>
-  <script src="service-media.js?v=27"></script>
+  <script src="service-db.js?v=28"></script>
+  <script src="service-auth.js?v=28"></script>
+  <script src="service-classroom.js?v=28"></script>
+  <script src="service-inventory.js?v=28"></script>
+  <script src="service-media.js?v=28"></script>
   <script>
     window.addEventListener('DOMContentLoaded', async () => {
       if (typeof loadState !== 'function') {
