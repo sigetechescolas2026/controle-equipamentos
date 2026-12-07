@@ -131,10 +131,10 @@ function renderTeacherAssociationPanel(preferredTeacherId = null) {
   const prevId = preferredTeacherId || sel.value;
 
   if (!professors.length) {
-    sel.innerHTML = '<option value="">Nenhum professor cadastrado ainda</option>';
+    sel.innerHTML = '<option value="">Nenhum(a) professor(a) cadastrado(a) ainda</option>';
     if (subjInp) subjInp.value = '';
     assocSelectedClassIds = new Set();
-    box.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">Cadastre ou importe professores primeiro para associar às turmas.</span>';
+    box.innerHTML = '<span style="font-size:0.82rem; color:var(--muted);">Cadastre ou importe professores(as) primeiro para associar às turmas.</span>';
     updateAssocSelectedCount();
     return;
   }
@@ -241,7 +241,7 @@ async function saveTeacherClassAssociation() {
   const subjInp = document.getElementById('assocTeacherSubject');
   const teacherId = sel?.value;
   if (!teacherId) {
-    notify('Selecione um professor para salvar a associação.', 'warning');
+    notify('Selecione um(a) professor(a) para salvar a associação.', 'warning');
     return;
   }
 
@@ -356,13 +356,95 @@ async function addUser() {
   const email = (document.getElementById('usrEmail')?.value || '').trim().toLowerCase();
   const role = (document.getElementById('usrRole')?.value || 'professor').toLowerCase();
   const subject = role === 'professor' ? (document.getElementById('usrSubject')?.value || '').trim() : '';
-  const tempPwd = (document.getElementById('usrTempPwd')?.value || '').trim() || generateTempPassword();
+  const tempPwd = generateTempPassword();
   const allowedClassIds = role === 'professor' ? getSelectedNewUserClassIds() : [];
 
   if (!name || !email) {
     notify('Informe Nome Completo e E-mail institucional.', 'warning');
     return;
   }
+
+  const s = getSchool();
+  if (!s.users) s.users = [];
+  if (s.users.some(x => String(x.email || '').toLowerCase() === email)) {
+    notify('Este e-mail já está cadastrado nesta unidade escolar.', 'warning');
+    return;
+  }
+
+  const newUser = {
+    id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    name,
+    email,
+    role,
+    subject,
+    password: tempPwd,
+    mustChangePassword: true,
+    blocked: false,
+    allowedClassIds
+  };
+
+  s.users.push(newUser);
+  saveStateLocalOnly();
+
+  if (typeof hasSupabase === 'function' && hasSupabase()) {
+    try {
+      await sbUpsert('users', [{
+        id: newUser.id,
+        school_id: s.id,
+        name: newUser.name,
+        email: newUser.email,
+        role: newUser.role,
+        password_hash: newUser.password,
+        must_change_password: true,
+        blocked: false,
+        allowed_class_ids: serializeUserAllowedClasses(newUser)
+      }]);
+    } catch (e) {}
+  }
+
+  if (document.getElementById('usrName')) document.getElementById('usrName').value = '';
+  if (document.getElementById('usrEmail')) document.getElementById('usrEmail').value = '';
+  if (document.getElementById('usrSubject')) document.getElementById('usrSubject').value = '';
+  renderNewUserClassCheckboxes([]);
+  renderTeacherAssociationPanel(role === 'professor' ? newUser.id : null);
+  renderUsersAdmin();
+  renderAdminClassesList();
+  if (typeof initClassroomTab === 'function') initClassroomTab();
+  if (typeof openTempPwdPopup === 'function') {
+    openTempPwdPopup(
+      '🔑 Usuário Cadastrado — Senha Provisória Gerada',
+      'Repasse o e-mail e a senha abaixo para o primeiro acesso:',
+      [{ name: newUser.name, email: newUser.email, roleLabel: formatRoleLabel(role), password: tempPwd }]
+    );
+  }
+  notify(`Usuário (${formatRoleLabel(role)}) incluído com sucesso!`, 'success');
+}
+
+function resetUserPassword(userId) {
+  const s = getSchool();
+  const u = (s.users || []).find(x => x.id === userId);
+  if (!u) return;
+  const pwd = generateTempPassword();
+  u.password = pwd;
+  u.mustChangePassword = true;
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    sbUpsert('users', [{
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: u.password, must_change_password: true, blocked: !!u.blocked,
+      allowed_class_ids: serializeUserAllowedClasses(u)
+    }]);
+  }
+  renderUsersAdmin();
+  if (typeof openTempPwdPopup === 'function') {
+    openTempPwdPopup(
+      '🔑 Senha Resetada — Nova Senha Provisória',
+      'Repasse a nova senha temporária abaixo para o usuário:',
+      [{ name: u.name, email: u.email, roleLabel: formatRoleLabel(u.role), password: pwd }]
+    );
+  }
+  notify(`Nova senha temporária gerada para ${u.name}.`, 'success');
+}
 
   const s = getSchool();
   if (!s.users) s.users = [];
@@ -487,6 +569,7 @@ function processUsersRows(lines) {
   const s = getSchool();
   if (!s.users) s.users = [];
   let added = 0;
+  const importedUsers = [];
 
   const rows = parseCsvRows(lines);
   if (!rows.length) {
@@ -528,17 +611,25 @@ function processUsersRows(lines) {
       ? parseRoleFromText(rawRole)
       : (email.includes('@prof.') ? 'professor' : 'gestao');
     const subject = (role === 'professor' && colSubject >= 0) ? cleanCsvCell(parts[colSubject]) : '';
+    const tempPwd = generateTempPassword();
+    const displayName = name || email.split('@')[0];
 
     s.users.push({
       id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
-      name: name || email.split('@')[0],
+      name: displayName,
       email,
       role,
       subject,
-      password: generateTempPassword(),
+      password: tempPwd,
       mustChangePassword: true,
       blocked: false,
       allowedClassIds: []
+    });
+    importedUsers.push({
+      name: displayName,
+      email,
+      roleLabel: formatRoleLabel(role),
+      password: tempPwd
     });
     added++;
   });
@@ -553,6 +644,13 @@ function processUsersRows(lines) {
   }
   renderTeacherAssociationPanel();
   renderUsersAdmin();
+  if (importedUsers.length && typeof openTempPwdPopup === 'function') {
+    openTempPwdPopup(
+      `🔑 ${importedUsers.length} Usuário(s) Importado(s) — Senhas Provisórias`,
+      'Copie ou baixe o arquivo CSV com as senhas temporárias geradas para o 1º acesso:',
+      importedUsers
+    );
+  }
   notify(`${added} usuário(s) importado(s)!`, added ? 'success' : 'warning');
 }
 
@@ -1381,8 +1479,8 @@ function renderAdminClassesList() {
       .filter(p => Array.isArray(p.allowedClassIds) && p.allowedClassIds.includes(c.id))
       .map(p => `${escapeHtml(p.name)}${p.subject ? ' (' + escapeHtml(p.subject) + ')' : ''}`);
     const profsLine = linkedProfs.length
-      ? `<div style="font-size:0.75rem; color:#0f3d68; margin-top:3px;">👨‍🏫 Professores (${linkedProfs.length}): ${linkedProfs.join(' • ')}</div>`
-      : `<div style="font-size:0.75rem; color:var(--muted); margin-top:3px;">👨‍🏫 Nenhum professor vinculado ainda</div>`;
+      ? `<div style="font-size:0.75rem; color:#0f3d68; margin-top:3px;">👨‍🏫 Professores(as) (${linkedProfs.length}): ${linkedProfs.join(' • ')}</div>`
+      : `<div style="font-size:0.75rem; color:var(--muted); margin-top:3px;">👨‍🏫 Nenhum(a) professor(a) vinculado(a) ainda</div>`;
     return `
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:9px 11px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; background:#f8fafc;">
         <div>
