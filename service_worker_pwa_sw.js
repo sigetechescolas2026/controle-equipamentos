@@ -1,14 +1,14 @@
-const CACHE_NAME = 'sige-tech-pwa-v35';
+const CACHE_NAME = 'sige-tech-pwa-v36';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './icon-app.svg',
-  './service-db.js?v=35',
-  './service-auth.js?v=35',
-  './service-classroom.js?v=35',
-  './service-inventory.js?v=35',
-  './service-media.js?v=35'
+  './service-db.js?v=36',
+  './service-auth.js?v=36',
+  './service-classroom.js?v=36',
+  './service-inventory.js?v=36',
+  './service-media.js?v=36'
 ];
 
 self.addEventListener('install', event => {
