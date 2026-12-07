@@ -868,6 +868,53 @@ function handleQuickScan() {
   }
 
   const resolvedEqId = matchedEq ? matchedEq.id : eqRaw;
+  const activeLoan = (s.loans || []).find(l =>
+    String(l.equipId).toLowerCase() === String(resolvedEqId).toLowerCase() && l.status === 'em_uso'
+  );
+
+  if (activeLoan && !stRaw) {
+    returnLoanById(activeLoan.id);
+    if (eqInp) eqInp.value = '';
+    if (obsInp) obsInp.value = '';
+    return;
+  }
+
+  if (!stRaw) {
+    notify('Informe ou bipe a carteirinha, RA ou nº de chamada do aluno para registrar a retirada.', 'warning');
+    return;
+  }
+
+  const clsId = document.getElementById('clsSelect')?.value || '';
+  const clsObj = getAuthorizedClassesForCurrentUser().find(c => c.id === clsId);
+  if (!clsObj) {
+    notify('Selecione uma turma autorizada antes de bipar.', 'warning');
+    return;
+  }
+
+  const students = clsObj.students || [];
+  const qSt = stRaw.toLowerCase();
+  const matchedStudent = students.find((st, idx) => {
+    const callNum = String(st.callNum || (idx + 1));
+    const raClean = String(st.ra || '').replace(/\D/g, '');
+    const qDigits = qSt.replace(/\D/g, '');
+    return callNum === stRaw ||
+      (st.ra && String(st.ra).toLowerCase() === qSt) ||
+      (qDigits && raClean && raClean === qDigits) ||
+      String(st.name || '').toLowerCase().includes(qSt);
+  });
+
+  if (!matchedStudent) {
+    notify(`Aluno "${stRaw}" não encontrado na turma selecionada.`, 'error');
+    return;
+  }
+
+  if (createLoanRecord(resolvedEqId, matchedStudent, obsText)) {
+    if (eqInp) eqInp.value = '';
+    if (stInp) stInp.value = '';
+    if (obsInp) obsInp.value = '';
+  }
+}
+
 function onCameraCodeDetected(rawData) {
   const raw = String(rawData || '').trim();
   if (!raw) return;
