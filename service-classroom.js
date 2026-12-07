@@ -127,6 +127,7 @@ function initClassroomTab() {
   const clsSel = document.getElementById('clsSelect');
   const dateInp = document.getElementById('clsDate');
   const teachSel = document.getElementById('clsTeacherSelect');
+  const teachLbl = document.getElementById('clsTeacherLabel');
 
   if (dateInp && !dateInp.value) {
     dateInp.value = getTodayIsoDate();
@@ -152,16 +153,42 @@ function initClassroomTab() {
   }
 
   if (teachSel) {
-    const teachers = (s.users || []).filter(u => !u.blocked);
-    const currentUserName = appState.currentUser?.name || appState.currentUser?.email || '';
-    const options = new Set(teachers.map(t => t.name || t.email).filter(Boolean));
-    if (currentUserName) options.add(currentUserName);
-    const list = Array.from(options);
-    const prevTeach = teachSel.value || currentUserName || (list[0] || '');
-    teachSel.innerHTML = list.length
-      ? list.map(name => `<option value="${escapeHtml(name)}" ${name === prevTeach ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')
-      : '<option value="Docente">Docente</option>';
-    if (prevTeach && list.includes(prevTeach)) teachSel.value = prevTeach;
+    const currUser = appState.currentUser;
+    const currRole = String(currUser?.role || '').toLowerCase();
+    const currentUserName = currUser?.name || currUser?.email || 'Docente';
+    const sessionKey = currUser?.id || currUser?.email || currentUserName;
+
+    if (currRole === 'professor') {
+      const subjLabel = currUser?.subject ? ` (${currUser.subject})` : '';
+      teachSel.innerHTML = `<option value="${escapeHtml(currentUserName)}" selected>${escapeHtml(currentUserName)}${escapeHtml(subjLabel)}</option>`;
+      teachSel.value = currentUserName;
+      teachSel.disabled = true;
+      teachSel.title = 'Definido automaticamente conforme o(a) professor(a) logado(a).';
+      teachSel.dataset.sessionUser = sessionKey;
+      if (teachLbl) teachLbl.textContent = '🔒 Professor(a) da Aula (Logado)';
+    } else {
+      const teachers = (s.users || []).filter(u => !u.blocked);
+      const options = new Set();
+      if (currentUserName) options.add(currentUserName);
+      teachers.forEach(t => {
+        const nm = t.name || t.email;
+        if (nm) options.add(nm);
+      });
+      const list = Array.from(options);
+      const changedUser = teachSel.dataset.sessionUser !== sessionKey;
+      const targetVal = (!changedUser && teachSel.value && list.includes(teachSel.value))
+        ? teachSel.value
+        : (currentUserName || list[0] || 'Docente');
+
+      teachSel.innerHTML = list.length
+        ? list.map(name => `<option value="${escapeHtml(name)}" ${name === targetVal ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')
+        : '<option value="Docente">Docente</option>';
+      teachSel.value = targetVal;
+      teachSel.disabled = false;
+      teachSel.title = 'Gestão / Apoio Tech pode registrar aulas em nome de qualquer docente.';
+      teachSel.dataset.sessionUser = sessionKey;
+      if (teachLbl) teachLbl.textContent = 'Professor(a) da Aula';
+    }
   }
 
   renderClassroom();
@@ -246,7 +273,10 @@ function renderClassroom() {
   const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
   const selectedLessons = getSelectedLessons();
   const periodLabel = selectedLessons.join(', ');
-  const teacherVal = document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente';
+  const isProfRole = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const teacherVal = isProfRole
+    ? (appState.currentUser?.name || appState.currentUser?.email || 'Docente')
+    : (document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente');
   const filterText = (document.getElementById('studentFilter')?.value || '').trim().toLowerCase();
 
   const printTitle = document.getElementById('printSchoolTitle');
@@ -254,7 +284,7 @@ function renderClassroom() {
   const clsObj = blockedProf ? null : (s.classes || []).find(c => c.id === clsId);
 
   if (printTitle) printTitle.textContent = `${s.name} (CIE ${s.cie || '-'})`;
-  if (printMeta) printMeta.textContent = `Turma: ${clsObj ? clsObj.name : '-'} | Data: ${dateVal} | Aulas: ${periodLabel} | Professor: ${teacherVal}`;
+  if (printMeta) printMeta.textContent = `Turma: ${clsObj ? clsObj.name : '-'} | Data: ${dateVal} | Aulas: ${periodLabel} | Professor(a): ${teacherVal}`;
 
   const classEqs = getClassroomEquipments();
   updateClassroomEquipmentStatusBar(classEqs);
@@ -428,7 +458,10 @@ function createLoanRecord(equipId, studentObj, initialNote = '', customPeriod = 
   const clsObj = authorizedClasses.find(c => c.id === clsId);
   const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
   const periodVal = customPeriod || getSelectedLessonsLabel();
-  const teacherVal = document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente';
+  const isProfRole = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const teacherVal = isProfRole
+    ? (appState.currentUser?.name || appState.currentUser?.email || 'Docente')
+    : (document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente');
 
   if (!clsObj) {
     notify('Selecione uma turma autorizada antes de registrar a retirada.', 'warning');
