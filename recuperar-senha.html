@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recuperar Senha</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="card">
+    <h1>Recuperar senha</h1>
+    <p class="subtitulo">Informe seu e-mail para receber o link de redefinição</p>
+
+    <form id="form-recuperar">
+      <div class="campo">
+        <label for="email">E-mail cadastrado</label>
+        <input type="email" id="email" placeholder="seu@email.com" required />
+      </div>
+      <button type="submit" id="btn-enviar">Enviar link de recuperação</button>
+    </form>
+
+    <div class="links">
+      <a href="./index.html">Voltar para o login</a>
+    </div>
+
+    <div id="mensagem" class="mensagem"></div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script>
+    const form = document.getElementById('form-recuperar');
+    const btn = document.getElementById('btn-enviar');
+    const msg = document.getElementById('mensagem');
+
+    function exibirMensagem(texto, tipo) {
+      msg.textContent = texto;
+      msg.className = 'mensagem ' + tipo;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      btn.textContent = 'Enviando...';
+
+      const email = document.getElementById('email').value.trim();
+
+      // Gera dinamicamente a URL completa incluindo o subdiretório do repositório no GitHub Pages
+      const basePath = window.location.pathname.replace(/\/[^/]*$/, '');
+      const urlRedirecionamento = `${window.location.origin}${basePath}/nova-senha.html`;
+
+      const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
+        redirectTo: urlRedirecionamento
+      });
+
+      btn.disabled = false;
+      btn.textContent = 'Enviar link de recuperação';
+
+      if (error) {
+        exibirMensagem('Erro ao enviar e-mail: ' + error.message, 'erro');
+      } else {
+        exibirMensagem('E-mail enviado! Verifique sua caixa de entrada e clique no link recebido.', 'sucesso');
+      }
+    });
+  </script>
+</body>
+</html>
