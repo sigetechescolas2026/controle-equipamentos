@@ -1,11 +1,95 @@
 function formatRoleLabel(role) {
   const map = {
-    professor: 'Professor',
+    professor: 'Professor(a)',
     administrativo: 'Administrativo',
     gestao: 'Gestão Escolar',
     proati: 'Apoio Tech / Coord. Tech'
   };
   return map[String(role || '').toLowerCase()] || role || 'Usuário';
+}
+
+let tempPwdPopupItems = [];
+
+function openTempPwdPopup(title, subtitle, items) {
+  const modal = document.getElementById('tempPwdPopupModal');
+  const titleEl = document.getElementById('tempPwdPopupTitle');
+  const subEl = document.getElementById('tempPwdPopupSubtitle');
+  const bodyEl = document.getElementById('tempPwdPopupBody');
+  const csvBtn = document.getElementById('btnDownloadTempPwdCsv');
+
+  tempPwdPopupItems = Array.isArray(items) ? items : [];
+  if (!modal || !bodyEl || !tempPwdPopupItems.length) return;
+
+  if (titleEl) titleEl.textContent = title || '🔑 Senha Provisória de 1º Acesso Gerada';
+  if (subEl) subEl.textContent = subtitle || '';
+  if (csvBtn) csvBtn.classList.toggle('hidden', tempPwdPopupItems.length <= 1);
+
+  if (tempPwdPopupItems.length === 1) {
+    const it = tempPwdPopupItems[0];
+    bodyEl.innerHTML = `
+      <div style="background:#f8fafc; border:1.5px solid #cbd5e1; border-radius:10px; padding:14px;">
+        <div style="font-size:0.86rem; margin-bottom:4px;"><strong>Nome:</strong> ${escapeHtml(it.name || '-')}</div>
+        <div style="font-size:0.86rem; margin-bottom:4px;"><strong>E-mail:</strong> ${escapeHtml(it.email || '-')}</div>
+        ${it.roleLabel ? `<div style="font-size:0.86rem; margin-bottom:10px;"><strong>Função:</strong> ${escapeHtml(it.roleLabel)}</div>` : ''}
+        <div style="background:#eff6ff; border:1.5px dashed var(--primary); border-radius:8px; padding:12px; text-align:center;">
+          <div style="font-size:0.75rem; color:var(--muted); font-weight:700; text-transform:uppercase;">Senha Provisória (1º Acesso)</div>
+          <div style="font-size:1.45rem; font-weight:800; color:var(--primary); letter-spacing:1px; margin-top:4px; user-select:all;">${escapeHtml(it.password || '')}</div>
+        </div>
+      </div>`;
+  } else {
+    bodyEl.innerHTML = `
+      <div class="table-wrap" style="max-height:42vh; border:1px solid #cbd5e1; border-radius:8px;">
+        <table>
+          <thead><tr><th>Nome</th><th>E-mail</th><th>Função</th><th>Senha Provisória</th></tr></thead>
+          <tbody>
+            ${tempPwdPopupItems.map(it => `
+              <tr>
+                <td><strong>${escapeHtml(it.name || '-')}</strong></td>
+                <td>${escapeHtml(it.email || '-')}</td>
+                <td>${escapeHtml(it.roleLabel || '-')}</td>
+                <td><code style="font-weight:800; color:var(--primary); font-size:0.9rem; user-select:all;">${escapeHtml(it.password || '')}</code></td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  modal.classList.remove('hidden');
+}
+
+async function copyTempPwdPopupAll() {
+  if (!tempPwdPopupItems.length) return;
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const schoolLine = s ? `Unidade Escolar: ${s.name}\n` : '';
+  const text = tempPwdPopupItems.length === 1
+    ? `${schoolLine}Nome: ${tempPwdPopupItems[0].name}\nE-mail: ${tempPwdPopupItems[0].email}\nSenha Provisória (1º Acesso): ${tempPwdPopupItems[0].password}`
+    : schoolLine + tempPwdPopupItems.map(it => `${it.name} | ${it.email} | Senha: ${it.password}`).join('\n');
+
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    notify('Dados de acesso copiados para a área de transferência!', 'success');
+  } catch (e) {
+    notify('Selecione e copie a senha diretamente no pop-up.', 'info');
+  }
+}
+
+function downloadTempPwdPopupCsv() {
+  if (!tempPwdPopupItems.length || typeof triggerDownload !== 'function') return;
+  const header = 'Nome;Email;Funcao;Senha_Provisoria\n';
+  const rows = tempPwdPopupItems.map(it =>
+    [it.name, it.email, it.roleLabel || '', it.password]
+      .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')
+  ).join('\n');
+  triggerDownload(header + rows, 'senhas_provisorias_1_acesso.csv', 'text/csv;charset=utf-8;');
 }
 
 function isAdminLikeRole(role) {
@@ -197,7 +281,12 @@ async function createSchool() {
 
   closeModal('newSchoolModal');
   renderSchoolSelector();
-  notify(`Escola "${name}" criada! Senha temporária do 1º acesso (${adminEmail}): ${tempPwd}`, 'success');
+  openTempPwdPopup(
+    '🏫 Escola Criada — Senha Provisória Gerada',
+    `Unidade escolar "${name}" cadastrada com sucesso. Repasse os dados abaixo para o 1º acesso:`,
+    [{ name: 'Gestor / Apoio Tech', email: adminEmail, roleLabel: formatRoleLabel(creatorRole), password: tempPwd }]
+  );
+  notify(`Escola "${name}" criada com sucesso!`, 'success');
 }
 
 async function deleteSelectedSchool() {
