@@ -3,6 +3,15 @@ let selectedAdminEquipIds = new Set();
 let invAdminShowAllExpanded = false;
 let custodySelectedEquipIds = new Set();
 let directEquipFilterEan = '';
+
+function cleanCsvCell(val) {
+  return String(val ?? '')
+    .replace(/^\uFEFF/, '')
+    .trim()
+    .replace(/^"|"$/g, '')
+    .trim();
+}
+
 function buildBrandPrefix(brand, fallback = 'EQ') {
   const clean = String(brand || '')
     .normalize('NFD')
@@ -717,51 +726,6 @@ async function importUsersFromGoogleUrl() {
   }
 }
 
-function batchCreateEquipments() {
-  const s = getSchool();
-  if (!s.equipments) s.equipments = [];
-  const cat = document.getElementById('eqCategory')?.value || 'CHROMEBOOK';
-  const brand = (document.getElementById('eqBrand')?.value || '').trim() || cat;
-  const prefix = (document.getElementById('eqPrefix')?.value || 'EQ').trim().toUpperCase();
-  const patPrefix = (document.getElementById('eqPatPrefix')?.value || '').trim();
-  const serPrefix = (document.getElementById('eqSerialPrefix')?.value || '').trim();
-  const startNum = Math.max(1, Math.min(1000, parseInt(document.getElementById('eqStartNum')?.value, 10) || 1));
-  const endNum = Math.max(startNum, Math.min(1000, parseInt(document.getElementById('eqEndNum')?.value, 10) || startNum));
-
-  let created = 0;
-  for (let n = startNum; n <= endNum; n++) {
-    const pad = String(n).padStart(3, '0');
-    const code = `${prefix}-${pad}`;
-    if (s.equipments.some(e => e.id === code)) continue;
-    s.equipments.push({
-      id: code,
-      num: n,
-      category: cat,
-      brand,
-      department: 'SALA DE AULA',
-      classroomOnly: true,
-      patrimonio: patPrefix ? `${patPrefix}${pad}` : '-',
-      serial: serPrefix ? `${serPrefix}${pad}` : '-',
-      imei: '',
-      status: 'disponivel',
-      note: ''
-    });
-    created++;
-  }
-
-  saveStateLocalOnly();
-  if (hasSupabase() && created) {
-    sbUpsert('equipments', s.equipments.map(e => ({
-      id: e.id, school_id: s.id, num: e.num, brand: e.brand, department: e.department,
-      classroom_only: !!e.classroomOnly, patrimonio: e.patrimonio, serial: e.serial, status: e.status,
-      note: typeof serializeEquipNote === 'function' ? serializeEquipNote(e) : (e.note || '')
-    })));
-  }
-  renderInventoryAdmin();
-  renderGeneralInventory();
-  notify(`${created} equipamento(s) criado(s) em lote!`, created ? 'success' : 'warning');
-}
-
 function toggleSingleEquipImeiField() {
   const cat = String(document.getElementById('singleEqCategory')?.value || '').toUpperCase();
   const wrap = document.getElementById('singleEqImeiWrap');
@@ -952,6 +916,11 @@ function handleEquipmentsCsvUpload(ev) {
 
       const explicitCode = colCode >= 0 ? cleanCsvCell(cols[colCode]) : '';
       const code = explicitCode || generateUniqueEquipCode(list, brand, num);
+
+      let category = rawType ? rawType.toUpperCase() : '';
+      if (!category) {
+        const hay = `${brand} ${code}`.toLowerCase();
+        if (hay.includes('celul') || hay.includes('smartph') || hay.includes('motorola') || hay.includes('iphone')) category = 'CELULAR';
         else if (hay.includes('chromeb')) category = 'CHROMEBOOK';
         else if (hay.includes('netb')) category = 'NETBOOK';
         else if (hay.includes('noteb')) category = 'NOTEBOOK';
@@ -1262,6 +1231,7 @@ function renderGeneralInventory() {
     if (stF !== 'ALL' && e.status !== stF) return false;
     if (usF === 'CLASSROOM' && !e.classroomOnly) return false;
     if (usF === 'FIXED' && e.classroomOnly) return false;
+    if (brF !== 'ALL' && e.brand !== brF) return false;
     if (q && !`${e.id} ${e.category || ''} ${e.brand} ${e.department} ${e.patrimonio} ${e.serial} ${e.imei || ''} ${e.ean || ''} ${e.assignedTeacherName || ''} ${e.note || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
