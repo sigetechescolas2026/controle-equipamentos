@@ -96,24 +96,6 @@ function parseEquipNote(rawNote, fallbackCategory = '', fallbackImei = '', fallb
   return { note, category, imei, ean, assignedTeacherId, assignedTeacherName };
 }
 
-function parseEquipNote(rawNote, fallbackCategory = '', fallbackImei = '') {
-  const raw = String(rawNote || '');
-  let note = raw;
-  let category = String(fallbackCategory || '').trim();
-  let imei = String(fallbackImei || '').trim();
-  const idx = raw.indexOf(EQUIP_META_MARKER);
-  if (idx >= 0) {
-    note = raw.slice(0, idx).trim();
-    const metaStr = raw.slice(idx + EQUIP_META_MARKER.length);
-    metaStr.split('&').forEach(pair => {
-      const [k, v] = pair.split('=');
-      if (k === 'TIPO' && v) category = decodeURIComponent(v);
-      if (k === 'IMEI' && v) imei = decodeURIComponent(v);
-    });
-  }
-  return { note, category, imei };
-}
-
 function createDefaultDemoSchool() {
   return {
     id: 'sch_default_01',
