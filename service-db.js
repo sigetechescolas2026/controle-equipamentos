@@ -5,7 +5,7 @@ const DEFAULT_SUPABASE_URL = 'https://yfnwbokqwfajlmxkmwgk.supabase.co';
 const DEFAULT_SUPABASE_KEY = 'sb_publishable_IkTlivlInQE6vUJw0ebXlQ_JCvusSYG';
 
 const DEFAULT_SUPER_ADMIN_USER = 'admin';
-const DEFAULT_SUPER_ADMIN_EMAIL = 'admin@sigetech.sp.gov.br';
+const DEFAULT_SUPER_ADMIN_EMAIL = 'carlosresende@prof.educacao.sp.gov.br';
 const DEFAULT_SUPER_ADMIN_PWD = 'Admin@2026';
 const SYSTEM_ADMIN_SCHOOL_ID = '__SYSTEM_ADMIN__';
 const SUPER_ADMIN_STORAGE_KEY = 'SIGE_TECH_SUPER_ADMIN_V20';
@@ -13,6 +13,60 @@ const SUPER_ADMIN_STORAGE_KEY = 'SIGE_TECH_SUPER_ADMIN_V20';
 const USER_SUBJECT_META_PREFIX = '__SUBJ__:';
 const EQUIP_META_MARKER = ' ||EQMETA||';
 const SCHOOL_META_MARKER = ' ||SCHMETA||';
+
+
+async function hashPasswordSha256(plainText) {
+  const txt = String(plainText || '');
+  if (!txt) return '';
+  if (txt.startsWith('sha256:')) return txt;
+  try {
+    if (window.crypto && window.crypto.subtle) {
+      const enc = new TextEncoder().encode(txt);
+      const buf = await window.crypto.subtle.digest('SHA-256', enc);
+      const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      return 'sha256:' + hex;
+    }
+  } catch (e) {}
+  return txt;
+}
+
+async function verifyPasswordMatch(typedPlain, storedPwd) {
+  const typed = String(typedPlain || '').trim();
+  const stored = String(storedPwd || '').trim();
+  if (!stored) return false;
+  if (stored.startsWith('sha256:')) {
+    const hashed = await hashPasswordSha256(typed);
+    return hashed === stored;
+  }
+  return typed === stored;
+}
+
+async function sbAuthRequest(endpointPath, method = 'POST', body = null, bearerToken = '') {
+  if (!hasSupabase()) throw new Error('Supabase não configurado.');
+  const baseUrl = normalizeSupabaseBaseUrl(appState.supabaseUrl);
+  const apiKey = String(appState.supabaseKey || '').trim();
+  const url = `${baseUrl}/auth/v1/${endpointPath.replace(/^\/+/, '')}`;
+  const headers = {
+    'apikey': apiKey,
+    'Content-Type': 'application/json'
+  };
+  if (bearerToken) {
+    headers['Authorization'] = `Bearer ${bearerToken}`;
+  } else if (apiKey.startsWith('eyJ')) {
+    headers['Authorization'] = `Bearer ${apiKey}`;
+  }
+  const resp = await fetch(url, {
+    method,
+    headers,
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const errMsg = data.msg || data.error_description || data.message || data.error || resp.statusText;
+    throw new Error(errMsg);
+  }
+  return data;
+}
 
 function createDefaultSuperAdmin() {
   return {
@@ -386,7 +440,7 @@ async function syncSuperAdminToSupabase() {
       id: sa.id || 'sys_super_admin',
       school_id: SYSTEM_ADMIN_SCHOOL_ID,
       name: sa.name || 'Administrador Geral',
-      email: sa.username || DEFAULT_SUPER_ADMIN_USER,
+      email: sa.email || DEFAULT_SUPER_ADMIN_EMAIL,
       role: 'super_admin',
       password_hash: sa.password || DEFAULT_SUPER_ADMIN_PWD,
       must_change_password: !!sa.mustChangePassword,
@@ -407,6 +461,7 @@ async function syncSuperAdminFromSupabase() {
         sa.password = r.password_hash;
         sa.mustChangePassword = !!r.must_change_password;
         if (r.name) sa.name = r.name;
+        if (r.email && r.email.includes('@')) sa.email = r.email;
         appState.superAdmin = sa;
         saveStateLocalOnly();
       }
