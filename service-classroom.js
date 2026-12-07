@@ -62,9 +62,41 @@ function onLessonChipChange() {
   renderClassroom();
 }
 
-function isProfessorWithoutClasses() {
+function isCurrentUserTeacherProfile() {
   const u = appState.currentUser;
-  if (!u || String(u.role || '').toLowerCase() !== 'professor') return false;
+  if (!u) return true;
+  if (typeof isAdminLikeRole === 'function') {
+    return !isAdminLikeRole(u.role);
+  }
+  const role = String(u.role || '').trim().toLowerCase();
+  return !['proati', 'gestao', 'administrativo'].includes(role);
+}
+
+function getCurrentTeacherCustodyIds() {
+  const s = getSchool();
+  const u = appState.currentUser;
+  const ids = new Set();
+  if (!u) return ids;
+  if (u.id) ids.add(String(u.id).trim());
+  const emailLow = String(u.email || '').trim().toLowerCase();
+  if (emailLow) {
+    (s.users || []).forEach(usr => {
+      if (String(usr.email || '').trim().toLowerCase() === emailLow && usr.id) {
+        ids.add(String(usr.id).trim());
+      }
+    });
+  }
+  return ids;
+}
+
+function isEquipmentUnderCurrentTeacherCustody(eq) {
+  if (!eq || !eq.assignedTeacherId) return false;
+  const validIds = getCurrentTeacherCustodyIds();
+  return validIds.has(String(eq.assignedTeacherId).trim());
+}
+
+function isProfessorWithoutClasses() {
+  if (!isCurrentUserTeacherProfile()) return false;
   return getAuthorizedClassesForCurrentUser().length === 0;
 }
 
@@ -72,7 +104,7 @@ function getAuthorizedClassesForCurrentUser() {
   const s = getSchool();
   const all = s.classes || [];
   const u = appState.currentUser;
-  if (!u || String(u.role || '').toLowerCase() !== 'professor') return all;
+  if (!u || !isCurrentUserTeacherProfile()) return all;
 
   const liveUser = (s.users || []).find(x =>
     x.id === u.id || String(x.email || '').toLowerCase() === String(u.email || '').toLowerCase()
@@ -157,11 +189,11 @@ function initClassroomTab() {
 
   if (teachSel) {
     const currUser = appState.currentUser;
-    const currRole = String(currUser?.role || '').toLowerCase();
+    const isProfRole = isCurrentUserTeacherProfile();
     const currentUserName = currUser?.name || currUser?.email || 'Docente';
     const sessionKey = currUser?.id || currUser?.email || currentUserName;
 
-    if (currRole === 'professor') {
+    if (isProfRole) {
       const subjLabel = currUser?.subject ? ` (${currUser.subject})` : '';
       teachSel.innerHTML = `<option value="${escapeHtml(currentUserName)}" selected>${escapeHtml(currentUserName)}${escapeHtml(subjLabel)}</option>`;
       teachSel.value = currentUserName;
@@ -213,11 +245,8 @@ function clearClassroomEanFilter() {
 
 function getScopedClassroomEquipmentsForCurrentUser() {
   const classEqs = getClassroomEquipments();
-  const currUser = appState.currentUser;
-  const isProf = String(currUser?.role || '').toLowerCase() === 'professor';
-  if (!isProf) return classEqs;
-  const myId = currUser?.id || '';
-  return myId ? classEqs.filter(e => e.assignedTeacherId === myId) : [];
+  if (!isCurrentUserTeacherProfile()) return classEqs;
+  return classEqs.filter(e => isEquipmentUnderCurrentTeacherCustody(e));
 }
 
 function getAvailableClassroomEquipmentsForCurrentUser() {
@@ -276,7 +305,7 @@ function openUnavailableDetailsModal() {
   const body = document.getElementById('unavailableModalBody');
   const modal = document.getElementById('unavailableModal');
   if (!body || !modal) return;
-  const isProf = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const isProf = isCurrentUserTeacherProfile();
   const classEqs = getScopedClassroomEquipmentsForCurrentUser();
   const problemEqs = classEqs.filter(e => ['manutencao', 'danificado', 'desaparecido'].includes(e.status));
   const availCount = classEqs.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id)).length;
@@ -309,7 +338,7 @@ function renderClassroom() {
   const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
   const selectedLessons = getSelectedLessons();
   const periodLabel = selectedLessons.join(', ');
-  const isProfRole = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const isProfRole = isCurrentUserTeacherProfile();
   const teacherVal = isProfRole
     ? (appState.currentUser?.name || appState.currentUser?.email || 'Docente')
     : (document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente');
@@ -327,10 +356,8 @@ function renderClassroom() {
 
   const custodyBanner = document.getElementById('teacherCustodyBanner');
   if (custodyBanner) {
-    const currUser = appState.currentUser;
-    const isProf = String(currUser?.role || '').toLowerCase() === 'professor';
-    const myKit = (isProf && currUser?.id) ? classEqs : [];
-    if (isProf && myKit.length) {
+    const myKit = isProfRole ? classEqs : [];
+    if (isProfRole && myKit.length) {
       const availMine = myKit.filter(e => e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id)).length;
       const previewCodes = myKit.slice(0, 6).map(e => `${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})`).join(', ');
       const extra = myKit.length > 6 ? ` +${myKit.length - 6}` : '';
@@ -340,7 +367,7 @@ function renderClassroom() {
       custodyBanner.style.color = '#0f3d68';
       custodyBanner.classList.remove('hidden');
       custodyBanner.innerHTML = `<strong>🔑 Seu Kit sob Custódia (${myKit.length} aparelho(s) • ${availMine} livre(s)):</strong> ${previewCodes}${extra} <span style="font-size:0.78rem; color:#475569;">(somente equipamentos sob sua custódia podem ser vinculados aos alunos)</span>`;
-    } else if (isProf && !blockedProf) {
+    } else if (isProfRole && !blockedProf) {
       custodyBanner.style.background = '#fffbeb';
       custodyBanner.style.borderColor = '#fcd34d';
       custodyBanner.style.borderLeftColor = 'var(--warning)';
@@ -473,7 +500,6 @@ function renderClassroom() {
         <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncident('${escapeHtml(activeLoan.id)}')" title="Registrar avaria / ocorrência">⚠️</button>
       `;
     } else {
-      const myId = appState.currentUser?.id || '';
       const opts = availableEqs.map(e => {
         const kitTag = (!isProfRole && e.assignedTeacherName) ? `🔑 [${escapeHtml(e.assignedTeacherName)}] ` : '';
         return `<option value="${escapeHtml(e.id)}">${kitTag}${escapeHtml(e.brand)} — ${escapeHtml(e.id)} (Nº ${escapeHtml(e.num)})</option>`;
@@ -540,7 +566,7 @@ function createLoanRecord(equipId, studentObj, initialNote = '', customPeriod = 
   const clsObj = authorizedClasses.find(c => c.id === clsId);
   const dateVal = document.getElementById('clsDate')?.value || getTodayIsoDate();
   const periodVal = customPeriod || getSelectedLessonsLabel();
-  const isProfRole = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const isProfRole = isCurrentUserTeacherProfile();
   const teacherVal = isProfRole
     ? (appState.currentUser?.name || appState.currentUser?.email || 'Docente')
     : (document.getElementById('clsTeacherSelect')?.value || appState.currentUser?.name || 'Docente');
@@ -562,7 +588,7 @@ function createLoanRecord(equipId, studentObj, initialNote = '', customPeriod = 
     notify(`Equipamento ${eq.id} não está disponível (status atual: ${eq.status}).`, 'warning');
     return false;
   }
-  if (isProfRole && eq.assignedTeacherId !== appState.currentUser?.id) {
+  if (isProfRole && !isEquipmentUnderCurrentTeacherCustody(eq)) {
     const custodyReason = eq.assignedTeacherName
       ? `está sob custódia de ${eq.assignedTeacherName}`
       : 'não está sob sua custódia';
@@ -661,7 +687,7 @@ function openReplaceEquipModal(loanId) {
   const loan = (s.loans || []).find(l => l.id === loanId && l.status === 'em_uso');
   if (!loan) return;
 
-  const isProfRole = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const isProfRole = isCurrentUserTeacherProfile();
   const availableEqs = getScopedClassroomEquipmentsForCurrentUser().filter(e =>
     e.id !== loan.equipId && e.status === 'disponivel' && !isEquipmentCurrentlyInUse(e.id)
   );
@@ -713,12 +739,12 @@ function confirmReplaceEquipment() {
   const s = getSchool();
   const oldLoan = (s.loans || []).find(l => l.id === replaceContext.loanId && l.status === 'em_uso');
   const newEq = (s.equipments || []).find(e => e.id === newEquipId);
-  const isProfRole = String(appState.currentUser?.role || '').toLowerCase() === 'professor';
+  const isProfRole = isCurrentUserTeacherProfile();
   if (!oldLoan || !newEq || newEq.status !== 'disponivel' || isEquipmentCurrentlyInUse(newEq.id)) {
     notify('O equipamento substituto selecionado não está mais disponível.', 'error');
     return;
   }
-  if (isProfRole && newEq.assignedTeacherId !== appState.currentUser?.id) {
+  if (isProfRole && !isEquipmentUnderCurrentTeacherCustody(newEq)) {
     notify(`Equipamento ${newEq.id} não está sob sua custódia para substituição.`, 'error');
     return;
   }
@@ -897,7 +923,7 @@ function handleQuickScan() {
     const anyEanExists = (s.equipments || []).some(e =>
       e.ean && String(e.ean).trim().toLowerCase() === eqRaw.toLowerCase()
     );
-    if (anyEanExists && String(appState.currentUser?.role || '').toLowerCase() === 'professor') {
+    if (anyEanExists && isCurrentUserTeacherProfile()) {
       notify(`Nenhum equipamento deste modelo (EAN ${eqRaw}) está sob sua custódia.`, 'error');
       return;
     }
