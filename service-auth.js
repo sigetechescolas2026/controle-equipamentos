@@ -581,6 +581,7 @@ function applyRolePermissionsUI() {
 
   show('tabBtnClassroom', true);
   show('tabBtnLive', true);
+  show('tabBtnCustody', canManage);
   show('tabBtnInventory', canManage);
   show('tabBtnReports', canManage);
   show('tabBtnLabels', canManage);
@@ -650,13 +651,13 @@ function logout() {
 
 function switchTab(tabName) {
   if (typeof stopQrCamera === 'function') stopQrCamera();
-  const adminTabs = ['inventory', 'reports', 'labels', 'cards', 'logs', 'admin'];
+  const adminTabs = ['custody', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'];
   if (adminTabs.includes(tabName) && !isCurrentUserAdmin()) {
     notify('Acesso restrito ao perfil cadastrado.', 'warning');
     tabName = 'classroom';
   }
 
-  const sections = ['classroom', 'live', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'];
+  const sections = ['classroom', 'live', 'custody', 'inventory', 'reports', 'labels', 'cards', 'logs', 'admin'];
   sections.forEach(t => {
     const sec = document.getElementById('tab' + t.charAt(0).toUpperCase() + t.slice(1));
     const btn = document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1));
@@ -666,6 +667,7 @@ function switchTab(tabName) {
 
   if (tabName === 'classroom' && typeof initClassroomTab === 'function') initClassroomTab();
   if (tabName === 'live' && typeof renderLivePosse === 'function') renderLivePosse();
+  if (tabName === 'custody' && typeof initCustodyTab === 'function') initCustodyTab();
   if (tabName === 'inventory' && typeof renderGeneralInventory === 'function') renderGeneralInventory();
   if (tabName === 'reports' && typeof initReportsTab === 'function') initReportsTab();
   if (tabName === 'labels' && typeof initLabelsTab === 'function') initLabelsTab();
