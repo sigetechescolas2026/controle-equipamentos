@@ -309,6 +309,24 @@
     </div>
   </div>
 
+  <div id="cleanupOldRecordsModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 style="margin-top:0; color:var(--warning);">🧹 Limpar Registros (+12 meses) no Supabase</h3>
+      <p id="cleanupModalDesc" style="font-size:0.86rem; color:#334155; line-height:1.45;"></p>
+      <div id="cleanupPwdWrap" class="hidden" style="margin-bottom:12px;">
+        <label>🔒 Senha de Permissão de Alteração *</label>
+        <input type="password" id="cleanupPwdInput" placeholder="Digite a senha de alteração configurada" />
+      </div>
+      <p style="font-size:0.8rem; color:var(--muted); margin-top:0;">
+        Recomendação: gere o <strong>Backup Completo (.JSON)</strong> ou <strong>Backup Mensal em PDF</strong> antes de executar a limpeza definitiva.
+      </p>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" onclick="closeModal('cleanupOldRecordsModal')">Cancelar</button>
+        <button type="button" id="confirmCleanupBtn" class="btn btn-danger" onclick="confirmCleanupOldRecordsSupabase()">🧹 Confirmar Limpeza no Banco</button>
+      </div>
+    </div>
+  </div>
+
   <div id="qrCameraModal" class="modal-backdrop hidden">
     <div class="modal-box" style="text-align:center;">
       <h3 id="qrCameraTitle">📷 Leitor de QR Code</h3>
@@ -874,6 +892,7 @@
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-primary" onclick="saveSupabaseConfig()">💾 Salvar Chaves e Conectar</button>
             <button type="button" class="btn btn-accent" onclick="pushFullSchoolToSupabase()">⬆️ Enviar Dados Locais para o Supabase</button>
+            <button type="button" class="btn btn-warning" onclick="openCleanupOldRecordsModal()">🧹 Limpar Registros (+12 meses) no Supabase</button>
             <button type="button" class="btn btn-success" onclick="exportBackupJSON()">⬇️ Backup Completo (.JSON)</button>
             <label class="btn btn-outline" style="margin:0; cursor:pointer;">⬆️ Restaurar JSON<input type="file" accept=".json" class="hidden" onchange="importBackupJSON(event)" /></label>
           </div>
@@ -887,11 +906,11 @@
     </footer>
   </div>
 
-  <script src="service-db.js?v=24"></script>
-  <script src="service-auth.js?v=24"></script>
-  <script src="service-classroom.js?v=24"></script>
-  <script src="service-inventory.js?v=24"></script>
-  <script src="service-media.js?v=24"></script>
+  <script src="service-db.js?v=25"></script>
+  <script src="service-auth.js?v=25"></script>
+  <script src="service-classroom.js?v=25"></script>
+  <script src="service-inventory.js?v=25"></script>
+  <script src="service-media.js?v=25"></script>
   <script>
     window.addEventListener('DOMContentLoaded', async () => {
       if (typeof loadState !== 'function') {
