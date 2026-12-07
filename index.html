@@ -2,10 +2,22 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>SIGE-Tech v20 | Banco Relacional Supabase + Tempo Real</title>
+
+  <!-- PWA: Manifesto, Ícones e Meta Tags para Android / iOS / Desktop -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f3d68" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SIGE-Tech" />
+  <link rel="icon" type="image/svg+xml" href="icon-app.svg" />
+  <link rel="apple-touch-icon" href="icon-app.svg" />
+
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
     :root {
       --primary: #0f3d68; --primary-light: #1e5b94; --accent: #0284c7;
@@ -62,6 +74,8 @@
     .btn-purple { background: var(--purple); color: #fff; } .btn-outline { background: #fff; border: 1px solid var(--border); color: #0f172a; }
     .btn-sm { padding: 5px 9px; font-size: 0.78rem; }
     .btn-link-subtle { background: none; border: none; color: var(--accent); font-size: 0.8rem; font-weight: 600; cursor: pointer; padding: 2px 4px; text-decoration: underline; }
+    .btn-pwa-install { background: #fbbf24; color: #0f172a; font-weight: 800; }
+    .btn-pwa-install:hover { background: #f59e0b; }
     .import-box { background: #f8fafc; border: 1.5px dashed #94a3b8; border-radius: 10px; padding: 14px; margin-top: 12px; }
     .assoc-panel { background: #eff6ff; border: 1.5px solid #93c5fd; border-left: 5px solid var(--primary); border-radius: 10px; padding: 16px; margin-top: 16px; }
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -155,6 +169,8 @@
       .user-profile-pill { width: 100%; }
       .container { padding: 0 10px; margin: 12px auto; }
       .card { padding: 14px; }
+      nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 4px 10px; }
+      nav button { white-space: nowrap; flex-shrink: 0; padding: 11px 12px; }
     }
     @media print {
       @page { size: A4 portrait; margin: 12mm 7.2mm; }
@@ -205,9 +221,30 @@
         <div id="loginError" style="color:var(--danger); font-size:0.83rem; font-weight:600; margin-bottom:10px;"></div>
         <button type="submit" class="btn btn-primary" style="width:100%;">Entrar no Sistema</button>
       </form>
+      <div id="pwaLoginInstallWrap" class="hidden" style="margin-top:10px;">
+        <button type="button" class="btn btn-pwa-install" style="width:100%;" onclick="triggerPwaInstall()">📲 Instalar App SIGE-Tech no Celular</button>
+      </div>
       <div style="margin-top:14px; padding-top:12px; border-top:1px solid #e2e8f0; font-size:0.78rem; color:var(--muted); text-align:center; line-height:1.5;">
         Acesso restrito a servidores cadastrados na unidade escolar.<br/>
         <button type="button" class="btn-link-subtle" onclick="openLoginHelpModal()">❓ Precisa de ajuda para acessar?</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="iosInstallModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <h3 style="margin-top:0; color:var(--primary);">📲 Instalar SIGE-Tech no iPhone / iPad</h3>
+      <div style="font-size:0.88rem; color:#334155; line-height:1.6;">
+        <p style="margin-top:0;">No <strong>Safari</strong> (iOS), siga estes 3 passos rápidos:</p>
+        <ol style="padding-left:20px; margin:0 0 12px 0;">
+          <li>Toque no botão <strong>Compartilhar</strong> (ícone de quadrado com seta para cima ⬆️) na barra inferior do Safari.</li>
+          <li>Role a lista para baixo e toque em <strong>Adicionar à Tela de Início</strong>.</li>
+          <li>Toque em <strong>Adicionar</strong> no canto superior direito.</li>
+        </ol>
+        <p style="margin-bottom:0; font-size:0.82rem; color:var(--muted);">O ícone do <strong>SIGE-Tech</strong> aparecerá junto aos seus aplicativos e abrirá em tela cheia!</p>
+      </div>
+      <div style="display:flex; justify-content:flex-end; margin-top:16px;">
+        <button type="button" class="btn btn-primary" onclick="closeModal('iosInstallModal')">Entendi</button>
       </div>
     </div>
   </div>
@@ -394,7 +431,7 @@
 
   <div id="qrCameraModal" class="modal-backdrop hidden">
     <div class="modal-box" style="text-align:center;">
-      <h3 id="qrCameraTitle">📷 Leitor de QR Code</h3>
+      <h3 id="qrCameraTitle">📷 Leitor de QR Code / Código de Barras (EAN)</h3>
       <video id="qrVideo" autoplay playsinline muted style="width:100%; max-height:280px; background:#000; border-radius:10px;"></video>
       <canvas id="qrCanvas" class="hidden"></canvas>
       <div id="qrScanStatus" style="margin:10px 0; font-weight:700; color:var(--primary);">Aguardando leitura...</div>
@@ -423,6 +460,7 @@
             </div>
           </div>
         </div>
+        <button type="button" id="pwaHeaderInstallBtn" class="btn btn-sm btn-pwa-install hidden" onclick="triggerPwaInstall()">📲 Instalar App</button>
         <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.18); color:#fff;" onclick="syncFromSupabase(true)">🔄 Sincronizar Banco</button>
         <span id="connStatus" class="status-pill status-online">● Conectado</span>
         <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.25); color:#fff;" onclick="logout()">Sair</button>
@@ -432,6 +470,7 @@
     <nav id="mainNav">
       <button type="button" id="tabBtnClassroom" class="active" onclick="switchTab('classroom')">📋 Controle em Sala</button>
       <button type="button" id="tabBtnLive" onclick="switchTab('live')">📡 Posse Atual (Tempo Real)</button>
+      <button type="button" id="tabBtnCustody" class="hidden" onclick="switchTab('custody')">🔑 Custódia & Retirada Direta</button>
       <button type="button" id="tabBtnInventory" class="hidden" onclick="switchTab('inventory')">📦 Inventário Geral</button>
       <button type="button" id="tabBtnReports" class="hidden" onclick="switchTab('reports')">📊 Relatórios & Backup PDF</button>
       <button type="button" id="tabBtnLabels" class="hidden" onclick="switchTab('labels')">🏷️ Etiquetas & QR Code</button>
@@ -444,6 +483,7 @@
       <section id="tabClassroom">
         <div class="print-header"><strong id="printSchoolTitle">ESCOLA</strong><br/><span id="printMetaLine"></span></div>
         <div id="otherTeachersAlert" class="live-banner hidden no-print"></div>
+        <div id="teacherCustodyBanner" class="live-banner hidden no-print" style="background:#eff6ff; border-color:#93c5fd; border-left-color:var(--primary); color:#0f3d68;"></div>
 
         <div class="equip-status-bar no-print">
           <div class="equip-status-pills">
@@ -477,10 +517,10 @@
           </div>
           <div style="margin-top:14px; padding-top:14px; border-top:1px dashed var(--border); display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
             <div style="flex:1; min-width:190px;">
-              <label>1. QR Code / Código / Nº Série do Equipamento</label>
+              <label>1. QR Code / Código / Nº Série / EAN</label>
               <div style="display:flex; gap:5px;">
-                <input type="text" id="quickEqCode" placeholder="Bipe o QR ou digite Código / Série" onkeydown="if(event.key==='Enter') handleQuickScan()" />
-                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('equip')">📷</button>
+                <input type="text" id="quickEqCode" placeholder="Bipe QR, EAN ou digite Código / Série" onkeydown="if(event.key==='Enter') handleQuickScan()" />
+                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('equip')" title="Ler QR Code ou Código de Barras (EAN)">📷</button>
               </div>
             </div>
             <div style="flex:1; min-width:190px;">
@@ -498,6 +538,7 @@
             <button type="button" class="btn btn-success" onclick="returnAllPending()">✔ Devolver Todos</button>
             <button type="button" class="btn btn-outline" onclick="printSimpleView()">🖨️ Imprimir</button>
           </div>
+          <div id="classroomEanFilterBar" class="hidden" style="margin-top:10px; padding:8px 12px; background:#eff6ff; border:1px solid #93c5fd; border-radius:8px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:0.82rem; color:var(--primary); font-weight:600;"></div>
         </div>
         <div class="grid-4" style="margin-bottom:16px;">
           <div class="kpi"><div class="kpi-label">Alunos na Turma</div><div class="kpi-val" id="kpiTotalStudents">0</div></div>
@@ -533,6 +574,124 @@
             <table>
               <thead><tr><th>Marca / Modelo</th><th>Nº</th><th>Código</th><th>Professor(a)</th><th>Turma</th><th>Aulas</th><th>Data</th><th>Aluno</th><th>Situação</th></tr></thead>
               <tbody id="livePosseTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="tabCustody" class="hidden">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div>
+              <h2 style="margin:0;">🔑 Custódia de Equipamentos — Entrega de Kits aos Professores(as)</h2>
+              <p style="margin:4px 0 0; font-size:0.84rem; color:var(--muted);">
+                Selecione um(a) professor(a) e vincule os equipamentos entregues (de qualquer marca/tipo). Os aparelhos vinculados aparecem em destaque para esse(a) docente e ficam protegidos contra uso por outros colegas.
+              </p>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="initCustodyTab()">🔄 Atualizar Painel</button>
+          </div>
+
+          <div class="grid-4" style="margin-bottom:12px;">
+            <div>
+              <label>1. Professor(a) Responsável *</label>
+              <select id="custodyTeacherSelect" onchange="renderCustodyTeacherPanel()"></select>
+            </div>
+            <div>
+              <label>Filtrar por Tipo</label>
+              <select id="custodyTypeFilter" onchange="renderCustodyTeacherPanel()"><option value="ALL">Todos os Tipos</option></select>
+            </div>
+            <div>
+              <label>Filtrar por Marca / Modelo</label>
+              <select id="custodyBrandFilter" onchange="renderCustodyTeacherPanel()"><option value="ALL">Todas as Marcas</option></select>
+            </div>
+            <div>
+              <label>Bipar QR / Série / EAN (Auto-seleciona)</label>
+              <div style="display:flex; gap:5px;">
+                <input type="text" id="custodyEqScanInput" placeholder="Bipe QR, Série ou EAN..." onkeydown="if(event.key==='Enter') handleCustodyQuickScan()" />
+                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('custodyTeacher')" title="Ler QR ou Código de Barras (EAN)">📷</button>
+                <button type="button" class="btn btn-accent btn-sm" onclick="handleCustodyQuickScan()">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div style="background:#f8fafc; border:1px solid var(--border); border-radius:10px; padding:14px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                <div>
+                  <strong style="color:var(--primary);">Equipamentos Livres no Estoque Geral</strong>
+                  <span id="custodySelectedBadge" class="badge b-gray" style="margin-left:6px;">0 selecionado(s)</span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="toggleAllCustodyEquips(true)">✔ Marcar Todos</button>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="toggleAllCustodyEquips(false)">✖ Limpar</button>
+                  <button type="button" class="btn btn-success btn-sm" onclick="assignSelectedEquipsToTeacher()">🔑 Vincular ao Professor(a)</button>
+                </div>
+              </div>
+              <div id="custodyAvailEqList" class="class-chip-box" style="max-height:280px; overflow-y:auto; padding:8px; background:#fff; border:1px solid #cbd5e1; border-radius:8px;"></div>
+            </div>
+
+            <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:14px;">
+              <h4 style="margin:0 0 10px 0; color:var(--primary);">👨‍🏫 Equipamentos Atualmente Vinculados aos Professores(as)</h4>
+              <div id="custodyActiveTeachersBox" style="max-height:310px; overflow-y:auto;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="border-left:5px solid var(--accent);">
+          <h2 style="margin:0 0 4px 0;">🎓 Retirada Direta por Aluno (Gestão — Falta do(a) Professor(a))</h2>
+          <p style="margin:0 0 14px 0; font-size:0.84rem; color:var(--muted);">
+            Permite à Gestão / Apoio Tech selecionar a turma e o aluno para registrar retirada e devolução direta de equipamento quando o(a) docente estiver ausente.
+          </p>
+          <div class="grid-4" style="margin-bottom:12px;">
+            <div>
+              <label>1. Turma *</label>
+              <select id="directClassSelect" onchange="onDirectClassChange()"></select>
+            </div>
+            <div>
+              <label>2. Aluno *</label>
+              <select id="directStudentSelect"></select>
+            </div>
+            <div>
+              <label>3. Aula / Período</label>
+              <select id="directPeriodSelect">
+                <option value="1ª Aula">1ª Aula</option>
+                <option value="2ª Aula">2ª Aula</option>
+                <option value="3ª Aula">3ª Aula</option>
+                <option value="4ª Aula">4ª Aula</option>
+                <option value="5ª Aula">5ª Aula</option>
+                <option value="6ª Aula">6ª Aula</option>
+                <option value="7ª Aula">7ª Aula</option>
+                <option value="Período Integral / Apoio">Período Integral / Apoio</option>
+              </select>
+            </div>
+            <div>
+              <label>4. Observação</label>
+              <input type="text" id="directObsInput" value="Falta do(a) Professor(a)" placeholder="Ex: Falta do(a) Professor(a)" />
+            </div>
+          </div>
+          <div class="grid-3" style="margin-bottom:14px; align-items:end;">
+            <div>
+              <label>5. Bipar QR / Série / EAN (EAN filtra o modelo)</label>
+              <div style="display:flex; gap:5px;">
+                <input type="text" id="directEqScanInput" placeholder="Bipe QR, Série ou EAN..." onkeydown="if(event.key==='Enter') handleDirectEquipScan()" />
+                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('custodyStudentEquip')" title="Ler QR ou Código de Barras (EAN)">📷</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="handleDirectEquipScan()">🔍</button>
+              </div>
+            </div>
+            <div>
+              <label>6. Selecionar Equipamento Disponível *</label>
+              <select id="directEquipSelect"></select>
+            </div>
+            <div>
+              <button type="button" class="btn btn-primary" style="width:100%;" onclick="registerDirectStudentWithdrawal()">📤 Registrar Retirada Direta</button>
+            </div>
+          </div>
+
+          <h4 style="margin:12px 0 8px 0; color:var(--primary);">📋 Equipamentos Retirados Atualmente (Devolução Rápida pela Gestão)</h4>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Data / Aula</th><th>Turma</th><th>Aluno (RA)</th><th>Equipamento</th><th>Responsável / Origem</th><th>Observação</th><th>Ação</th></tr></thead>
+              <tbody id="directActiveLoansTbody"></tbody>
             </table>
           </div>
         </div>
@@ -865,7 +1024,7 @@
             <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
               <div>
                 <h4 style="margin:0;">📥 Importar Planilha de Equipamentos da Escola (.CSV)</h4>
-                <p style="margin:4px 0 0; font-size:0.78rem; color:var(--muted);">Colunas reconhecidas: <strong>Código, Nº, Tipo, Marca/Modelo, Departamento, Sala, Patrimônio, Nº de Série, IMEI (Celular), Status, Observação</strong>.</p>
+                <p style="margin:4px 0 0; font-size:0.78rem; color:var(--muted);">Colunas reconhecidas: <strong>Código, Nº, Tipo, Marca/Modelo, Departamento, Sala, Patrimônio, Nº de Série, IMEI (Celular), EAN (Cód. Barras), Status, Observação</strong>. Cada marca pode ter sua própria numeração (1, 2, 3...).</p>
               </div>
               <label style="display:inline-flex; align-items:center; gap:6px; margin:0;"><input type="checkbox" id="impOnlyClassroom" style="width:auto;" /> Somente sala de aula</label>
             </div>
@@ -892,17 +1051,24 @@
                 </select>
               </div>
               <div><label>Marca / Modelo *</label><input type="text" id="singleEqBrand" placeholder="Ex: SAMSUNG GALAXY A15 / XE310XBA" /></div>
-              <div><label>Código (opcional)</label><input type="text" id="singleEqCode" placeholder="Auto (ex: EQ-066)" /></div>
-              <div><label>Nº do Equipamento</label><input type="number" id="singleEqNum" min="1" max="9999" placeholder="Auto" /></div>
+              <div><label>Código (opcional — auto por marca)</label><input type="text" id="singleEqCode" placeholder="Auto (ex: SAM-001)" /></div>
+              <div><label>Nº do Equipamento (por marca)</label><input type="number" id="singleEqNum" min="1" max="9999" placeholder="Auto por marca" /></div>
             </div>
             <div class="grid-4" style="margin-bottom:10px;">
               <div><label>Número de Série</label><input type="text" id="singleEqSerial" placeholder="Ex: 09X09QATC00694J" /></div>
               <div><label>Patrimônio</label><input type="text" id="singleEqPat" placeholder="Ex: PAT-00123" /></div>
-              <div><label>Departamento / Setor</label><input type="text" id="singleEqDept" value="SALA DE AULA" placeholder="Ex: SALA DE AULA / SECRETARIA" /></div>
-              <div id="singleEqImeiWrap" class="hidden">
-                <label style="color:var(--primary);">📱 IMEI do Aparelho (Celular) *</label>
-                <input type="text" id="singleEqImei" placeholder="Ex: 356789012345678" />
+              <div>
+                <label>📊 Código de Barras EAN (do Modelo)</label>
+                <div style="display:flex; gap:5px;">
+                  <input type="text" id="singleEqEan" placeholder="Bipe ou digite o EAN-13" oninput="onEanInputAutoFill('single')" />
+                  <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('singleEan')" title="Ler Código de Barras EAN pela câmera">📷</button>
+                </div>
               </div>
+              <div><label>Departamento / Setor</label><input type="text" id="singleEqDept" value="SALA DE AULA" placeholder="Ex: SALA DE AULA / SECRETARIA" /></div>
+            </div>
+            <div id="singleEqImeiWrap" class="hidden" style="margin-bottom:10px; max-width:340px;">
+              <label style="color:var(--primary);">📱 IMEI do Aparelho (Celular) *</label>
+              <input type="text" id="singleEqImei" placeholder="Ex: 356789012345678" />
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
               <label style="display:inline-flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
@@ -912,17 +1078,23 @@
             </div>
           </div>
 
-          <h4 style="margin:0 0 8px 0; color:var(--primary);">⚡ Gerar Equipamentos em Lote (1-1000)</h4>
+          <h4 style="margin:0 0 8px 0; color:var(--primary);">⚡ Gerar Equipamentos em Lote (1-1000 — Numeração Independente por Marca)</h4>
           <div class="grid-4" style="margin-bottom:10px;">
             <div><label>Tipo / Categoria</label><select id="eqCategory"><option value="CHROMEBOOK">Chromebook</option><option value="NETBOOK">Netbook</option><option value="NOTEBOOK">Notebook</option><option value="TABLETE">Tablete</option><option value="CELULAR">Celular</option><option value="COMPUTADOR">Computador Fixo</option></select></div>
             <div><label>Marca / Modelo</label><input type="text" id="eqBrand" placeholder="Ex: CHROMEBOOK SAMSUNG XE310XBA" /></div>
-            <div><label>Prefixo</label><input type="text" id="eqPrefix" placeholder="Ex: CHR-XBA" /></div>
-            <div><label>Prefixo Patrimônio</label><input type="text" id="eqPatPrefix" placeholder="PAT-" /></div>
+            <div><label>Prefixo (auto pela marca se vazio)</label><input type="text" id="eqPrefix" placeholder="Ex: SAM / MUL / POS" /></div>
+            <div>
+              <label>📊 EAN do Modelo (opcional)</label>
+              <div style="display:flex; gap:5px;">
+                <input type="text" id="eqEan" placeholder="EAN comum do lote" oninput="onEanInputAutoFill('batch')" />
+                <button type="button" class="btn btn-purple btn-sm" onclick="startQrCamera('batchEan')" title="Ler Código de Barras EAN pela câmera">📷</button>
+              </div>
+            </div>
           </div>
           <div class="grid-4" style="margin-bottom:12px;">
             <div><label>Nº Inicial (1-1000)</label><input type="number" id="eqStartNum" min="1" max="1000" value="1" /></div>
             <div><label>Nº Final (1-1000)</label><input type="number" id="eqEndNum" min="1" max="1000" value="20" /></div>
-            <div><label>Prefixo Série</label><input type="text" id="eqSerialPrefix" placeholder="SN-" /></div>
+            <div><label>Prefixo Patrimônio / Série</label><div style="display:flex; gap:6px;"><input type="text" id="eqPatPrefix" placeholder="PAT-" /><input type="text" id="eqSerialPrefix" placeholder="SN-" /></div></div>
             <div style="display:flex; align-items:flex-end;"><button type="button" class="btn btn-success" style="width:100%;" onclick="batchCreateEquipments()">⚡ Gerar Lote</button></div>
           </div>
 
@@ -951,7 +1123,7 @@
                   <th>Marca/Modelo</th>
                   <th>Depto</th>
                   <th>Sala?</th>
-                  <th>Patrimônio / Série / IMEI</th>
+                  <th>Patrimônio / Série / IMEI / EAN</th>
                   <th>Status</th>
                   <th>Ações</th>
                 </tr>
@@ -1057,13 +1229,88 @@
     </footer>
   </div>
 
-  <script src="service-db.js?v=31"></script>
-  <script src="service-auth.js?v=31"></script>
-  <script src="service-classroom.js?v=31"></script>
-  <script src="service-inventory.js?v=31"></script>
-  <script src="service-media.js?v=31"></script>
+  <script src="service-db.js?v=33"></script>
+  <script src="service-auth.js?v=33"></script>
+  <script src="service-classroom.js?v=33"></script>
+  <script src="service-inventory.js?v=33"></script>
+  <script src="service-media.js?v=33"></script>
   <script>
+    /* ==================== PWA: REGISTRO DO SERVICE WORKER E INSTALAÇÃO ==================== */
+    let deferredPwaPrompt = null;
+
+    function isRunningStandalonePwa() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function isIosDevice() {
+      return /iphone|ipad|ipod/i.test(window.navigator.userAgent || '');
+    }
+
+    function updatePwaInstallButtons(show) {
+      const loginWrap = document.getElementById('pwaLoginInstallWrap');
+      const hdrBtn = document.getElementById('pwaHeaderInstallBtn');
+      const shouldShow = Boolean(show && !isRunningStandalonePwa());
+      if (loginWrap) loginWrap.classList.toggle('hidden', !shouldShow);
+      if (hdrBtn) hdrBtn.classList.toggle('hidden', !shouldShow);
+    }
+
+    window.addEventListener('beforeinstallprompt', event => {
+      event.preventDefault();
+      deferredPwaPrompt = event;
+      updatePwaInstallButtons(true);
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredPwaPrompt = null;
+      updatePwaInstallButtons(false);
+      if (typeof notify === 'function') {
+        notify('Aplicativo SIGE-Tech instalado com sucesso!', 'success');
+      }
+    });
+
+    async function triggerPwaInstall() {
+      if (deferredPwaPrompt) {
+        deferredPwaPrompt.prompt();
+        const choice = await deferredPwaPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          updatePwaInstallButtons(false);
+        }
+        deferredPwaPrompt = null;
+        return;
+      }
+      if (isIosDevice()) {
+        const modal = document.getElementById('iosInstallModal');
+        if (modal) modal.classList.remove('hidden');
+        return;
+      }
+      if (typeof notify === 'function') {
+        notify('Use o menu do navegador (⋮) → "Instalar aplicativo" ou "Adicionar à tela inicial".', 'info');
+      }
+    }
+
+    if ('serviceWorker' in navigator && /^https?:$/i.test(window.location.protocol)) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then(reg => {
+            reg.addEventListener('updatefound', () => {
+              const newWorker = reg.installing;
+              if (!newWorker) return;
+              newWorker.addEventListener('statechange', () => {
+                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                  newWorker.postMessage({ type: 'SKIP_WAITING' });
+                }
+              });
+            });
+          })
+          .catch(() => {});
+      });
+    }
+
     window.addEventListener('DOMContentLoaded', async () => {
+      if (isIosDevice() && !isRunningStandalonePwa()) {
+        updatePwaInstallButtons(true);
+      }
+
       if (typeof loadState !== 'function') {
         const err = document.getElementById('loginError');
         if (err) {
