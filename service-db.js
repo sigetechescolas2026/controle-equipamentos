@@ -417,6 +417,47 @@ async function syncSchoolEntitiesToSupabase(school) {
   return { summary, warnings };
 }
 
+async function syncSchoolUsersFromSupabase(schoolId) {
+  if (!hasSupabase() || !schoolId) return [];
+  const targetSchool = (appState.schools || []).find(s => s.id === schoolId);
+  if (!targetSchool) return [];
+  try {
+    const remoteUsers = await sbRequest('users', 'GET', null, `school_id=eq.${encodeURIComponent(targetSchool.id)}&select=*`);
+    if (Array.isArray(remoteUsers) && remoteUsers.length) {
+      targetSchool.users = remoteUsers.map(ru => {
+        const parsedMeta = parseUserAllowedClasses(ru.allowed_class_ids, ru.subject || '');
+        return {
+          id: ru.id,
+          name: ru.name || ru.email,
+          email: ru.email,
+          role: ru.role || 'professor',
+          subject: parsedMeta.subject,
+          password: ru.password_hash ?? '',
+          mustChangePassword: !!ru.must_change_password,
+          blocked: !!ru.blocked,
+          allowedClassIds: parsedMeta.allowedClassIds
+        };
+      });
+
+      if (appState.currentUser && appState.currentUser.schoolId === targetSchool.id) {
+        const updatedMe = targetSchool.users.find(u =>
+          u.id === appState.currentUser.id ||
+          String(u.email || '').toLowerCase() === String(appState.currentUser.email || '').toLowerCase()
+        );
+        if (updatedMe) {
+          appState.currentUser.allowedClassIds = updatedMe.allowedClassIds || [];
+          appState.currentUser.subject = updatedMe.subject || '';
+          if (typeof saveSession === 'function') saveSession(appState.currentUser);
+        }
+      }
+      saveStateLocalOnly();
+    }
+    return targetSchool.users || [];
+  } catch (e) {
+    return targetSchool.users || [];
+  }
+}
+
 async function syncFromSupabase(showToast = false) {
   if (!hasSupabase()) {
     setConnectionStatusUI(false, '● Modo Local');
@@ -465,37 +506,7 @@ async function syncFromSupabase(showToast = false) {
 
       const activeSchool = getSchool();
 
-      try {
-        const remoteUsers = await sbRequest('users', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
-        if (Array.isArray(remoteUsers) && remoteUsers.length) {
-          activeSchool.users = remoteUsers.map(ru => {
-            const parsedMeta = parseUserAllowedClasses(ru.allowed_class_ids, ru.subject || '');
-            return {
-              id: ru.id,
-              name: ru.name || ru.email,
-              email: ru.email,
-              role: ru.role || 'professor',
-              subject: parsedMeta.subject,
-              password: ru.password_hash ?? '',
-              mustChangePassword: !!ru.must_change_password,
-              blocked: !!ru.blocked,
-              allowedClassIds: parsedMeta.allowedClassIds
-            };
-          });
-
-          if (appState.currentUser) {
-            const updatedMe = activeSchool.users.find(u =>
-              u.id === appState.currentUser.id ||
-              String(u.email || '').toLowerCase() === String(appState.currentUser.email || '').toLowerCase()
-            );
-            if (updatedMe) {
-              appState.currentUser.allowedClassIds = updatedMe.allowedClassIds || [];
-              appState.currentUser.subject = updatedMe.subject || '';
-              if (typeof saveSession === 'function') saveSession(appState.currentUser);
-            }
-          }
-        }
-      } catch (e) {}
+      await syncSchoolUsersFromSupabase(activeSchool.id);
 
       try {
         const remoteEqs = await sbRequest('equipments', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
