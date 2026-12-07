@@ -403,12 +403,14 @@
           <input type="password" id="loginPassword" required placeholder="Digite sua senha" />
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%; padding:11px;">🔐 Acessar Painel</button>
-        <div id="loginSuperAdminHint" class="info-banner hidden" style="margin-top:10px; font-size:0.75rem;">
-          💡 <strong>Acesso Administrador Geral:</strong> Usuário <code>admin</code> • Senha inicial <code>Admin@2026</code> (troca obrigatória no 1º acesso).
+        <div style="text-align:center; margin-top:12px;">
+          <button type="button" onclick="openPasswordResetModal()" style="background:none; border:none; color:var(--primary); font-size:0.82rem; font-weight:600; cursor:pointer; text-decoration:underline;">
+            🔑 Esqueci minha senha / Recuperar acesso do Administrador
+          </button>
         </div>
-        <p style="font-size:0.75rem; color:var(--muted); margin-top:10px; text-align:center;">
-          Primeiro acesso pré-cadastrado pela Gestão? Use a senha temporária <strong>123456</strong>.
-        </p>
+        <div id="loginSuperAdminHint" class="info-banner hidden" style="margin-top:10px; font-size:0.75rem;">
+          🛡️ <strong>Acesso Administrador Geral:</strong> Utilize seu usuário/e-mail institucional cadastrado. No 1º acesso, a troca de senha é obrigatória.
+        </div>
       </form>
 
       <!-- FORM CADASTRO PÚBLICO (APENAS PROFESSOR / PROATI / APOIO) -->
@@ -836,6 +838,30 @@
 
     <!-- ==================== VIEW 7: ADMINISTRAÇÃO ==================== -->
     <section id="view-admin" class="view-section">
+            <!-- SEGURANÇA E RECUPERAÇÃO DO ADMINISTRADOR GERAL -->
+      <div id="superAdminSecurityCard" class="card hidden" style="border: 2px solid #0284c7;">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🛡️ Segurança &amp; Recuperação de Acesso do Administrador Geral</div>
+            <p style="font-size:0.78rem; color:var(--muted);">Configure o e-mail institucional oficial para envio de links de redefinição e guarde sua Chave de Emergência Offline.</p>
+          </div>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="cfgSuperAdminEmail">E-mail Institucional Oficial do Super Admin</label>
+            <input type="email" id="cfgSuperAdminEmail" placeholder="seu.email@prof.educacao.sp.gov.br" />
+          </div>
+          <div class="form-group">
+            <label for="cfgSuperAdminRecoveryKey">Chave de Emergência Offline (Guarde em local seguro)</label>
+            <input type="text" id="cfgSuperAdminRecoveryKey" readonly style="background:#f8fafc; font-weight:700; letter-spacing:1px; color:#0b3b6e;" />
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="saveSuperAdminSecurityConfig()">💾 Salvar E-mail Oficial</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="regenerateSuperAdminRecoveryKey()">🔄 Gerar Nova Chave Offline</button>
+        </div>
+      </div>
+
       <!-- PAINEL CENTRAL DO ADMINISTRADOR GERAL (SUPER ADMIN) -->
       <div id="superAdminSchoolsSection" class="card hidden" style="border: 2px solid #f59e0b;">
         <div class="card-header">
@@ -1165,6 +1191,80 @@
   </div>
 </div>
 
+<!-- Modal Recuperação de Senha (E-mail Institucional Supabase Auth + Chave Offline) -->
+<div id="passwordResetModal" class="modal-backdrop hidden">
+  <div class="modal-box">
+    <div class="modal-title">🔑 Recuperação Segura de Senha</div>
+    <div id="resetModalFeedback" class="warn-banner hidden" style="font-size:0.8rem;"></div>
+
+    <div class="form-group">
+      <label for="resetTargetMode">Tipo de Conta</label>
+      <select id="resetTargetMode" onchange="onResetModeChange()">
+        <option value="super_admin">🛡️ Administrador Geral (Super Admin)</option>
+        <option value="user">🏫 Usuário da Escola (Master / Professor / PROATI)</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="resetEmailInput">E-mail Institucional Cadastrado</label>
+      <input type="email" id="resetEmailInput" placeholder="seu.email@prof.educacao.sp.gov.br" />
+      <small id="resetEmailHint" style="font-size:0.74rem; color:var(--muted);"></small>
+    </div>
+
+    <button type="button" id="btnSendResetEmail" class="btn btn-primary" style="width:100%;" onclick="sendPasswordResetEmailSupabase()">
+      ✉️ Enviar Link Seguro por E-mail (Supabase Auth)
+    </button>
+
+    <div id="resetOfflineKeySection" style="margin-top:16px; padding-top:14px; border-top:1px dashed var(--border);">
+      <div style="font-size:0.82rem; font-weight:700; color:var(--primary); margin-bottom:6px;">
+        📴 Contingência Offline / Sem Acesso ao E-mail
+      </div>
+      <p style="font-size:0.75rem; color:var(--muted); margin-bottom:8px;">
+        Caso a escola esteja sem internet ou o e-mail institucional não esteja vinculado no Supabase Auth, utilize sua <strong>Chave de Emergência Offline</strong>:
+      </p>
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="resetOfflineKeyInput">Chave de Emergência</label>
+          <input type="text" id="resetOfflineKeyInput" placeholder="SIGE-XXXX-XXXX-XXXX" />
+        </div>
+        <div class="form-group">
+          <label for="resetOfflineNewPwd">Nova Senha (mín. 6)</label>
+          <input type="password" id="resetOfflineNewPwd" minlength="6" placeholder="Nova senha" />
+        </div>
+      </div>
+      <button type="button" class="btn btn-warning btn-sm" style="width:100%;" onclick="applyOfflineRecoveryKeyReset()">
+        🔓 Redefinir com Chave de Emergência
+      </button>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('passwordResetModal')">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Nova Senha via Link do Supabase Auth -->
+<div id="supabaseNewPasswordModal" class="modal-backdrop hidden">
+  <div class="modal-box">
+    <div class="modal-title">🔐 Definir Nova Senha (Link Verificado)</div>
+    <p style="font-size:0.82rem; color:var(--muted); margin-bottom:12px;">
+      Seu link de recuperação foi validado com sucesso. Defina sua nova senha abaixo:
+    </p>
+    <div class="form-group">
+      <label for="sbTokenNewPwd">Nova Senha (mínimo 6 caracteres)</label>
+      <input type="password" id="sbTokenNewPwd" minlength="6" placeholder="Digite a nova senha" />
+    </div>
+    <div class="form-group">
+      <label for="sbTokenConfirmPwd">Confirme a Nova Senha</label>
+      <input type="password" id="sbTokenConfirmPwd" minlength="6" placeholder="Repita a nova senha" />
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('supabaseNewPasswordModal')">Cancelar</button>
+      <button type="button" class="btn btn-success" onclick="confirmSupabaseTokenNewPassword()">✅ Salvar Nova Senha</button>
+    </div>
+  </div>
+</div>
+
 <div id="toastContainer" class="toast-container"></div>
 
 <!-- ==================== SCRIPTS MODULARES ==================== -->
@@ -1213,6 +1313,7 @@
   document.addEventListener('DOMContentLoaded', async () => {
     loadState();
     setLoanDefaultDate();
+    checkUrlForSupabaseRecoveryToken();
 
     const hasActiveSession = restoreSession();
     if (hasActiveSession) {
