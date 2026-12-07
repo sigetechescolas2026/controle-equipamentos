@@ -343,11 +343,20 @@
       <h3 id="tempPwdPopupTitle" style="margin-top:0; color:var(--primary);">🔑 Senha Provisória de 1º Acesso Gerada</h3>
       <p id="tempPwdPopupSubtitle" style="font-size:0.84rem; color:var(--muted); margin-top:0;"></p>
       <div id="tempPwdPopupBody" style="margin:12px 0;"></div>
+      <div style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+        <label style="display:inline-flex; align-items:center; gap:6px; margin-bottom:6px; cursor:pointer; font-size:0.82rem; color:var(--primary);">
+          <input type="checkbox" id="includeLoginUrlChk" checked style="width:auto;" />
+          🔗 Enviar / copiar junto o site de login
+        </label>
+        <input type="url" id="tempPwdLoginUrlInput" placeholder="https://seu-usuario.github.io/seu-repositorio/" style="font-size:0.82rem; padding:6px 9px;" />
+      </div>
       <p style="font-size:0.78rem; color:var(--muted); margin-bottom:14px;">
         No primeiro acesso, o sistema solicitará automaticamente a definição de uma nova senha pessoal. A senha provisória também permanece visível na coluna <strong>1º Acesso</strong> até a troca.
       </p>
       <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
         <button type="button" id="btnDownloadTempPwdCsv" class="btn btn-outline btn-sm hidden" onclick="downloadTempPwdPopupCsv()">⬇️ Baixar CSV</button>
+        <button type="button" id="btnSendTempPwdEmail" class="btn btn-outline btn-sm" onclick="sendTempPwdViaEmail()">✉️ E-mail</button>
+        <button type="button" class="btn btn-success btn-sm" onclick="sendTempPwdViaWhatsApp()">💬 WhatsApp</button>
         <button type="button" class="btn btn-accent" onclick="copyTempPwdPopupAll()">📋 Copiar Acesso</button>
         <button type="button" class="btn btn-primary" onclick="closeModal('tempPwdPopupModal')">Fechar</button>
       </div>
@@ -1009,11 +1018,11 @@
     </footer>
   </div>
 
-  <script src="service-db.js?v=29"></script>
-  <script src="service-auth.js?v=29"></script>
-  <script src="service-classroom.js?v=29"></script>
-  <script src="service-inventory.js?v=29"></script>
-  <script src="service-media.js?v=29"></script>
+  <script src="service-db.js?v=30"></script>
+  <script src="service-auth.js?v=30"></script>
+  <script src="service-classroom.js?v=30"></script>
+  <script src="service-inventory.js?v=30"></script>
+  <script src="service-media.js?v=30"></script>
   <script>
     window.addEventListener('DOMContentLoaded', async () => {
       if (typeof loadState !== 'function') {
