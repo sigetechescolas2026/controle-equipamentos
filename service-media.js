@@ -3,6 +3,8 @@ let studentPhotoCache = {};
 let pendingDirectPhotoTarget = null;
 let selectedStudentCardKeys = new Set();
 let lastVisibleStudentCardKeys = [];
+
+function getStudentPhotosKey(schoolId) {
   return `${STUDENT_PHOTOS_STORAGE_PREFIX}${schoolId || 'default'}`;
 }
 
@@ -630,41 +632,6 @@ function printSingleStudentCard(encodedKey) {
   const key = decodeURIComponent(encodedKey || '');
   if (!key) return;
   executeFilteredCardsPrint(new Set([key]));
-}
-        </div>
-        <div class="id-card-body">
-          ${photoBox}
-          <div class="id-card-details">
-            <div class="id-card-name">${escapeHtml(st.name)}</div>
-            <div><b>RA:</b> ${escapeHtml(st.ra)}${st.dg ? '-' + escapeHtml(st.dg) : ''} (${escapeHtml(st.uf || 'SP')})</div>
-            <div><b>Turma:</b> ${escapeHtml(st.className)}</div>
-            <div><b>Chamada:</b> Nº ${escapeHtml(st.callNum)}</div>
-          </div>
-          <div class="id-card-qr">${buildQrSvgMarkup(qrPayload, 96)}</div>
-        </div>
-        <div class="id-card-footer">
-          <span>Carteirinha Estudantil — Controle de Equipamentos</span>
-          <div class="id-card-footer-logos">${footerLogosHtml}</div>
-        </div>
-      </div>
-
-      <div class="student-id-card-back">
-        <div class="id-card-back-title">Regras de Utilização dos Equipamentos — ${escapeHtml(s.name)}</div>
-        <ol class="id-card-back-rules">
-          <li>O equipamento é de uso pedagógico exclusivo durante a aula e nas dependências da unidade escolar.</li>
-          <li>É obrigatório conferir o estado físico do aparelho no ato da retirada e comunicá-lo imediatamente ao docente.</li>
-          <li>É proibido alterar configurações do sistema, remover etiquetas patrimoniais ou utilizar para fins ilícitos.</li>
-          <li>O equipamento deve ser devolvido ao final da aula nas mesmas condições em que foi recebido.</li>
-        </ol>
-        <div class="id-card-back-footer">
-          <span>RA: <b>${escapeHtml(st.ra)}${st.dg ? '-' + escapeHtml(st.dg) : ''}</b> • Ano ${escapeHtml(year)}</span>
-          <div class="id-card-footer-logos">${footerLogosHtml}</div>
-        </div>
-      </div>`;
-  }).join('') || '<p style="color:var(--muted);">Nenhum aluno encontrado para os filtros atuais.</p>';
-
-  const countEl = document.getElementById('cardsCountInfo');
-  if (countEl) countEl.textContent = `${list.length} carteirinha(s) (frente e verso) exibida(s) • ${ver}`;
 }
 
 function compressLogoToDataUrl(file, maxW = 360, maxH = 180, quality = 0.82) {
