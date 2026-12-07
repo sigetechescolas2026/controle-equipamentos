@@ -4,6 +4,7 @@ const TWELVE_MONTHS_MS = 365 * 24 * 60 * 60 * 1000;
 const DEFAULT_SUPABASE_URL = 'https://yfnwbokqwfajlmxkmwgk.supabase.co';
 const DEFAULT_SUPABASE_KEY = 'sb_publishable_IkTlivlInQE6vUJw0ebXlQ_JCvusSYG';
 const USER_SUBJECT_META_PREFIX = '__SUBJ__:';
+const EQUIP_META_MARKER = ' ||EQMETA||';
 
 let appState = {
   version: APP_VERSION,
@@ -52,6 +53,35 @@ function parseUserAllowedClasses(rawList, fallbackSubject = '') {
     allowedClassIds: [...new Set(allowedClassIds)],
     subject
   };
+}
+
+function serializeEquipNote(eq) {
+  const cleanNote = String(eq?.note || '').split(EQUIP_META_MARKER)[0].trim();
+  const metaParts = [];
+  const cat = String(eq?.category || '').trim();
+  const imei = String(eq?.imei || '').trim();
+  if (cat) metaParts.push(`TIPO=${encodeURIComponent(cat)}`);
+  if (imei && imei !== '-') metaParts.push(`IMEI=${encodeURIComponent(imei)}`);
+  if (!metaParts.length) return cleanNote;
+  return `${cleanNote}${EQUIP_META_MARKER}${metaParts.join('&')}`;
+}
+
+function parseEquipNote(rawNote, fallbackCategory = '', fallbackImei = '') {
+  const raw = String(rawNote || '');
+  let note = raw;
+  let category = String(fallbackCategory || '').trim();
+  let imei = String(fallbackImei || '').trim();
+  const idx = raw.indexOf(EQUIP_META_MARKER);
+  if (idx >= 0) {
+    note = raw.slice(0, idx).trim();
+    const metaStr = raw.slice(idx + EQUIP_META_MARKER.length);
+    metaStr.split('&').forEach(pair => {
+      const [k, v] = pair.split('=');
+      if (k === 'TIPO' && v) category = decodeURIComponent(v);
+      if (k === 'IMEI' && v) imei = decodeURIComponent(v);
+    });
+  }
+  return { note, category, imei };
 }
 
 function createDefaultDemoSchool() {
@@ -173,6 +203,12 @@ function loadState() {
       u.allowedClassIds = parsed.allowedClassIds;
       u.subject = parsed.subject;
     });
+    (s.equipments || []).forEach(eq => {
+      const parsedEq = parseEquipNote(eq.note, eq.category, eq.imei);
+      eq.note = parsedEq.note;
+      eq.category = parsedEq.category || (eq.brand ? String(eq.brand).split(' ')[0].toUpperCase() : 'EQUIPAMENTO');
+      eq.imei = parsedEq.imei || '';
+    });
   });
   getSchool();
 }
@@ -208,10 +244,13 @@ async function sbRequest(table, method = 'GET', body = null, query = '') {
   const baseUrl = normalizeSupabaseBaseUrl(appState.supabaseUrl);
   const apiKey = String(appState.supabaseKey || '').trim();
   const endpoint = `${baseUrl}/rest/v1/${table}${query ? (query.startsWith('?') ? query : '?' + query) : ''}`;
+  const preferHeader = method === 'POST'
+    ? 'resolution=merge-duplicates,return=representation'
+    : 'return=representation';
   const headers = {
     'apikey': apiKey,
     'Content-Type': 'application/json',
-    'Prefer': 'resolution=merge-duplicates,return=representation'
+    'Prefer': preferHeader
   };
   if (apiKey.startsWith('eyJ')) {
     headers['Authorization'] = `Bearer ${apiKey}`;
@@ -290,7 +329,7 @@ async function syncSchoolEntitiesToSupabase(school) {
         patrimonio: e.patrimonio,
         serial: e.serial,
         status: e.status,
-        note: e.note || ''
+        note: serializeEquipNote(e)
       })));
       summary.equipments = school.equipments.length;
     } catch (e) {
@@ -446,18 +485,22 @@ async function syncFromSupabase(showToast = false) {
       try {
         const remoteEqs = await sbRequest('equipments', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*`);
         if (Array.isArray(remoteEqs) && remoteEqs.length) {
-          activeSchool.equipments = remoteEqs.map(re => ({
-            id: re.id,
-            num: re.num ?? 1,
-            category: re.category || (re.brand ? re.brand.split(' ')[0] : 'EQUIPAMENTO'),
-            brand: re.brand || 'EQUIPAMENTO',
-            department: re.department || 'SALA DE AULA',
-            classroomOnly: re.classroom_only !== false,
-            patrimonio: re.patrimonio || '-',
-            serial: re.serial || '-',
-            status: re.status || 'disponivel',
-            note: re.note || ''
-          }));
+          activeSchool.equipments = remoteEqs.map(re => {
+            const parsedEq = parseEquipNote(re.note, re.category, re.imei);
+            return {
+              id: re.id,
+              num: re.num ?? 1,
+              category: parsedEq.category || (re.brand ? String(re.brand).split(' ')[0].toUpperCase() : 'EQUIPAMENTO'),
+              brand: re.brand || 'EQUIPAMENTO',
+              department: re.department || 'SALA DE AULA',
+              classroomOnly: re.classroom_only !== false,
+              patrimonio: re.patrimonio || '-',
+              serial: re.serial || '-',
+              imei: parsedEq.imei || '',
+              status: re.status || 'disponivel',
+              note: parsedEq.note || ''
+            };
+          });
         }
       } catch (e) {}
 
@@ -551,6 +594,97 @@ async function pushFullSchoolToSupabase() {
     setConnectionStatusUI(false, '● Erro Sync');
     console.error('[SIGE-Tech] Erro ao enviar escola ao Supabase:', e);
     notify(`Erro ao enviar dados: ${e.message}`, 'error');
+  }
+}
+
+function openCleanupOldRecordsModal() {
+  if (typeof isCurrentUserAdmin === 'function' && !isCurrentUserAdmin()) {
+    notify('Apenas administradores autenticados podem executar a limpeza do banco.', 'error');
+    return;
+  }
+  const s = getSchool();
+  const cutoffDate = new Date(Date.now() - TWELVE_MONTHS_MS);
+  const cutoffBr = cutoffDate.toLocaleDateString('pt-BR');
+  const descEl = document.getElementById('cleanupModalDesc');
+  const pwdWrap = document.getElementById('cleanupPwdWrap');
+  const pwdInp = document.getElementById('cleanupPwdInput');
+  const modal = document.getElementById('cleanupOldRecordsModal');
+
+  if (descEl) {
+    descEl.innerHTML = `Esta ação removerá definitivamente os registros de <strong>empréstimos (loans)</strong> e <strong>auditoria (logs)</strong> da escola <strong>${escapeHtml(s.name)}</strong> anteriores a <strong>${escapeHtml(cutoffBr)}</strong> (mais de 12 meses), tanto no navegador quanto no <strong>Supabase</strong>.`;
+  }
+  if (pwdInp) pwdInp.value = '';
+  if (pwdWrap) {
+    if (appState.editLockPassword) pwdWrap.classList.remove('hidden');
+    else pwdWrap.classList.add('hidden');
+  }
+  if (modal) modal.classList.remove('hidden');
+}
+
+async function confirmCleanupOldRecordsSupabase() {
+  if (typeof isCurrentUserAdmin === 'function' && !isCurrentUserAdmin()) {
+    notify('Acesso negado para limpeza do banco.', 'error');
+    return;
+  }
+  if (appState.editLockPassword) {
+    const typed = (document.getElementById('cleanupPwdInput')?.value || '').trim();
+    if (typed !== appState.editLockPassword) {
+      notify('Senha de permissão de alteração incorreta.', 'error');
+      return;
+    }
+  }
+
+  const btn = document.getElementById('confirmCleanupBtn');
+  if (btn) btn.disabled = true;
+
+  const s = getSchool();
+  const cutoffIso = new Date(Date.now() - TWELVE_MONTHS_MS).toISOString();
+  const beforeLocalLoans = (s.loans || []).length;
+  const beforeLocalLogs = (s.logs || []).length;
+
+  pruneOldRecords(s);
+  const removedLocalLoans = beforeLocalLoans - (s.loans || []).length;
+  const removedLocalLogs = beforeLocalLogs - (s.logs || []).length;
+  saveStateLocalOnly();
+
+  let removedRemoteLoans = 0;
+  let removedRemoteLogs = 0;
+
+  try {
+    if (hasSupabase()) {
+      const q = `school_id=eq.${encodeURIComponent(s.id)}&created_at=lt.${encodeURIComponent(cutoffIso)}`;
+      const delLoans = await sbRequest('loans', 'DELETE', null, q);
+      const delLogs = await sbRequest('logs', 'DELETE', null, q);
+      removedRemoteLoans = Array.isArray(delLoans) ? delLoans.length : 0;
+      removedRemoteLogs = Array.isArray(delLogs) ? delLogs.length : 0;
+      setConnectionStatusUI(true, '● Supabase OK');
+    }
+
+    appendAuditLog(
+      'LIMPEZA_12M',
+      '-',
+      '-',
+      'Banco Supabase',
+      `Removidos (+12m) — Supabase: ${removedRemoteLoans} empréstimo(s), ${removedRemoteLogs} log(s) | Local: ${removedLocalLoans} empréstimo(s), ${removedLocalLogs} log(s)`
+    );
+
+    if (typeof closeModal === 'function') closeModal('cleanupOldRecordsModal');
+    if (typeof renderReports === 'function') renderReports();
+    if (typeof renderLogs === 'function') renderLogs();
+
+    const totalRemote = removedRemoteLoans + removedRemoteLogs;
+    const totalLocal = removedLocalLoans + removedLocalLogs;
+    if (totalRemote > 0 || totalLocal > 0) {
+      notify(`Limpeza concluída! Supabase: ${removedRemoteLoans} empréstimo(s) e ${removedRemoteLogs} log(s) removidos.`, 'success');
+    } else {
+      notify('Nenhum registro com mais de 12 meses encontrado para remoção.', 'info');
+    }
+  } catch (e) {
+    setConnectionStatusUI(false, '● Erro Sync');
+    console.error('[SIGE-Tech] Erro na limpeza de registros (+12m):', e);
+    notify(`Erro ao limpar no Supabase: ${e.message}`, 'error');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
