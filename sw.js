@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sige-tech-pwa-v48';
+const CACHE_NAME = 'sige-tech-pwa-v50';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
