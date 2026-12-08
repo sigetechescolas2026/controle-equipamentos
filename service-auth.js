@@ -167,7 +167,7 @@ function onLoginSchoolChange() {
   const hint = document.getElementById('loginSuperAdminHint');
   if (!sel) return;
 
-  if (sel.value === SYSTEM_ADMIN_SCHOOL_ID) {
+ if (sel.value === SYSTEM_ADMIN_SCHOOL_ID) {
     if (badge) badge.textContent = 'Administração Central do Sistema • Acesso Restrito';
     if (hint) hint.classList.remove('hidden');
     return;
