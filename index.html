@@ -33,7 +33,7 @@
 
         <div id="loginSuperAdminHint" class="auth-feedback hidden" style="background:#fefce8;color:#854d0e;border-color:#fde047;margin-bottom:14px;">
           <strong>Acesso Restrito — Administrador Geral:</strong><br/>
-          Usuário padrão: <code>admin</code> • Senha inicial: <code>admin123</code> (alteração obrigatória no primeiro login).
+          Usuário padrão: <code>admin</code> • Senha inicial: <code>admin123</code> (alteração obrigatória para senha forte no primeiro login).
         </div>
 
         <div class="auth-tabs">
@@ -44,14 +44,14 @@
         <div id="authFeedbackBox" class="auth-feedback hidden"></div>
 
         <!-- FORMULÁRIO DE LOGIN -->
-        <form id="loginForm" onsubmit="handleLoginSubmit(event)">
+        <form id="loginForm" autocomplete="off" onsubmit="handleLoginSubmit(event)">
           <div class="form-group">
             <label for="loginEmail">Usuário ou E-mail Institucional</label>
-            <input type="text" id="loginEmail" required placeholder="admin ou seu.nome@professor.educacao.sp.gov.br" autocomplete="username" />
+            <input type="text" id="loginEmail" required placeholder="admin ou seu.nome@professor.educacao.sp.gov.br" autocomplete="off" />
           </div>
           <div class="form-group">
             <label for="loginPassword">Senha de Acesso</label>
-            <input type="password" id="loginPassword" required placeholder="Digite sua senha" autocomplete="current-password" />
+            <input type="password" id="loginPassword" required placeholder="Digite sua senha" autocomplete="new-password" />
           </div>
           <button type="submit" class="btn-auth-submit">🔐 Acessar Painel</button>
           <div class="auth-forgot-row">
@@ -60,14 +60,14 @@
         </form>
 
         <!-- FORMULÁRIO DE AUTOCADASTRO -->
-        <form id="registerForm" class="hidden" onsubmit="handlePublicRegisterSubmit(event)">
+        <form id="registerForm" class="hidden" autocomplete="off" onsubmit="handlePublicRegisterSubmit(event)">
           <div class="form-group">
             <label for="regName">Nome Completo *</label>
             <input type="text" id="regName" required placeholder="Ex: Prof. Carlos Alberto Souza" />
           </div>
           <div class="form-group">
             <label for="regEmail">E-mail Institucional *</label>
-            <input type="email" id="regEmail" required placeholder="carlos.souza@professor.educacao.sp.gov.br" />
+            <input type="email" id="regEmail" required placeholder="carlos.souza@professor.educacao.sp.gov.br" autocomplete="off" />
           </div>
           <div class="form-row-2">
             <div class="form-group">
@@ -84,8 +84,9 @@
             </div>
           </div>
           <div class="form-group">
-            <label for="regPassword">Crie sua Senha (mín. 4 caracteres) *</label>
-            <input type="password" id="regPassword" required minlength="4" placeholder="Crie uma senha pessoal" />
+            <label for="regPassword">Crie sua Senha Forte *</label>
+            <input type="password" id="regPassword" required minlength="8" autocomplete="new-password" placeholder="Mín. 8 caracteres: Maiúscula, minúscula, número e símbolo" />
+            <small class="muted-hint">Obrigatório: mínimo 8 caracteres com letra maiúscula, minúscula, número e símbolo (ex: <code>Escola@2026</code>).</small>
           </div>
           <p class="muted-hint" style="margin-bottom:12px;">
             Após criar o cadastro, o Usuário Master (PROATI / Direção / Coordenação) vinculará suas turmas e horários.
@@ -98,22 +99,22 @@
 
   <!-- MODAL DE DEFINIÇÃO DE NOVA SENHA NO PRIMEIRO ACESSO -->
   <div id="firstAccessModal" class="modal-overlay hidden">
-    <div class="modal-box" style="max-width:440px;">
+    <div class="modal-box" style="max-width:460px;">
       <div class="modal-header">
-        <h3 id="firstAccessModalTitle">🔐 Defina sua Nova Senha Pessoal</h3>
+        <h3 id="firstAccessModalTitle">🔐 Defina sua Nova Senha Forte</h3>
         <button type="button" class="btn-close-modal" onclick="closeModal('firstAccessModal')">×</button>
       </div>
       <div class="modal-body">
         <p class="muted-hint" style="margin-bottom:12px;">
-          Por segurança, substitua a senha temporária por uma senha pessoal (mínimo 6 caracteres).
+          Por segurança, substitua a senha temporária por uma <strong>senha forte</strong> (mínimo 8 caracteres, contendo letra maiúscula, letra minúscula, número e símbolo).
         </p>
         <div class="form-group">
-          <label for="firstAccessNewPwd">Nova Senha *</label>
-          <input type="password" id="firstAccessNewPwd" minlength="6" placeholder="Mínimo 6 caracteres" />
+          <label for="firstAccessNewPwd">Nova Senha Forte *</label>
+          <input type="password" id="firstAccessNewPwd" minlength="8" autocomplete="new-password" placeholder="Ex: Sige@2026" />
         </div>
         <div class="form-group">
           <label for="firstAccessConfirmPwd">Confirmar Nova Senha *</label>
-          <input type="password" id="firstAccessConfirmPwd" minlength="6" placeholder="Repita a nova senha" />
+          <input type="password" id="firstAccessConfirmPwd" minlength="8" autocomplete="new-password" placeholder="Repita a nova senha" />
         </div>
       </div>
       <div class="modal-footer">
@@ -143,7 +144,7 @@
 
         <div class="form-group">
           <label for="resetEmailInput">E-mail Institucional Cadastrado *</label>
-          <input type="email" id="resetEmailInput" placeholder="seu.email@educacao.sp.gov.br" />
+          <input type="email" id="resetEmailInput" placeholder="seu.email@educacao.sp.gov.br" autocomplete="off" />
           <small id="resetEmailHint" class="muted-hint">O link oficial será enviado pelo Supabase Auth.</small>
         </div>
 
@@ -159,11 +160,11 @@
           <div class="form-row-2">
             <div class="form-group">
               <label for="resetOfflineKeyInput">Chave de Recuperação</label>
-              <input type="text" id="resetOfflineKeyInput" placeholder="SIGE-XXXX-XXXX-XXXX" />
+              <input type="text" id="resetOfflineKeyInput" autocomplete="off" placeholder="SIGE-XXXX-XXXX-XXXX" />
             </div>
             <div class="form-group">
-              <label for="resetOfflineNewPwd">Nova Senha (mín. 6)</label>
-              <input type="password" id="resetOfflineNewPwd" minlength="6" placeholder="Nova senha" />
+              <label for="resetOfflineNewPwd">Nova Senha Forte (mín. 8)</label>
+              <input type="password" id="resetOfflineNewPwd" minlength="8" autocomplete="new-password" placeholder="Ex: Nova@2026" />
             </div>
           </div>
           <button type="button" class="btn btn-warning btn-block" onclick="applyOfflineRecoveryKeyReset()">
@@ -179,22 +180,22 @@
 
   <!-- MODAL DE NOVA SENHA SUPABASE TOKEN -->
   <div id="supabaseNewPasswordModal" class="modal-overlay hidden">
-    <div class="modal-box" style="max-width:440px;">
+    <div class="modal-box" style="max-width:460px;">
       <div class="modal-header">
-        <h3>✅ Definir Nova Senha (Link Verificado)</h3>
+        <h3>✅ Definir Nova Senha Forte (Link Verificado)</h3>
         <button type="button" class="btn-close-modal" onclick="closeModal('supabaseNewPasswordModal')">×</button>
       </div>
       <div class="modal-body">
         <p class="muted-hint" style="margin-bottom:12px;">
-          Seu e-mail foi validado com sucesso pelo Supabase Auth. Cadastre sua nova senha abaixo:
+          Seu e-mail foi validado com sucesso pelo Supabase Auth. Cadastre sua nova <strong>senha forte</strong> (mínimo 8 caracteres, maiúscula, minúscula, número e símbolo):
         </p>
         <div class="form-group">
-          <label for="sbTokenNewPwd">Nova Senha (mínimo 6 caracteres) *</label>
-          <input type="password" id="sbTokenNewPwd" minlength="6" placeholder="Digite a nova senha" />
+          <label for="sbTokenNewPwd">Nova Senha Forte *</label>
+          <input type="password" id="sbTokenNewPwd" minlength="8" autocomplete="new-password" placeholder="Digite a nova senha forte" />
         </div>
         <div class="form-group">
           <label for="sbTokenConfirmPwd">Confirmar Nova Senha *</label>
-          <input type="password" id="sbTokenConfirmPwd" minlength="6" placeholder="Repita a nova senha" />
+          <input type="password" id="sbTokenConfirmPwd" minlength="8" autocomplete="new-password" placeholder="Repita a nova senha" />
         </div>
       </div>
       <div class="modal-footer">
@@ -941,12 +942,12 @@
             <div>
               <div class="form-row-2">
                 <div class="form-group">
-                  <label for="cfgSuperAdminNewPwd">Nova Senha do Admin</label>
-                  <input type="password" id="cfgSuperAdminNewPwd" minlength="6" placeholder="Mín. 6 caracteres" />
+                  <label for="cfgSuperAdminNewPwd">Nova Senha Forte do Admin</label>
+                  <input type="password" id="cfgSuperAdminNewPwd" minlength="8" autocomplete="new-password" placeholder="Mín. 8 chars (Maiús/Minús/Núm/Símb)" />
                 </div>
                 <div class="form-group">
                   <label for="cfgSuperAdminConfirmPwd">Confirmar Senha</label>
-                  <input type="password" id="cfgSuperAdminConfirmPwd" minlength="6" placeholder="Repita a senha" />
+                  <input type="password" id="cfgSuperAdminConfirmPwd" minlength="8" autocomplete="new-password" placeholder="Repita a senha" />
                 </div>
               </div>
               <button type="button" class="btn btn-warning btn-block" onclick="changeSuperAdminPasswordFromAdmin()">Atualizar Senha do Super Admin</button>
@@ -1118,7 +1119,7 @@
             </div>
             <div class="form-group">
               <label for="cfgSupabaseKey">Chave Pública (Anon Key)</label>
-              <input type="password" id="cfgSupabaseKey" placeholder="eyJhbGciOi..." />
+              <input type="password" id="cfgSupabaseKey" autocomplete="new-password" placeholder="eyJhbGciOi..." />
             </div>
           </div>
           <div class="header-actions" style="flex-wrap:wrap;gap:8px;">
@@ -1194,8 +1195,8 @@
             </div>
           </div>
           <div class="form-group">
-            <label for="newSchoolMasterPwd">Senha Provisória (mín. 6 caracteres) *</label>
-            <input type="password" id="newSchoolMasterPwd" minlength="6" placeholder="Senha inicial" />
+            <label for="newSchoolMasterPwd">Senha Provisória Forte (mín. 8 caracteres) *</label>
+            <input type="password" id="newSchoolMasterPwd" minlength="8" autocomplete="new-password" placeholder="Ex: Master@2026" />
           </div>
         </div>
       </div>
@@ -1217,11 +1218,11 @@
         <p id="deleteSchoolModalDesc" style="font-size:13px;line-height:1.5;margin-bottom:12px;"></p>
         <div class="form-group">
           <label for="deleteSchoolConfirmNameInput">Código CIE da Escola *</label>
-          <input type="text" id="deleteSchoolConfirmNameInput" placeholder="Digite o código CIE exato" />
+          <input type="text" id="deleteSchoolConfirmNameInput" autocomplete="off" placeholder="Digite o código CIE exato" />
         </div>
         <div class="form-group">
           <label for="deleteSchoolAdminPwdInput">Senha do Administrador Geral (admin) *</label>
-          <input type="password" id="deleteSchoolAdminPwdInput" placeholder="Senha do Super Admin" />
+          <input type="password" id="deleteSchoolAdminPwdInput" autocomplete="new-password" placeholder="Senha do Super Admin" />
         </div>
       </div>
       <div class="modal-footer">
@@ -1435,8 +1436,8 @@
 
         <div class="form-row-2">
           <div class="form-group">
-            <label for="userPasswordInput">Senha (deixe vazio para manter ou 123456)</label>
-            <input type="password" id="userPasswordInput" placeholder="Nova senha ou deixe em branco" />
+            <label for="userPasswordInput">Senha Forte (vazio = mantém ou Sige@2026)</label>
+            <input type="password" id="userPasswordInput" minlength="8" autocomplete="new-password" placeholder="Mín. 8 chars (Maiús/Minús/Núm/Símb)" />
           </div>
           <div class="form-group" style="display:flex;flex-direction:column;justify-content:center;gap:6px;padding-top:14px;">
             <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
