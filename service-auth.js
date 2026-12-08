@@ -1,6 +1,6 @@
 const SESSION_STORAGE_KEY = 'SIGE_TECH_SESSION_V20';
-const PUBLIC_ROLES = new Set(['professor', 'proati', 'gestao']);
-const ADMIN_ROLES = new Set(['super_admin', 'master', 'admin', 'diretor', 'vice', 'coordenador']);
+const PUBLIC_ROLES = new Set(['professor', 'gestao']);
+const ADMIN_ROLES = new Set(['super_admin', 'master', 'proati', 'admin', 'diretor', 'vice', 'coordenador']);
 
 let pendingFirstAccessUser = null;
 let pendingFirstAccessSchoolId = '';
@@ -13,7 +13,7 @@ function isSuperAdmin() {
 
 function isSchoolMaster() {
   const role = String(appState.currentUser?.role || '').toLowerCase();
-  return role === 'master' || role === 'super_admin';
+  return role === 'master' || role === 'proati' || role === 'super_admin';
 }
 
 function isCurrentUserAdmin() {
@@ -245,7 +245,7 @@ function renderAuthenticatedWorkspace() {
       vice: 'Vice-Diretor(a)',
       coordenador: 'Coordenador(a) Pedagógico(a)',
       professor: 'Professor(a)',
-      proati: 'PROATI / Tecnologia',
+      proati: '⭐ PROATI / Master Técnico',
       gestao: 'Apoio Escolar'
     };
     const r = String(appState.currentUser.role || '').toLowerCase();
@@ -940,6 +940,9 @@ function refreshAllTablesAndViews() {
   if (typeof renderUsersAdmin === 'function') renderUsersAdmin();
   if (typeof populateSyncFields === 'function') populateSyncFields();
   if (typeof renderSuperAdminSecurityCard === 'function') renderSuperAdminSecurityCard();
+  if (typeof renderCustodyView === 'function') renderCustodyView();
+  if (typeof renderStudentCardsView === 'function') renderStudentCardsView();
+  if (typeof renderLabelsView === 'function') renderLabelsView();
 }
 
 
