@@ -1,4 +1,4 @@
-// service-reports.js — Relatórios, Exportação CSV e Auditoria (SIGE-Tech v47)
+// service-reports.js — Relatórios, Exportação CSV e Auditoria (SIGE-Tech v48)
 function getFilteredLoansForReports() {
   const s = getSchool();
   if (!s) return [];
