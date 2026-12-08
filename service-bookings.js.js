@@ -1,222 +1,359 @@
-// service-bookings.js — SIGE-Tech v51 (Agenda Dinâmica Compartilhada)
-function getSchoolScheduleSlots(periodFilter = '') {
-  const s = getSchool();
-  const defaults = [
-    { id: 'slot-m1', period: 'Manhã', label: '1ª Aula', start: '07:00', end: '07:50' },
-    { id: 'slot-m2', period: 'Manhã', label: '2ª Aula', start: '07:50', end: '08:40' },
-    { id: 'slot-m3', period: 'Manhã', label: '3ª Aula', start: '08:40', end: '09:30' },
-    { id: 'slot-m4', period: 'Manhã', label: '4ª Aula', start: '09:50', end: '10:40' },
-    { id: 'slot-m5', period: 'Manhã', label: '5ª Aula', start: '10:40', end: '11:30' },
-    { id: 'slot-m6', period: 'Manhã', label: '6ª Aula', start: '11:30', end: '12:20' },
-    { id: 'slot-t1', period: 'Tarde', label: '1ª Aula Tarde', start: '13:00', end: '13:50' },
-    { id: 'slot-t2', period: 'Tarde', label: '2ª Aula Tarde', start: '13:50', end: '14:40' },
-    { id: 'slot-t3', period: 'Tarde', label: '3ª Aula Tarde', start: '14:40', end: '15:30' },
-    { id: 'slot-t4', period: 'Tarde', label: '4ª Aula Tarde', start: '15:50', end: '16:40' },
-    { id: 'slot-t5', period: 'Tarde', label: '5ª Aula Tarde', start: '16:40', end: '17:30' },
-    { id: 'slot-t6', period: 'Tarde', label: '6ª Aula Tarde', start: '17:30', end: '18:20' },
-    { id: 'slot-n1', period: 'Noturno', label: '1ª Aula Noite', start: '19:00', end: '19:45' },
-    { id: 'slot-n2', period: 'Noturno', label: '2ª Aula Noite', start: '19:45', end: '20:30' },
-    { id: 'slot-n3', period: 'Noturno', label: '3ª Aula Noite', start: '20:45', end: '21:30' },
-    { id: 'slot-n4', period: 'Noturno', label: '4ª Aula Noite', start: '21:30', end: '22:15' }
-  ];
-  const slots = (s && Array.isArray(s.scheduleSlots) && s.scheduleSlots.length) ? s.scheduleSlots : defaults;
-  return periodFilter ? slots.filter(sl => sl.period === periodFilter) : slots;
-}
-
-function getAvailableClassroomEquipCount() {
-  const s = getSchool();
-  if (!s) return 0;
-  return (s.equipments || []).filter(eq =>
-    (eq.usageMode || 'sala') === 'sala' &&
-    eq.status !== 'manutencao' &&
-    eq.status !== 'custodia'
-  ).length;
-}
-
-function getFreeBookingBalance(dateStr, slotId, excludeBookingId = '') {
-  const s = getSchool();
-  if (!s) return 0;
-  const totalSala = getAvailableClassroomEquipCount();
-  const reserved = (s.bookings || [])
-    .filter(b => b.id !== excludeBookingId && b.status === 'ativa' && b.date === dateStr && (b.slotIds || []).includes(slotId))
-    .reduce((acc, b) => acc + (Number(b.qty) || 0), 0);
-  return Math.max(0, totalSala - reserved);
-}
+// service-bookings.js — SIGE-Tech v51 (Agendamento e Reserva Antecipada de Equipamentos)
 
 function renderBookingsView() {
   const s = getSchool();
   if (!s) return;
-  s.bookings = Array.isArray(s.bookings) ? s.bookings : [];
 
-  const dateInp = document.getElementById('bkDate');
-  if (dateInp && !dateInp.value) dateInp.value = new Date().toISOString().slice(0, 10);
-  const selectedDate = dateInp?.value || new Date().toISOString().slice(0, 10);
+  const dateInp = document.getElementById('bookingDateInput');
+  if (dateInp && !dateInp.value) {
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    dateInp.value = `${yyyy}-${mm}-${dd}`;
+  }
 
-  // Popular turmas permitidas
-  const classSel = document.getElementById('bkClassSelect');
+  // Popular horários
+  const slotSel = document.getElementById('bookingScheduleSelect');
+  if (slotSel) {
+    const prevSlot = slotSel.value;
+    const slots = s.scheduleSlots || [];
+    slotSel.innerHTML = '<option value="">-- Selecione o Horário --</option>' +
+      slots.map(sl => `<option value="${escapeHtml(sl.label)}">${escapeHtml(sl.label)} (${escapeHtml(sl.period || '')})</option>`).join('');
+    if (prevSlot) slotSel.value = prevSlot;
+  }
+
+  // Popular turmas autorizadas
+  const classSel = document.getElementById('bookingClassSelect');
   if (classSel) {
-    const u = appState.currentUser;
-    const isRestricted = u && (u.role === 'professor' || u.role === 'professor_eventual') && Array.isArray(u.allowedClassIds) && u.allowedClassIds.length > 0;
-    const classes = isRestricted ? s.classes.filter(c => u.allowedClassIds.includes(c.id)) : s.classes;
-    classSel.innerHTML = classes.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.period || '')})</option>`).join('');
+    const prevCls = classSel.value;
+    const allowedClasses = getAllowedClassesForCurrentUser();
+    classSel.innerHTML = '<option value="">-- Selecione a Turma --</option>' +
+      allowedClasses.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.period || '-')})</option>`).join('');
+    if (prevCls && allowedClasses.some(c => c.id === prevCls)) {
+      classSel.value = prevCls;
+    }
+  }
+
+  // Popular professores
+  const teacherSel = document.getElementById('bookingTeacherSelect');
+  if (teacherSel) {
+    const prevTeacher = teacherSel.value;
+    const users = (s.users || []).filter(u => !u.blocked);
+    teacherSel.innerHTML = '<option value="">-- Selecione o Professor --</option>' +
+      users.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}${u.subject ? ' • ' + escapeHtml(u.subject) : ''}</option>`).join('');
+    if (prevTeacher) {
+      teacherSel.value = prevTeacher;
+    } else if (appState.currentUser) {
+      teacherSel.value = appState.currentUser.id;
+    }
   }
 
   // Popular disciplinas
-  const subjSel = document.getElementById('bkSubjectSelect');
+  const subjSel = document.getElementById('bookingSubjectSelect');
   if (subjSel) {
-    const subjects = (s.subjects && s.subjects.length) ? s.subjects : ['Língua Portuguesa', 'Matemática', 'Ciências / Biologia', 'História', 'Geografia', 'Inglês', 'Arte', 'Educação Física', 'Tecnologia / Robótica', 'Projeto de Vida'];
-    subjSel.innerHTML = subjects.map(sub => `<option value="${escapeHtml(sub)}">${escapeHtml(sub)}</option>`).join('');
-    if (appState.currentUser?.subject && subjects.includes(appState.currentUser.subject)) {
-      subjSel.value = appState.currentUser.subject;
-    }
+    const prevSubj = subjSel.value;
+    const subjects = s.subjects || [];
+    subjSel.innerHTML = '<option value="">-- Selecione a Disciplina --</option>' +
+      subjects.map(sub => `<option value="${escapeHtml(sub)}">${escapeHtml(sub)}</option>`).join('');
+    if (prevSubj) subjSel.value = prevSubj;
+    else onBookingTeacherChange();
   }
 
-  // Renderizar checkboxes de aulas com saldo livre em tempo real
-  const slotsBox = document.getElementById('bkSlotsChecklist');
-  const periodFilter = document.getElementById('bkPeriodFilter')?.value || '';
-  if (slotsBox) {
-    const slots = getSchoolScheduleSlots(periodFilter);
-    slotsBox.innerHTML = slots.map(sl => {
-      const free = getFreeBookingBalance(selectedDate, sl.id);
-      const badgeColor = free > 0 ? '#dcfce7; color:#166534' : '#fee2e2; color:#991b1b';
-      return `<label style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:0.8rem; cursor:pointer;">
-        <span><input type="checkbox" name="bkSlotCheck" value="${escapeHtml(sl.id)}" ${free === 0 ? 'disabled' : ''} /> <strong>${escapeHtml(sl.label)}</strong> (${escapeHtml(sl.start)}–${escapeHtml(sl.end)})</span>
-        <span style="padding:2px 7px; border-radius:999px; font-weight:700; font-size:0.72rem; background:${badgeColor};">${free} livres</span>
-      </label>`;
-    }).join('');
+  updateBookingAvailabilityHint();
+  renderBookingsTable();
+}
+
+function onBookingSlotOrDateChange() {
+  updateBookingAvailabilityHint();
+}
+
+function onBookingClassChange() {
+  const s = getSchool();
+  const classId = document.getElementById('bookingClassSelect')?.value;
+  const cls = (s.classes || []).find(c => c.id === classId);
+  if (!cls) return;
+
+  const slotSel = document.getElementById('bookingScheduleSelect');
+  if (slotSel && !slotSel.value && cls.period) {
+    const matchingSlot = (s.scheduleSlots || []).find(sl => sl.period === cls.period);
+    if (matchingSlot) slotSel.value = matchingSlot.label;
   }
+  updateBookingAvailabilityHint();
+}
 
-  // Tabela da agenda compartilhada
-  const tbody = document.getElementById('bookingsTbody');
-  if (!tbody) return;
-  const list = s.bookings
-    .filter(b => b.date >= selectedDate && b.status === 'ativa')
-    .sort((a, b) => a.date.localeCompare(b.date));
+function onBookingTeacherChange() {
+  const s = getSchool();
+  const teacherId = document.getElementById('bookingTeacherSelect')?.value;
+  const teacher = (s.users || []).find(u => u.id === teacherId);
+  const subjSel = document.getElementById('bookingSubjectSelect');
+  if (teacher && teacher.subject && subjSel && !subjSel.value) {
+    const match = (s.subjects || []).find(sub => sub.toLowerCase().includes(teacher.subject.toLowerCase()));
+    if (match) subjSel.value = match;
+  }
+}
 
-  if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">Nenhum agendamento ativo a partir desta data.</td></tr>';
+function getAvailableCountForBooking(dateStr, slotLabel, category) {
+  const s = getSchool();
+  if (!s) return { totalUsable: 0, alreadyReserved: 0, remaining: 0 };
+
+  const usableEquips = (s.equipments || []).filter(eq => {
+    if (eq.status === 'manutencao' || eq.status === 'baixado') return false;
+    if (category && category !== 'Todos' && eq.category !== category) return false;
+    return true;
+  });
+
+  const activeBookings = (s.bookings || []).filter(b => {
+    if (b.status === 'cancelada' || b.status === 'concluida') return false;
+    if (dateStr && b.date !== dateStr) return false;
+    if (slotLabel && b.scheduleSlot !== slotLabel) return false;
+    if (category && category !== 'Todos' && b.category !== 'Todos' && b.category !== category) return false;
+    return true;
+  });
+
+  const alreadyReserved = activeBookings.reduce((sum, b) => sum + (Number(b.quantity) || 1), 0);
+  const remaining = Math.max(0, usableEquips.length - alreadyReserved);
+  return { totalUsable: usableEquips.length, alreadyReserved, remaining };
+}
+
+function updateBookingAvailabilityHint() {
+  const badge = document.getElementById('bookingAvailabilityBadge');
+  if (!badge) return;
+
+  const dateStr = document.getElementById('bookingDateInput')?.value || '';
+  const slotLabel = document.getElementById('bookingScheduleSelect')?.value || '';
+  const category = document.getElementById('bookingEquipCategorySelect')?.value || 'Todos';
+  const reqQty = parseInt(document.getElementById('bookingQuantityInput')?.value || '1', 10) || 1;
+
+  if (!dateStr || !slotLabel) {
+    badge.textContent = 'Selecione data e horário para calcular disponibilidade...';
+    badge.style.background = '#eff6ff';
+    badge.style.color = '#1e40af';
     return;
   }
 
-  const allSlots = getSchoolScheduleSlots();
-  const isGestao = appState.currentUser && !['professor', 'professor_eventual'].includes(appState.currentUser.role);
+  const info = getAvailableCountForBooking(dateStr, slotLabel, category);
+  if (reqQty <= info.remaining) {
+    badge.innerHTML = `✅ <strong>${info.remaining} disponível(is)</strong> de ${info.totalUsable} no acervo (${info.alreadyReserved} já reservado(s) neste horário).`;
+    badge.style.background = '#ecfdf5';
+    badge.style.color = '#065f46';
+  } else {
+    badge.innerHTML = `⚠️ <strong>Atenção:</strong> Apenas <strong>${info.remaining} disponível(is)</strong> neste horário (solicitado: ${reqQty}).`;
+    badge.style.background = '#fef2f2';
+    badge.style.color = '#991b1b';
+  }
+}
+
+async function handleCreateBooking(event) {
+  event.preventDefault();
+  const s = getSchool();
+  if (!s || !s.id) return;
+
+  const date = document.getElementById('bookingDateInput')?.value;
+  const scheduleSlot = document.getElementById('bookingScheduleSelect')?.value;
+  const classId = document.getElementById('bookingClassSelect')?.value;
+  const teacherId = document.getElementById('bookingTeacherSelect')?.value;
+  const subject = document.getElementById('bookingSubjectSelect')?.value;
+  const category = document.getElementById('bookingEquipCategorySelect')?.value || 'Todos';
+  const quantity = parseInt(document.getElementById('bookingQuantityInput')?.value || '1', 10) || 1;
+  const notes = (document.getElementById('bookingNotesInput')?.value || '').trim();
+
+  if (!date || !scheduleSlot || !classId || !teacherId || !subject) {
+    notify('Preencha todos os campos obrigatórios do agendamento.', 'error');
+    return;
+  }
+
+  const info = getAvailableCountForBooking(date, scheduleSlot, category);
+  if (quantity > info.remaining) {
+    notify(`Quantidade indisponível para este horário. Restam apenas ${info.remaining} equipamento(s).`, 'error');
+    return;
+  }
+
+  const cls = (s.classes || []).find(c => c.id === classId);
+  const teacher = (s.users || []).find(u => u.id === teacherId);
+
+  const newBooking = {
+    id: 'bkg_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    date,
+    scheduleSlot,
+    classId,
+    className: cls ? cls.name : '-',
+    teacherId,
+    teacherName: teacher ? teacher.name : (appState.currentUser?.name || '-'),
+    subject,
+    category,
+    quantity,
+    notes,
+    status: 'confirmada',
+    createdAt: new Date().toISOString(),
+    createdBy: appState.currentUser?.name || 'Sistema'
+  };
+
+  if (!Array.isArray(s.bookings)) s.bookings = [];
+  s.bookings.unshift(newBooking);
+  saveStateLocalOnly();
+
+  if (hasSupabase()) {
+    await sbUpsert('bookings', [{
+      id: newBooking.id,
+      school_id: s.id,
+      booking_date: newBooking.date,
+      schedule_slot: newBooking.scheduleSlot,
+      class_id: newBooking.classId,
+      class_name: newBooking.className,
+      teacher_id: newBooking.teacherId,
+      teacher_name: newBooking.teacherName,
+      subject: newBooking.subject,
+      category: newBooking.category,
+      quantity: newBooking.quantity,
+      notes: newBooking.notes,
+      status: newBooking.status,
+      created_at: newBooking.createdAt
+    }]);
+  }
+
+  appendAuditLog('AGENDAMENTO', `${quantity}x ${category}`, newBooking.teacherName, s.name, `Reserva para ${formatDateBr(date)} (${scheduleSlot}) - Turma ${newBooking.className}`);
+  document.getElementById('bookingNotesInput').value = '';
+  renderBookingsView();
+  notify('Agendamento registrado com sucesso!', 'success');
+}
+
+function renderBookingsTable() {
+  const s = getSchool();
+  const tbody = document.getElementById('bookingsTableBody');
+  const countBadge = document.getElementById('bookingsCountBadge');
+  if (!tbody || !s) return;
+
+  const filterDate = document.getElementById('bookingsFilterDate')?.value || '';
+  const filterStatus = document.getElementById('bookingsFilterStatus')?.value || 'ativas';
+
+  let list = Array.isArray(s.bookings) ? [...s.bookings] : [];
+  if (!isCurrentUserAdmin()) {
+    const allowedSet = new Set(getEffectiveAllowedClassIds());
+    list = list.filter(b => b.teacherId === appState.currentUser?.id || allowedSet.has(b.classId));
+  }
+
+  if (filterDate) {
+    list = list.filter(b => b.date === filterDate);
+  }
+  if (filterStatus === 'ativas') {
+    list = list.filter(b => b.status === 'confirmada' || b.status === 'pendente');
+  } else if (filterStatus !== 'todas') {
+    list = list.filter(b => b.status === filterStatus);
+  }
+
+  list.sort((a, b) => `${a.date} ${a.scheduleSlot}`.localeCompare(`${b.date} ${b.scheduleSlot}`));
+  if (countBadge) countBadge.textContent = String(list.length);
+
+  if (!list.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">Nenhum agendamento encontrado para os filtros selecionados.</td></tr>';
+    return;
+  }
 
   tbody.innerHTML = list.map(b => {
-    const slotNames = (b.slotIds || []).map(id => {
-      const found = allSlots.find(x => x.id === id);
-      return found ? `${found.label} (${found.start})` : id;
-    }).join(', ');
-    const isOwner = appState.currentUser && b.teacherId === appState.currentUser.id;
-    let actions = '';
-    if (isOwner || isGestao) {
-      actions += `<button type="button" class="btn btn-outline btn-sm" onclick="rescheduleBookingDate('${escapeHtml(b.id)}')">📅 Reagendar</button> `;
-      actions += `<button type="button" class="btn btn-danger btn-sm" onclick="cancelBooking('${escapeHtml(b.id)}')">✖ Cancelar</button> `;
-    }
-    if (isGestao) {
-      actions += `<button type="button" class="btn btn-primary btn-sm" onclick="reallocateBookingClass('${escapeHtml(b.id)}')">🔁 Realocar Turma</button>`;
-    }
-    return `<tr>
-      <td><strong>${escapeHtml(b.date.split('-').reverse().join('/'))}</strong><br><small style="color:#475569;">${escapeHtml(slotNames)}</small></td>
-      <td><strong>${escapeHtml(b.teacherName)}</strong><br><small style="color:#64748b;">${escapeHtml(b.subject || '')}</small></td>
-      <td>${escapeHtml(b.className || '-')}</td>
-      <td><span class="badge b-blue">${b.qty} aparelho(s)</span></td>
-      <td>${escapeHtml(b.notes || '-')}</td>
-      <td style="white-space:nowrap;">${actions || '-'}</td>
-    </tr>`;
+    const statusBadge = b.status === 'concluida'
+      ? '<span class="badge badge-success">Atendida</span>'
+      : (b.status === 'cancelada'
+        ? '<span class="badge badge-danger">Cancelada</span>'
+        : '<span class="badge badge-warning">Reservada</span>');
+
+    const canManage = isCurrentUserAdmin() || b.teacherId === appState.currentUser?.id;
+    const actionsHtml = (b.status === 'confirmada' || b.status === 'pendente')
+      ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-success btn-xs" onclick="applyBookingToLoanForm('${escapeHtml(b.id)}')" title="Carregar na tela de Empréstimos">▶ Usar Agora</button>
+          ${canManage ? `<button type="button" class="btn btn-danger btn-xs" onclick="cancelBooking('${escapeHtml(b.id)}')" title="Cancelar reserva">✕</button>` : ''}
+        </div>`
+      : '-';
+
+    return `
+      <tr>
+        <td><strong>${formatDateBr(b.date)}</strong><br/><small class="muted-hint">${escapeHtml(b.scheduleSlot)}</small></td>
+        <td><strong>${escapeHtml(b.className)}</strong><br/><small>${escapeHtml(b.teacherName)} • ${escapeHtml(b.subject)}</small></td>
+        <td><strong>${b.quantity}x</strong> ${escapeHtml(b.category)}${b.notes ? `<br/><small class="muted-hint">${escapeHtml(b.notes)}</small>` : ''}</td>
+        <td>${statusBadge}</td>
+        <td>${actionsHtml}</td>
+      </tr>
+    `;
   }).join('');
 }
 
-function createBooking(event) {
-  event.preventDefault();
+async function applyBookingToLoanForm(bookingId) {
   const s = getSchool();
-  if (!s || !appState.currentUser) return;
-  s.bookings = Array.isArray(s.bookings) ? s.bookings : [];
+  const booking = (s.bookings || []).find(b => b.id === bookingId);
+  if (!booking) return;
 
-  const dateStr = document.getElementById('bkDate')?.value;
-  const classId = document.getElementById('bkClassSelect')?.value;
-  const subject = document.getElementById('bkSubjectSelect')?.value || '';
-  const qty = parseInt(document.getElementById('bkQty')?.value || '1', 10);
-  const notes = (document.getElementById('bkNotes')?.value || '').trim();
-  const slotIds = Array.from(document.querySelectorAll('input[name="bkSlotCheck"]:checked')).map(el => el.value);
-
-  if (!dateStr || !slotIds.length || qty < 1) {
-    notify('Selecione a data, ao menos 1 aula e a quantidade de equipamentos.', 'error');
-    return;
+  booking.status = 'concluida';
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('bookings', [{
+      id: booking.id,
+      school_id: s.id,
+      booking_date: booking.date,
+      schedule_slot: booking.scheduleSlot,
+      class_id: booking.classId,
+      class_name: booking.className,
+      teacher_id: booking.teacherId,
+      teacher_name: booking.teacherName,
+      subject: booking.subject,
+      category: booking.category,
+      quantity: booking.quantity,
+      notes: booking.notes,
+      status: 'concluida',
+      created_at: booking.createdAt
+    }]);
   }
 
-  for (const slId of slotIds) {
-    const free = getFreeBookingBalance(dateStr, slId);
-    if (qty > free) {
-      notify(`Saldo insuficiente em uma das aulas selecionadas (disponível: ${free}).`, 'error');
-      return;
-    }
+  switchView('loans');
+  const classSel = document.getElementById('loanClassSelect');
+  if (classSel) {
+    classSel.value = booking.classId;
+    if (typeof onLoanClassChange === 'function') onLoanClassChange();
+  }
+  const teacherSel = document.getElementById('loanTeacherSelect');
+  if (teacherSel) teacherSel.value = booking.teacherId;
+
+  const subjSel = document.getElementById('loanSubjectSelect');
+  if (subjSel) subjSel.value = booking.subject;
+
+  const slotSel = document.getElementById('loanScheduleSelect');
+  if (slotSel) slotSel.value = booking.scheduleSlot;
+
+  const equipSearch = document.getElementById('loanEquipSearch');
+  if (equipSearch && booking.category !== 'Todos') {
+    equipSearch.value = booking.category;
+    if (typeof filterLoanEquipments === 'function') filterLoanEquipments();
   }
 
-  const cls = s.classes.find(c => c.id === classId);
-  const booking = {
-    id: 'bk-' + Date.now(),
-    date: dateStr,
-    slotIds,
-    classId: cls?.id || '',
-    className: cls?.name || 'Turma não informada',
-    subject,
-    qty,
-    notes,
-    teacherId: appState.currentUser.id,
-    teacherName: appState.currentUser.name,
-    status: 'ativa',
-    createdAt: new Date().toISOString()
-  };
-
-  s.bookings.push(booking);
-  appendAuditLog('AGENDAMENTO', `${qty} aparelho(s)`, appState.currentUser.name, booking.className, `${dateStr} • ${slotIds.length} aula(s)`);
-  saveStateLocalOnly();
-  renderBookingsView();
-  notify('Reserva registrada na agenda compartilhada!', 'success');
+  notify(`Reserva carregada na tela de Empréstimos (${booking.className})!`, 'success');
 }
 
-function cancelBooking(bookingId) {
+async function cancelBooking(bookingId) {
   const s = getSchool();
-  const bk = (s?.bookings || []).find(b => b.id === bookingId);
-  if (!bk) return;
-  bk.status = 'cancelada';
-  appendAuditLog('CANCELAMENTO_AGENDA', `${bk.qty} aparelho(s)`, bk.teacherName, bk.className, `Data ${bk.date}`);
-  saveStateLocalOnly();
-  renderBookingsView();
-  notify('Agendamento cancelado e saldo liberado!', 'info');
-}
+  const booking = (s.bookings || []).find(b => b.id === bookingId);
+  if (!booking) return;
+  if (!confirm(`Cancelar a reserva da turma ${booking.className} em ${formatDateBr(booking.date)}?`)) return;
 
-function rescheduleBookingDate(bookingId) {
-  const s = getSchool();
-  const bk = (s?.bookings || []).find(b => b.id === bookingId);
-  if (!bk) return;
-  const newDate = prompt('Informe a nova data da reserva (AAAA-MM-DD):', bk.date);
-  if (!newDate || !/^\d{4}-\d{2}-\d{2}$/.test(newDate)) return;
-  for (const slId of bk.slotIds) {
-    if (bk.qty > getFreeBookingBalance(newDate, slId, bk.id)) {
-      notify('Não há saldo livre suficiente nessa nova data.', 'error');
-      return;
-    }
+  booking.status = 'cancelada';
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('bookings', [{
+      id: booking.id,
+      school_id: s.id,
+      booking_date: booking.date,
+      schedule_slot: booking.scheduleSlot,
+      class_id: booking.classId,
+      class_name: booking.className,
+      teacher_id: booking.teacherId,
+      teacher_name: booking.teacherName,
+      subject: booking.subject,
+      category: booking.category,
+      quantity: booking.quantity,
+      notes: booking.notes,
+      status: 'cancelada',
+      created_at: booking.createdAt
+    }]);
   }
-  bk.date = newDate;
-  appendAuditLog('REAGENDAMENTO', `${bk.qty} aparelho(s)`, bk.teacherName, bk.className, `Reagendado para ${newDate}`);
-  saveStateLocalOnly();
+  appendAuditLog('CANCELAR_RESERVA', `${booking.quantity}x ${booking.category}`, appState.currentUser?.name || '-', s.name, `Reserva cancelada (${booking.className})`);
   renderBookingsView();
-  notify('Reserva reagendada com sucesso!', 'success');
-}
-
-function reallocateBookingClass(bookingId) {
-  const s = getSchool();
-  const bk = (s?.bookings || []).find(b => b.id === bookingId);
-  if (!bk || !s.classes.length) return;
-  const optionsTxt = s.classes.map((c, idx) => `${idx + 1} - ${c.name} (${c.period})`).join('\n');
-  const choice = prompt(`Realocar reserva de ${bk.teacherName} para qual turma?\n\n${optionsTxt}`);
-  const idx = parseInt(choice || '0', 10) - 1;
-  if (idx < 0 || idx >= s.classes.length) return;
-  bk.classId = s.classes[idx].id;
-  bk.className = s.classes[idx].name;
-  appendAuditLog('REALOCACAO_TURMA', `${bk.qty} aparelho(s)`, bk.teacherName, bk.className, `Reserva ${bk.date}`);
-  saveStateLocalOnly();
-  renderBookingsView();
-  notify(`Reserva realocada para ${bk.className}!`, 'success');
+  notify('Agendamento cancelado.', 'info');
 }
