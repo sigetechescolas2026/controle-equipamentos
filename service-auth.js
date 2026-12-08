@@ -245,9 +245,8 @@ function renderAuthenticatedWorkspace() {
       vice: 'Vice-Diretor(a)',
       coordenador: 'Coordenador(a) Pedagógico(a)',
       professor: 'Professor(a)',
+      professor_eventual: 'Professor(a) Eventual',
       proati: '⭐ PROATI / Master Técnico',
-      gestao: 'Apoio Escolar'
-    };
     const r = String(appState.currentUser.role || '').toLowerCase();
     userRoleEl.textContent = roleMap[r] || appState.currentUser.role;
   }
