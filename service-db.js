@@ -1,4 +1,4 @@
-// service-db.js — SIGE-Tech v48 (Núcleo Limpo, Seguro e Unificado)
+// service-db.js — SIGE-Tech v49 (Núcleo Completo, Limpo e Íntegro)
 const STORAGE_KEY = 'SIGE_TECH_STATE_V46';
 const LEGACY_KEYS = ['SIGE_TECH_STATE_V45', 'SIGE_TECH_STATE_V44', 'sigetech_state_v46', 'sigetech_state'];
 
@@ -579,4 +579,147 @@ async function syncFromSupabase(showToast = false) {
     saveStateLocalOnly();
     updateConnBadge(true);
     if (showToast) notify('Sincronização com Supabase concluída!', 'success');
-  } catch (e
+  } catch (e) {
+    updateConnBadge(false);
+    if (showToast) notify('Modo offline ativo (falha ao conectar ao Supabase).', 'warning');
+  }
+}
+
+async function pushFullSchoolToSupabase() {
+  if (!hasSupabase()) {
+    notify('Configure a URL e Chave do Supabase antes de enviar.', 'warning');
+    return;
+  }
+  const s = getSchool();
+  if (!s) return;
+  try {
+    await sbUpsert('schools', [{
+      id: s.id,
+      name: s.name,
+      cie: s.cie || '',
+      de: serializeSchoolDe(s),
+      logo_data_url: s.logoDataUrl || ''
+    }]);
+    if (s.users.length) {
+      await sbUpsert('users', s.users.map(u => ({
+        id: u.id,
+        school_id: s.id,
+        name: u.name,
+        email: u.email,
+        password_hash: u.password || '',
+        role: u.role || 'professor',
+        must_change_password: Boolean(u.mustChangePassword),
+        allowed_class_ids: serializeUserAllowedClasses(u),
+        blocked: Boolean(u.blocked)
+      })));
+    }
+    if (s.classes.length) {
+      await sbUpsert('classes', s.classes.map(c => ({
+        id: c.id,
+        school_id: s.id,
+        name: c.name,
+        period: c.period || 'Manhã',
+        students: JSON.stringify(c.students || [])
+      })));
+    }
+    if (s.equipments.length) {
+      await sbUpsert('equipments', s.equipments.map(eq => ({
+        id: eq.id,
+        school_id: s.id,
+        num: eq.num,
+        brand: eq.brand,
+        patrimonio: eq.patrimonio || '',
+        serial: eq.serial || '',
+        status: eq.status || 'disponivel',
+        note: serializeEquipNote(eq)
+      })));
+    }
+    notify('Todos os dados da escola foram enviados ao Supabase!', 'success');
+  } catch (e) {
+    notify('Erro ao enviar dados ao Supabase: ' + e.message, 'error');
+  }
+}
+
+function openInstitutionalPrintWindow(title, bodyHtml) {
+  const s = getSchool();
+  const win = window.open('', '_blank', 'width=980,height=760');
+  if (!win) {
+    notify('Permita pop-ups no navegador para imprimir.', 'warning');
+    return;
+  }
+  win.document.write(`<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 24px; font-size: 12px; }
+    .inst-header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0a2540; padding-bottom: 10px; margin-bottom: 16px; }
+    .inst-header h1 { font-size: 15px; margin: 0; color: #0a2540; }
+    .inst-header p { margin: 2px 0 0; font-size: 11px; color: #475569; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 700; }
+    @media print { .no-print { display: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="inst-header">
+    <div>
+      <h1>${escapeHtml(s?.name || 'SIGE-Tech')}</h1>
+      <p>CIE: ${escapeHtml(s?.cie || '-')} • Diretoria: ${escapeHtml(s?.de || '-')} • Emitido em ${new Date().toLocaleString('pt-BR')}</p>
+    </div>
+    <button class="no-print" onclick="window.print()" style="padding:8px 14px; background:#0a2540; color:#fff; border:none; border-radius:6px; cursor:pointer; font-weight:700;">🖨️ Imprimir</button>
+  </div>
+  ${bodyHtml}
+</body>
+</html>`);
+  win.document.close();
+}
+
+function exportInventoryPrintReport() {
+  const s = getSchool();
+  const equips = s?.equipments || [];
+  const tableHtml = `<table>
+    <thead><tr><th>Nº</th><th>Categoria / Modelo</th><th>Patrimônio</th><th>Nº Série</th><th>Destinação</th><th>Status</th></tr></thead>
+    <tbody>
+      ${equips.map(eq => `<tr>
+        <td>#${String(eq.num || 0).padStart(2, '0')}</td>
+        <td>${escapeHtml(eq.category || '')} ${escapeHtml(eq.brand || '')}</td>
+        <td>${escapeHtml(eq.patrimonio || '-')}</td>
+        <td>${escapeHtml(eq.serial || '-')}</td>
+        <td>${eq.usageMode === 'setor' ? escapeHtml(eq.department || 'Setor') : 'Sala de Aula'}</td>
+        <td>${escapeHtml(eq.status || 'disponivel')}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+  openInstitutionalPrintWindow('Inventário Patrimonial de Equipamentos', tableHtml);
+}
+
+function exportFullBackupJson() {
+  const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `SIGE-Tech-Backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  notify('Backup JSON exportado!', 'success');
+}
+
+function importFullBackupJson(event) {
+  const file = event.target?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(reader.result);
+      if (!parsed || !Array.isArray(parsed.schools)) throw new Error('Arquivo inválido.');
+      appState = { ...appState, ...parsed };
+      saveStateLocalOnly();
+      notify('Backup restaurado! Recarregando...', 'success');
+      setTimeout(() => location.reload(), 700);
+    } catch (e) {
+      notify('Falha ao restaurar backup: ' + e.message, 'error');
+    }
+  };
+  reader.readAsText(file);
+}
