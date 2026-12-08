@@ -1,5 +1,6 @@
+// service-auth.js — SIGE-Tech v51 (Autenticação, Férias, Professor Eventual e Multi-Escola)
 const SESSION_STORAGE_KEY = 'SIGE_TECH_SESSION_V20';
-const PUBLIC_ROLES = new Set(['professor', 'gestao']);
+const PUBLIC_ROLES = new Set(['professor', 'professor_eventual', 'gestao']);
 const ADMIN_ROLES = new Set(['super_admin', 'master', 'proati', 'admin', 'diretor', 'vice', 'coordenador']);
 
 let pendingFirstAccessUser = null;
@@ -118,6 +119,10 @@ function restoreSession() {
       u.id === user.id || String(u.email || '').toLowerCase() === String(user.email || '').toLowerCase()
     );
     if (!dbUser || dbUser.blocked) return false;
+    if (typeof isUserOnScheduledVacation === 'function' && isUserOnScheduledVacation(dbUser)) {
+      return false;
+    }
+
     appState.activeSchoolId = school.id;
     appState.currentUser = {
       id: dbUser.id,
@@ -167,7 +172,7 @@ function onLoginSchoolChange() {
   const hint = document.getElementById('loginSuperAdminHint');
   if (!sel) return;
 
- if (sel.value === SYSTEM_ADMIN_SCHOOL_ID) {
+  if (sel.value === SYSTEM_ADMIN_SCHOOL_ID) {
     if (badge) badge.textContent = 'Administração Central do Sistema • Acesso Restrito';
     if (hint) hint.classList.remove('hidden');
     return;
@@ -247,6 +252,8 @@ function renderAuthenticatedWorkspace() {
       professor: 'Professor(a)',
       professor_eventual: 'Professor(a) Eventual',
       proati: '⭐ PROATI / Master Técnico',
+      gestao: 'Apoio Escolar'
+    };
     const r = String(appState.currentUser.role || '').toLowerCase();
     userRoleEl.textContent = roleMap[r] || appState.currentUser.role;
   }
@@ -419,6 +426,10 @@ async function handleLoginSubmit(event) {
   }
   if (user.blocked) {
     showAuthFeedback('Este usuário está bloqueado pela Gestão Escolar.');
+    return;
+  }
+  if (typeof isUserOnScheduledVacation === 'function' && isUserOnScheduledVacation(user)) {
+    showAuthFeedback(`Acesso temporariamente suspenso: período de férias programadas (${formatDateBr(user.vacationStart)} a ${formatDateBr(user.vacationEnd)}).`);
     return;
   }
 
@@ -598,6 +609,8 @@ async function handlePublicRegisterSubmit(event) {
     password: hashedRegPwd,
     mustChangePassword: false,
     blocked: false,
+    vacationStart: '',
+    vacationEnd: '',
     allowedClassIds: []
   };
 
@@ -769,6 +782,8 @@ async function saveNewSchool() {
     password: masterPwd,
     mustChangePassword: true,
     blocked: false,
+    vacationStart: '',
+    vacationEnd: '',
     allowedClassIds: []
   };
 
@@ -788,6 +803,14 @@ async function saveNewSchool() {
     equipments: [],
     classes: [],
     loans: [],
+    custodies: [],
+    bookings: [],
+    subjects: [
+      'Língua Portuguesa', 'Matemática', 'Ciências / Biologia', 'Física', 'Química',
+      'História', 'Geografia', 'Filosofia / Sociologia', 'Língua Inglesa', 'Arte',
+      'Educação Física', 'Tecnologia / Robótica', 'Projeto de Vida', 'Itinerário Formativo'
+    ],
+    scheduleSlots: [],
     logs: []
   };
 
@@ -942,8 +965,8 @@ function refreshAllTablesAndViews() {
   if (typeof renderCustodyView === 'function') renderCustodyView();
   if (typeof renderStudentCardsView === 'function') renderStudentCardsView();
   if (typeof renderLabelsView === 'function') renderLabelsView();
+  if (typeof renderBookingsView === 'function') renderBookingsView();
 }
-
 
 // ==================== RECUPERAÇÃO DE SENHA (SUPABASE AUTH + CHAVE OFFLINE) ====================
 let pendingSupabaseRecoveryToken = '';
@@ -1201,34 +1224,6 @@ async function saveSuperAdminSecurityConfig() {
   notify('E-mail institucional do Administrador Geral atualizado!', 'success');
 }
 
-function regenerateSuperAdminRecoveryKey() {
-  if (!isSuperAdmin()) return;
-  const sa = appState.superAdmin || createDefaultSuperAdmin();
-  sa.recoveryKey = generateSuperAdminRecoveryKey();
-  appState.superAdmin = sa;
-  saveStateLocalOnly();
-  renderSuperAdminSecurityCard();
-  notify('Nova Chave de Recuperação Offline gerada! Guarde-a em local seguro.', 'success');
-}
-
-function renderSuperAdminSecurityCard() {
-  const card = document.getElementById('superAdminSecurityCard');
-  if (!card) return;
-  const superAdm = isSuperAdmin();
-  card.classList.toggle('hidden', !superAdm);
-  if (!superAdm) return;
-
-  const sa = appState.superAdmin || createDefaultSuperAdmin();
-  if (!sa.recoveryKey) {
-    sa.recoveryKey = generateSuperAdminRecoveryKey();
-    appState.superAdmin = sa;
-    saveStateLocalOnly();
-  }
-  const emailEl = document.getElementById('cfgSuperAdminEmail');
-  const keyEl = document.getElementById('cfgSuperAdminRecoveryKey');
-  if (emailEl) emailEl.value = sa.email || DEFAULT_SUPER_ADMIN_EMAIL;
-  if (keyEl) keyEl.value = sa.recoveryKey;
-}
 async function changeSuperAdminPasswordFromAdmin() {
   if (!isSuperAdmin()) return;
   const newPwd = (document.getElementById('cfgSuperAdminNewPwd')?.value || '').trim();
@@ -1258,7 +1253,38 @@ async function changeSuperAdminPasswordFromAdmin() {
     await syncSuperAdminToSupabase();
   }
 
-  document.getElementById('cfgSuperAdminNewPwd').value = '';
-  document.getElementById('cfgSuperAdminConfirmPwd').value = '';
+  const p1 = document.getElementById('cfgSuperAdminNewPwd');
+  const p2 = document.getElementById('cfgSuperAdminConfirmPwd');
+  if (p1) p1.value = '';
+  if (p2) p2.value = '';
   notify('Senha do Administrador Geral alterada e protegida com sucesso!', 'success');
+}
+
+function regenerateSuperAdminRecoveryKey() {
+  if (!isSuperAdmin()) return;
+  const sa = appState.superAdmin || createDefaultSuperAdmin();
+  sa.recoveryKey = generateSuperAdminRecoveryKey();
+  appState.superAdmin = sa;
+  saveStateLocalOnly();
+  renderSuperAdminSecurityCard();
+  notify('Nova Chave de Recuperação Offline gerada! Guarde-a em local seguro.', 'success');
+}
+
+function renderSuperAdminSecurityCard() {
+  const card = document.getElementById('superAdminSecurityCard');
+  if (!card) return;
+  const superAdm = isSuperAdmin();
+  card.classList.toggle('hidden', !superAdm);
+  if (!superAdm) return;
+
+  const sa = appState.superAdmin || createDefaultSuperAdmin();
+  if (!sa.recoveryKey) {
+    sa.recoveryKey = generateSuperAdminRecoveryKey();
+    appState.superAdmin = sa;
+    saveStateLocalOnly();
+  }
+  const emailEl = document.getElementById('cfgSuperAdminEmail');
+  const keyEl = document.getElementById('cfgSuperAdminRecoveryKey');
+  if (emailEl) emailEl.value = sa.email || DEFAULT_SUPER_ADMIN_EMAIL;
+  if (keyEl) keyEl.value = sa.recoveryKey;
 }
