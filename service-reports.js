@@ -1,128 +1,163 @@
-// service-reports.js — Relatórios Pedagógicos & Infográfico Gerencial (SIGE-Tech v46)
+// service-reports.js — Relatórios, Exportação CSV e Auditoria (SIGE-Tech v47)
+function getFilteredLoansForReports() {
+  const s = getSchool();
+  if (!s) return [];
+  const start = document.getElementById('repDateStart')?.value || '';
+  const end = document.getElementById('repDateEnd')?.value || '';
+  const status = document.getElementById('repStatusFilter')?.value || 'todos';
+  const q = (document.getElementById('repSearch')?.value || '').trim().toLowerCase();
 
-function renderReportsAndInfographic() {
-  const db = getDB();
-  const startFilter = document.getElementById('rep-date-start').value;
-  const endFilter = document.getElementById('rep-date-end').value;
-
-  const filteredLoans = db.loans.filter(ln => {
-    const d = ln.createdAt.slice(0, 10);
-    if (startFilter && d < startFilter) return false;
-    if (endFilter && d > endFilter) return false;
+  return (s.loans || []).filter(ln => {
+    const d = String(ln.date || ln.createdAt || '').slice(0, 10);
+    if (start && d < start) return false;
+    if (end && d > end) return false;
+    if (status !== 'todos' && ln.status !== status) return false;
+    if (q) {
+      const hay = `${ln.studentName || ''} ${ln.studentRa || ''} ${ln.className || ''} ${ln.teacherName || ''} ${ln.equipNum || ''} ${ln.equipBrand || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
+}
 
-  // 1. Tempo total acumulado em minutos
-  const totalMinutes = filteredLoans.reduce((acc, ln) => acc + (ln.durationMinutes || 45), 0);
-  const totalHoursText = `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}min`;
-
-  // 2. Ranking de professores por tempo de uso com alunos
-  const teacherStats = {};
-  filteredLoans.forEach(ln => {
-    if (!teacherStats[ln.teacherName]) {
-      teacherStats[ln.teacherName] = { minutes: 0, sessions: 0 };
-    }
-    teacherStats[ln.teacherName].minutes += (ln.durationMinutes || 45);
-    teacherStats[ln.teacherName].sessions += 1;
-  });
-  const sortedTeachers = Object.entries(teacherStats).sort((a, b) => b[1].minutes - a[1].minutes);
-  const topTeacher = sortedTeachers[0];
-
-  // 3. Equipamentos mais utilizados na semana atual e no mês
-  const now = new Date();
-  const weekAgo = new Date(now.getTime() - 7 * 86400000).toISOString();
-  const monthPrefix = now.toISOString().slice(0, 7);
-
-  const machineStats = {};
-  db.equipments.forEach(eq => {
-    machineStats[eq.id] = { label: `#${String(eq.num).padStart(2, '0')} ${eq.brand}`, weekMin: 0, monthMin: 0 };
-  });
-
-  db.loans.forEach(ln => {
-    if (!machineStats[ln.equipmentId]) return;
-    const min = ln.durationMinutes || 45;
-    if (ln.createdAt >= weekAgo) machineStats[ln.equipmentId].weekMin += min;
-    if (ln.createdAt.startsWith(monthPrefix)) machineStats[ln.equipmentId].monthMin += min;
-  });
-
-  const sortedMachines = Object.values(machineStats).sort((a, b) => b.monthMin - a.monthMin);
-  const topMachine = sortedMachines[0];
-  const usedMachinesCount = sortedMachines.filter(m => m.monthMin > 0).length;
-  const fleetOccupancy = db.equipments.length ? Math.round((usedMachinesCount / db.equipments.length) * 100) : 0;
-
-  // Render KPI Cards
-  document.getElementById('rep-kpi-cards').innerHTML = `
-    <div class="p-4 rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow">
-      <div class="text-[11px] uppercase font-bold opacity-80">Tempo Total de Uso Pedagógico</div>
-      <div class="text-2xl font-extrabold mt-1">${totalHoursText}</div>
-      <div class="text-xs opacity-90 mt-1">${filteredLoans.length} atendimentos a alunos</div>
-    </div>
-    <div class="p-4 rounded-xl bg-gradient-to-br from-emerald-600 to-emerald-700 text-white shadow">
-      <div class="text-[11px] uppercase font-bold opacity-80">Professor(a) Líder de Uso</div>
-      <div class="text-base font-extrabold mt-1 truncate">${topTeacher ? topTeacher[0] : 'Sem registros'}</div>
-      <div class="text-xs opacity-90 mt-1">${topTeacher ? `${Math.floor(topTeacher[1].minutes / 60)}h ${topTeacher[1].minutes % 60}min (${topTeacher[1].sessions} usos)` : '-'}</div>
-    </div>
-    <div class="p-4 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow">
-      <div class="text-[11px] uppercase font-bold opacity-80">Equipamento Mais Usado (Mês)</div>
-      <div class="text-base font-extrabold mt-1 truncate">${topMachine && topMachine.monthMin > 0 ? topMachine.label : 'Sem registros'}</div>
-      <div class="text-xs opacity-90 mt-1">${topMachine ? `Semana: ${topMachine.weekMin} min • Mês: ${topMachine.monthMin} min` : '-'}</div>
-    </div>
-    <div class="p-4 rounded-xl bg-gradient-to-br from-slate-800 to-slate-900 text-white shadow">
-      <div class="text-[11px] uppercase font-bold opacity-80">Índice de Ocupação da Frota</div>
-      <div class="text-2xl font-extrabold mt-1">${fleetOccupancy}%</div>
-      <div class="text-xs opacity-90 mt-1">${usedMachinesCount} de ${db.equipments.length} máquinas ativas</div>
-    </div>
-  `;
-
-  // Render Gráfico Top Professores
-  const maxTeacherMin = sortedTeachers.length ? sortedTeachers[0][1].minutes : 1;
-  document.getElementById('rep-chart-teachers').innerHTML = sortedTeachers.length
-    ? sortedTeachers.slice(0, 5).map(([name, st]) => {
-        const pct = Math.max(8, Math.round((st.minutes / maxTeacherMin) * 100));
-        return `
-          <div>
-            <div class="flex justify-between text-xs font-semibold mb-1">
-              <span>${name}</span>
-              <span class="text-blue-700">${Math.floor(st.minutes / 60)}h ${st.minutes % 60}min (${st.sessions} alunos)</span>
-            </div>
-            <div class="w-full bg-slate-200 rounded-full h-2.5">
-              <div class="bg-blue-600 h-2.5 rounded-full" style="width: ${pct}%"></div>
-            </div>
-          </div>
-        `;
-      }).join('')
-    : '<p class="text-xs text-slate-400">Nenhum dado no período filtrado.</p>';
-
-  // Render Gráfico Máquinas (Semana vs Mês)
-  const maxMachMin = sortedMachines.length && sortedMachines[0].monthMin > 0 ? sortedMachines[0].monthMin : 1;
-  document.getElementById('rep-chart-machines').innerHTML = sortedMachines.slice(0, 6).map(m => {
-    const pctMonth = Math.max(5, Math.round((m.monthMin / maxMachMin) * 100));
-    const pctWeek = Math.max(3, Math.round((m.weekMin / maxMachMin) * 100));
-    return `
-      <div>
-        <div class="flex justify-between text-xs font-semibold mb-1">
-          <span>${m.label}</span>
-          <span class="text-slate-600">Sem: <strong>${m.weekMin}m</strong> | Mês: <strong>${m.monthMin}m</strong></span>
-        </div>
-        <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden flex">
-          <div class="bg-amber-500 h-2.5" title="Semana" style="width: ${pctWeek}%"></div>
-          <div class="bg-emerald-600 h-2.5" title="Restante do Mês" style="width: ${Math.max(0, pctMonth - pctWeek)}%"></div>
-        </div>
-      </div>
-    `;
+function renderReports() {
+  const tbody = document.getElementById('reportsTbody');
+  if (!tbody) return;
+  const rows = getFilteredLoansForReports();
+  if (rows.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">Nenhum registro encontrado para os filtros informados.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows.map(ln => {
+    const badge = ln.status === 'emprestado'
+      ? '<span class="badge b-amber">Em Uso</span>'
+      : (ln.status === 'avaria' ? '<span class="badge b-red">Com Avaria</span>' : '<span class="badge b-green">Devolvido OK</span>');
+    return `<tr>
+      <td>${escapeHtml(formatDateBr(ln.date))} • ${escapeHtml(ln.period || '-')}</td>
+      <td><strong>#${String(ln.equipNum || 0).padStart(2, '0')}</strong> ${escapeHtml(ln.equipBrand || '')}</td>
+      <td>${escapeHtml(ln.studentName || ln.borrowerName || '-')}</td>
+      <td>${escapeHtml(ln.className || 'Uso Docente')} <small style="color:#64748b;">(${escapeHtml(ln.teacherName || '-')})</small></td>
+      <td>${badge}</td>
+      <td>${ln.returnedAt ? escapeHtml(formatDateTimeBr(ln.returnedAt)) : '-'}</td>
+    </tr>`;
   }).join('');
+}
 
-  // Render Tabela Detalhada
-  const tbody = document.getElementById('rep-history-tbody');
-  tbody.innerHTML = filteredLoans.map(ln => `
-    <tr>
-      <td class="p-2.5">${ln.createdAt.slice(0, 10)} <span class="text-slate-500">(${ln.periodLabels.join(', ')})</span></td>
-      <td class="p-2.5 font-semibold">${ln.equipmentLabel}</td>
-      <td class="p-2.5">${ln.studentName}</td>
-      <td class="p-2.5">${ln.classNames.join(', ')}</td>
-      <td class="p-2.5">${ln.teacherName}</td>
-      <td class="p-2.5 font-bold text-blue-700">${ln.durationMinutes || 45} min</td>
-      <td class="p-2.5"><span class="px-2 py-0.5 rounded text-[11px] font-semibold ${ln.status === 'Devolvido' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${ln.status}</span></td>
-    </tr>
-  `).join('');
+function renderLogs() {
+  const s = getSchool();
+  const tbody = document.getElementById('logsTbody');
+  if (!s || !tbody) return;
+  const logs = (s.logs || []).slice(0, 250);
+  if (logs.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">Nenhum log registrado.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = logs.map(lg => `<tr>
+    <td style="white-space:nowrap;">${escapeHtml(formatDateTimeBr(lg.timestamp))}</td>
+    <td><span class="badge b-blue">${escapeHtml(lg.action || '-')}</span></td>
+    <td>${escapeHtml(lg.equip || '-')}</td>
+    <td>${escapeHtml(lg.target || '-')}</td>
+    <td>${escapeHtml(lg.location || '-')}</td>
+    <td><strong>${escapeHtml(lg.user || '-')}</strong><br><small style="color:#64748b;">${escapeHtml(lg.details || '')}</small></td>
+  </tr>`).join('');
+}
+
+function exportLoansCsv() {
+  const rows = getFilteredLoansForReports();
+  if (rows.length === 0) {
+    notify('Não há registros filtrados para exportar.', 'warning');
+    return;
+  }
+  const header = ['Data', 'Aula', 'Equipamento', 'Portador', 'RA', 'Turma', 'Professor', 'Status', 'Devolucao'];
+  const lines = [header.join(';')];
+  rows.forEach(ln => {
+    lines.push([
+      ln.date || '',
+      ln.period || '',
+      `#${String(ln.equipNum || 0).padStart(2, '0')} ${ln.equipBrand || ''}`,
+      ln.studentName || ln.borrowerName || '',
+      ln.studentRa || '',
+      ln.className || 'Docente',
+      ln.teacherName || '',
+      ln.status || '',
+      ln.returnedAt || ''
+    ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'));
+  });
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Relatorio-Emprestimos-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  notify('Planilha CSV exportada!', 'success');
+}
+
+function exportLoansPrintReport() {
+  const rows = getFilteredLoansForReports();
+  const tableHtml = `<table>
+    <thead><tr><th>Data / Aula</th><th>Equipamento</th><th>Portador</th><th>Turma / Resp.</th><th>Status</th></tr></thead>
+    <tbody>
+      ${rows.map(ln => `<tr>
+        <td>${escapeHtml(formatDateBr(ln.date))} (${escapeHtml(ln.period || '-')})</td>
+        <td>#${String(ln.equipNum || 0).padStart(2, '0')} ${escapeHtml(ln.equipBrand || '')}</td>
+        <td>${escapeHtml(ln.studentName || ln.borrowerName || '-')}</td>
+        <td>${escapeHtml(ln.className || 'Docente')} / ${escapeHtml(ln.teacherName || '-')}</td>
+        <td>${escapeHtml(ln.status || '-')}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+  openInstitutionalPrintWindow('Relatório de Empréstimos e Devoluções', tableHtml);
+}
+
+function exportLogsPrintReport() {
+  const s = getSchool();
+  const logs = (s?.logs || []).slice(0, 200);
+  const tableHtml = `<table>
+    <thead><tr><th>Data/Hora</th><th>Ação</th><th>Equipamento</th><th>Alvo</th><th>Usuário / Detalhes</th></tr></thead>
+    <tbody>
+      ${logs.map(lg => `<tr>
+        <td>${escapeHtml(formatDateTimeBr(lg.timestamp))}</td>
+        <td>${escapeHtml(lg.action || '-')}</td>
+        <td>${escapeHtml(lg.equip || '-')}</td>
+        <td>${escapeHtml(lg.target || '-')}</td>
+        <td>${escapeHtml(lg.user || '-')} — ${escapeHtml(lg.details || '')}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+  openInstitutionalPrintWindow('Trilha de Auditoria e Logs', tableHtml);
+}
+
+function openCleanupOldRecordsModal() {
+  const s = getSchool();
+  if (!s) return;
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - 1);
+  const isoCutoff = cutoff.toISOString();
+  const oldLoans = (s.loans || []).filter(l => (l.date || l.createdAt || '') < isoCutoff.slice(0, 10) && l.status !== 'emprestado').length;
+  const oldLogs = (s.logs || []).filter(l => (l.timestamp || '') < isoCutoff).length;
+  setTxt('cleanupModalDesc', `Serão removidos ${oldLoans} empréstimos devolvidos e ${oldLogs} logs com mais de 12 meses.`);
+  document.getElementById('cleanupPwdWrap')?.classList.toggle('hidden', !appState.editLockPassword);
+  document.getElementById('cleanupOldRecordsModal')?.classList.remove('hidden');
+}
+
+function confirmCleanupOldRecordsSupabase() {
+  const s = getSchool();
+  if (!s) return;
+  if (appState.editLockPassword) {
+    const typed = document.getElementById('cleanupPwdInput')?.value || '';
+    if (typed !== appState.editLockPassword) {
+      notify('Senha de permissão incorreta.', 'error');
+      return;
+    }
+  }
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - 1);
+  const isoCutoff = cutoff.toISOString();
+  s.loans = (s.loans || []).filter(l => l.status === 'emprestado' || (l.date || l.createdAt || '') >= isoCutoff.slice(0, 10));
+  s.logs = (s.logs || []).filter(l => (l.timestamp || '') >= isoCutoff);
+  appendAuditLog('Limpeza 12 Meses', '-', '-', '-', 'Registros antigos removidos conforme política de retenção.');
+  saveStateLocalOnly();
+  closeModal('cleanupOldRecordsModal');
+  renderReports();
+  renderLogs();
+  notify('Limpeza de registros antigos concluída!', 'success');
 }
