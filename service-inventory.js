@@ -28,12 +28,49 @@ function confirmEditLockPassword() {
   if (typeof fn === 'function') fn();
 }
 
+function getVisibleEquipmentsForCurrentUser(school) {
+  const all = Array.isArray(school?.equipments) ? school.equipments : [];
+  if (isCurrentUserAdmin()) return all;
+  const uid = appState.currentUser?.id || '';
+  return all.filter(eq => {
+    const activeCust = getActiveCustodyForEquip(school, eq.id);
+    if (eq.status === 'custodia' || activeCust) {
+      return activeCust?.holderUserId === uid || eq.assignedTeacherId === uid;
+    }
+    if (eq.assignedTeacherId && eq.assignedTeacherId !== uid) {
+      return false;
+    }
+    return true;
+  });
+}
+
 function renderDashboard() {
   const s = getSchool();
-  const eqs = s.equipments || [];
+  const isAdmin = isCurrentUserAdmin();
+  const allVisibleEqs = getVisibleEquipmentsForCurrentUser(s);
+
+  // Popular filtro de marca na Posse Atual (Tempo Real)
+  const brandFilterSel = document.getElementById('dashBrandFilter');
+  let selectedBrand = 'ALL';
+  if (brandFilterSel) {
+    const prevBrand = brandFilterSel.value || 'ALL';
+    const brands = [...new Set(allVisibleEqs.map(e => String(e.brand || '').trim()).filter(Boolean))].sort();
+    brandFilterSel.innerHTML = '<option value="ALL">Todas as Marcas / Modelos</option>' +
+      brands.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('');
+    if (prevBrand === 'ALL' || brands.includes(prevBrand)) {
+      brandFilterSel.value = prevBrand;
+    }
+    selectedBrand = brandFilterSel.value || 'ALL';
+  }
+
+  const eqs = selectedBrand === 'ALL'
+    ? allVisibleEqs
+    : allVisibleEqs.filter(e => String(e.brand || '').trim() === selectedBrand);
+
   const total = eqs.length;
-  const disp = eqs.filter(e => e.status === 'disponivel').length;
+  const disp = eqs.filter(e => e.status === 'disponivel' && !isEquipInActiveCustody(s, e.id) && !e.assignedTeacherId).length;
   const emp = eqs.filter(e => e.status === 'emprestado').length;
+  const cust = eqs.filter(e => e.status === 'custodia' || isEquipInActiveCustody(s, e.id)).length;
   const manut = eqs.filter(e => e.status === 'manutencao').length;
 
   const setTxt = (id, val) => {
@@ -43,28 +80,121 @@ function renderDashboard() {
   setTxt('kpiTotal', total);
   setTxt('kpiDisp', disp);
   setTxt('kpiEmp', emp);
+  setTxt('kpiCust', cust);
   setTxt('kpiManut', manut);
 
+  const kpiCustCard = document.getElementById('kpiCustCard');
+  if (kpiCustCard) {
+    kpiCustCard.classList.toggle('hidden', !isAdmin && cust === 0);
+  }
+
+  // 1. Painel "Posse Atual de Equipamentos (Tempo Real)" — Professores em Sala Agora & Saldo Livre
+  const activeLoansAll = (s.loans || []).filter(l => {
+    if (l.status !== 'emprestado') return false;
+    if (selectedBrand === 'ALL') return true;
+    return String(l.equipBrand || '').trim() === selectedBrand;
+  });
+
+  const profBox = document.getElementById('dashProfessorsNowBox');
+  if (profBox) {
+    if (!activeLoansAll.length) {
+      profBox.innerHTML = '<div style="color:var(--success); font-weight:700; font-size:0.9rem;">✓ Todos os aparelhos livres!</div>';
+    } else {
+      const groupedByProf = {};
+      activeLoansAll.forEach(l => {
+        const prof = l.teacherName || 'Docente';
+        const cls = l.className || 'Uso Docente';
+        const key = `${prof}|||${cls}`;
+        if (!groupedByProf[key]) groupedByProf[key] = { prof, cls, period: l.period || '-', count: 0 };
+        groupedByProf[key].count++;
+      });
+      profBox.innerHTML = Object.values(groupedByProf).map(g => `
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px dashed #e2e8f0; font-size:0.82rem;">
+          <span>👩‍🏫 <strong>${escapeHtml(g.prof)}</strong> — ${escapeHtml(g.cls)} (${escapeHtml(g.period)})</span>
+          <span class="badge b-amber">${g.count} aparelho(s)</span>
+        </div>
+      `).join('');
+    }
+  }
+
+  const freeBalanceBox = document.getElementById('dashFreeBalanceBox');
+  if (freeBalanceBox) {
+    const freeSalaEqs = eqs.filter(e =>
+      e.status === 'disponivel' &&
+      !isEquipInActiveCustody(s, e.id) &&
+      !e.assignedTeacherId
+    );
+    if (!freeSalaEqs.length) {
+      freeBalanceBox.innerHTML = '<div style="color:var(--muted); font-size:0.84rem;">Nenhum aparelho livre disponível no momento.</div>';
+    } else {
+      const byBrand = {};
+      freeSalaEqs.forEach(e => {
+        const label = `${e.category ? e.category + ' ' : ''}${e.brand || 'EQUIPAMENTO'}`;
+        byBrand[label] = (byBrand[label] || 0) + 1;
+      });
+      freeBalanceBox.innerHTML = '<div style="display:flex; flex-wrap:wrap; gap:8px;">' +
+        Object.entries(byBrand).map(([lbl, cnt]) =>
+          `<span class="badge b-green" style="font-size:0.78rem; padding:5px 10px;">🟢 ${escapeHtml(lbl)}: <strong>${cnt} livre(s)</strong></span>`
+        ).join('') +
+        '</div>';
+    }
+  }
+
+  const rtTbody = document.getElementById('dashRealtimeLoansTbody');
+  if (rtTbody) {
+    if (!activeLoansAll.length) {
+      rtTbody.innerHTML = '<tr><td colspan="9" style="color:var(--muted); padding:14px;">Nenhum equipamento em uso no momento.</td></tr>';
+    } else {
+      rtTbody.innerHTML = activeLoansAll.map(l => {
+        const eqObj = (s.equipments || []).find(e => e.id === l.equipId);
+        const codeStr = eqObj ? (eqObj.patrimonio || eqObj.serial || '-') : '-';
+        const isProf = l.targetType === 'professor';
+        return `
+          <tr>
+            <td><strong>${escapeHtml(l.equipBrand || '-')}</strong></td>
+            <td><strong>#${String(l.equipNum || 0).padStart(2, '0')}</strong></td>
+            <td>${escapeHtml(codeStr)}</td>
+            <td>${escapeHtml(l.teacherName || '-')}</td>
+            <td>${escapeHtml(l.className || '-')}</td>
+            <td>${escapeHtml(l.period || '-')}</td>
+            <td>${formatDateBr(l.date)}</td>
+            <td>${isProf ? '<span class="badge b-gold">Uso Docente</span>' : escapeHtml(l.studentName || '-')}</td>
+            <td><span class="badge b-amber">Em Uso</span></td>
+          </tr>`;
+      }).join('');
+    }
+  }
+
+  // 2. Mapa Visual em Tempo Real dos Equipamentos
   const grid = document.getElementById('dashEquipGrid');
   if (!grid) return;
 
   const sorted = [...eqs].sort((a, b) => (a.num || 0) - (b.num || 0));
   if (!sorted.length) {
-    grid.innerHTML = '<div style="grid-column:1/-1; color:var(--muted); padding:16px;">Nenhum equipamento cadastrado nesta escola.</div>';
+    grid.innerHTML = '<div style="grid-column:1/-1; color:var(--muted); padding:16px;">Nenhum equipamento disponível para visualização no seu perfil.</div>';
     return;
   }
 
   const activeLoans = (s.loans || []).filter(l => l.status === 'emprestado');
 
   grid.innerHTML = sorted.map(eq => {
-    const st = eq.status || 'disponivel';
+    const activeCust = getActiveCustodyForEquip(s, eq.id);
+    const st = activeCust ? 'custodia' : (eq.status || 'disponivel');
     const loan = activeLoans.find(l => l.equipId === eq.id);
-    const statusLabel = st === 'disponivel' ? 'Disponível' : (st === 'emprestado' ? 'Em Uso' : 'Manutenção');
-    const holderInfo = loan
-      ? `<div class="eq-holder">${loan.targetType === 'professor' ? '👩‍🏫 Prof.' : '🎓'} ${escapeHtml(loan.studentName)}<br/><small>${escapeHtml(loan.className || '')}</small></div>`
-      : (eq.assignedTeacherName
-        ? `<div class="eq-holder" style="color:var(--primary);">🔒 Vinculado: ${escapeHtml(eq.assignedTeacherName)}</div>`
-        : `<div class="eq-holder">${escapeHtml(eq.classroomOnly ? 'Uso em Sala' : (eq.department || 'Setor'))}</div>`);
+    const statusLabel = st === 'custodia'
+      ? '🛡️ Sob Custódia'
+      : (st === 'disponivel' ? 'Disponível' : (st === 'emprestado' ? 'Em Uso' : 'Manutenção'));
+
+    let holderInfo = '';
+    if (activeCust) {
+      holderInfo = `<div class="eq-holder" style="color:#4338ca; font-weight:600;">🛡️ ${escapeHtml(activeCust.holderName)}<br/><small>Termo ${escapeHtml(activeCust.termNumber || '-')}</small></div>`;
+    } else if (loan) {
+      holderInfo = `<div class="eq-holder">${loan.targetType === 'professor' ? '👩‍🏫 Prof.' : '🎓'} ${escapeHtml(loan.studentName)}<br/><small>${escapeHtml(loan.className || '')}</small></div>`;
+    } else if (eq.assignedTeacherName) {
+      holderInfo = `<div class="eq-holder" style="color:var(--primary); font-weight:600;">🔒 Vínculo Prof.: ${escapeHtml(eq.assignedTeacherName)}</div>`;
+    } else {
+      holderInfo = `<div class="eq-holder">${escapeHtml(eq.classroomOnly ? 'Uso em Sala' : (eq.department || 'Setor'))}</div>`;
+    }
 
     const catTag = eq.category ? `<div style="font-size:0.65rem; font-weight:700; color:var(--accent); text-transform:uppercase;">${escapeHtml(eq.category)}</div>` : '';
 
@@ -224,7 +354,7 @@ function renderInventory() {
   if (!tbody) return;
 
   const isAdmin = isCurrentUserAdmin();
-  const sorted = [...(s.equipments || [])].sort((a, b) => (a.num || 0) - (b.num || 0));
+  const sorted = [...getVisibleEquipmentsForCurrentUser(s)].sort((a, b) => (a.num || 0) - (b.num || 0));
 
   if (!sorted.length) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:18px;">Nenhum equipamento no inventário.</td></tr>';
@@ -232,12 +362,15 @@ function renderInventory() {
   }
 
   tbody.innerHTML = sorted.map(eq => {
-    const st = eq.status || 'disponivel';
-    const badge = st === 'disponivel'
-      ? '<span class="badge b-green">Disponível</span>'
-      : (st === 'emprestado'
-        ? '<span class="badge b-amber">Em Uso</span>'
-        : '<span class="badge b-red">Manutenção</span>');
+    const activeCust = getActiveCustodyForEquip(s, eq.id);
+    const st = activeCust ? 'custodia' : (eq.status || 'disponivel');
+    const badge = st === 'custodia'
+      ? `<span class="badge b-purple">🛡️ Custódia (${escapeHtml(activeCust?.holderName || eq.assignedTeacherName || 'Docente')})</span>`
+      : (st === 'disponivel'
+        ? '<span class="badge b-green">Disponível</span>'
+        : (st === 'emprestado'
+          ? '<span class="badge b-amber">Em Uso</span>'
+          : '<span class="badge b-red">Manutenção</span>'));
 
     const toggleLabel = st === 'manutencao' ? '✅ Liberar' : '🔧 Manutenção';
     const actionsHtml = isAdmin
@@ -276,8 +409,8 @@ function toggleEquipMaintenance(equipId) {
     const s = getSchool();
     const eq = (s.equipments || []).find(e => e.id === equipId);
     if (!eq) return;
-    if (eq.status === 'emprestado') {
-      notify('Não é possível enviar para manutenção um equipamento que está emprestado.', 'warning');
+    if (eq.status === 'emprestado' || eq.status === 'custodia' || isEquipInActiveCustody(s, eq.id)) {
+      notify('Encerre o empréstimo ou o Termo de Custódia antes de alterar o status.', 'warning');
       return;
     }
     eq.status = eq.status === 'manutencao' ? 'disponivel' : 'manutencao';
@@ -311,8 +444,8 @@ function deleteEquipment(equipId) {
     const s = getSchool();
     const eq = (s.equipments || []).find(e => e.id === equipId);
     if (!eq) return;
-    if (eq.status === 'emprestado') {
-      notify('Realize a devolução antes de excluir este equipamento.', 'error');
+    if (eq.status === 'emprestado' || eq.status === 'custodia' || isEquipInActiveCustody(s, eq.id)) {
+      notify('Realize a devolução ou encerre a custódia antes de excluir este equipamento.', 'error');
       return;
     }
     if (!confirm(`Confirma a exclusão do equipamento ${formatEquipBadge(eq)}?`)) return;
