@@ -698,23 +698,56 @@ function handleImportBackupJson(event) {
   reader.readAsText(file);
 }
 
+// ==================== INICIALIZAÇÃO BLINDADA DO SISTEMA ====================
+function safeLoadLocalState() {
+  if (typeof loadStateFromStorage === 'function') return loadStateFromStorage();
+  if (typeof loadState === 'function') return loadState();
+  if (typeof initDatabase === 'function') return initDatabase();
+  if (typeof loadAppState === 'function') return loadAppState();
+
+  try {
+    const raw = localStorage.getItem('sige_tech_state_v1') || localStorage.getItem('sige_tech_state');
+    if (raw && typeof appState !== 'undefined') {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.schools)) {
+        appState.schools = parsed.schools;
+      }
+      if (parsed && parsed.activeSchoolId) {
+        appState.activeSchoolId = parsed.activeSchoolId;
+      }
+      if (parsed && parsed.supabaseConfig) {
+        appState.supabaseConfig = parsed.supabaseConfig;
+      }
+    }
+  } catch (e) {
+    console.warn('Aviso ao ler armazenamento local:', e);
+  }
+}
+
 window.addEventListener('DOMContentLoaded', async () => {
-  loadStateFromStorage();
+  safeLoadLocalState();
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  if (hasSupabase()) {
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof syncFromSupabase === 'function') {
     await syncFromSupabase(false);
   }
 
-  const hasRecoveryToken = checkUrlForSupabaseRecoveryToken();
-  const sessionOk = restoreSession();
+  const hasRecoveryToken = typeof checkUrlForSupabaseRecoveryToken === 'function'
+    ? checkUrlForSupabaseRecoveryToken()
+    : false;
 
-  if (sessionOk && appState.currentUser) {
-    renderAuthenticatedWorkspace();
-  } else {
+  const sessionOk = typeof restoreSession === 'function'
+    ? restoreSession()
+    : false;
+
+  if (sessionOk && typeof appState !== 'undefined' && appState.currentUser) {
+    if (typeof renderAuthenticatedWorkspace === 'function') {
+      renderAuthenticatedWorkspace();
+    }
+  } else if (typeof renderRoleSpecificLoginScreen === 'function') {
     renderRoleSpecificLoginScreen();
   }
 
