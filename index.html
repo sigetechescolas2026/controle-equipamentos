@@ -260,7 +260,6 @@
           ℹ️ <strong>Modo Docente / Eventual:</strong> Você visualiza apenas as turmas autorizadas para o seu perfil (ou todas as turmas no caso de Professor Eventual), mantendo o isolamento seguro da sua Unidade Escolar.
         </div>
 
-        <!-- FAIXA SUPERIOR DE STATUS DOS EQUIPAMENTOS DA SALA -->
         <div class="room-status-strip">
           <div class="room-status-pills">
             <strong style="font-size:13px;color:#092544;margin-right:4px;">Status dos Equipamentos (Sala):</strong>
@@ -273,7 +272,6 @@
           <button type="button" class="btn btn-outline btn-sm" onclick="switchView('inventory')">🔍 Ver Detalhes</button>
         </div>
 
-        <!-- CARTÃO PRINCIPAL DE OPERAÇÃO EM SALA -->
         <div class="card">
           <div class="form-row-3">
             <div class="form-group">
@@ -307,7 +305,6 @@
             </div>
           </div>
 
-          <!-- BARRA DE BIPE RÁPIDO DUPLO -->
           <div class="room-scan-bar">
             <div class="form-group" style="margin-bottom:0;">
               <label for="roomEquipCodeInput">1. QR Code / Código / Nº Série / EAN</label>
@@ -338,7 +335,6 @@
           </div>
         </div>
 
-        <!-- 4 CARTÕES DE RESUMO DA AULA -->
         <div class="room-kpi-row">
           <div class="room-kpi-card">
             <span>ALUNOS NA TURMA</span>
@@ -358,7 +354,6 @@
           </div>
         </div>
 
-        <!-- TABELA DA SESSÃO ATUAL EM SALA -->
         <div class="card">
           <div class="card-header">
             <h2>📋 Registros da Aula Selecionada</h2>
@@ -768,12 +763,14 @@
           <div class="card-header">
             <h2>🪪 Emissão de Carteirinhas Estudantis com QR Code</h2>
             <div class="header-actions">
+              <button type="button" class="btn btn-warning btn-sm admin-only-control" onclick="bulkDeleteStudentCardPhotos('class')">🗑️ Excluir Fotos da Turma</button>
+              <button type="button" class="btn btn-danger btn-sm admin-only-control" onclick="bulkDeleteStudentCardPhotos('school')">🗑️ Excluir Todas as Fotos da Escola</button>
               <button type="button" class="btn btn-primary btn-sm" onclick="printSelectedStudentCards()">🖨️ Imprimir Carteirinhas da Turma</button>
             </div>
           </div>
 
           <div class="info-banner">
-            💡 <strong>Dica:</strong> Selecione a turma abaixo e clique em <strong>Imprimir Carteirinhas da Turma</strong>. O documento já sai formatado em grade A4 (8 carteirinhas por folha) com o código QR individual do RA de cada estudante para leitura rápida na tela de Controle em Sala.
+            💡 <strong>Dica:</strong> Você pode adicionar, trocar ou excluir a foto individualmente em cada carteirinha ou usar os botões de <strong>Exclusão em Lote</strong> acima para limpar fotos da turma ou de toda a escola diretamente no banco de dados.
           </div>
 
           <div class="toolbar-row">
@@ -979,12 +976,12 @@
         </div>
 
         <div id="masterOnlySchoolsNotice" class="info-banner hidden">
-          🏫 <strong>Gestão da Unidade Escolar:</strong> Você está administrando os dados exclusivos da sua escola. O cadastro de novas Unidades Escolares é restrito ao Administrador Geral (<code>admin</code>).
+          🏫 <strong>Gestão da Unidade Escolar:</strong> Você está administrando os dados exclusivos da sua escola. O cadastro e a exclusão de Unidades Escolares são restritos ao Administrador Geral (<code>admin</code>).
         </div>
 
         <div class="card">
           <div class="card-header">
-            <h2>🎨 Identidade Visual e Cabeçalho Oficial (PDFs &amp; Carteirinhas)</h2>
+            <h2>🎨 Identidade Visual, Brasão e Cabeçalho Oficial</h2>
             <button type="button" class="btn btn-primary btn-sm" onclick="saveSchoolIdentityConfig()">💾 Salvar Dados da Escola</button>
           </div>
           <div class="form-row-3">
@@ -1025,19 +1022,19 @@
               <label>Brasão / Logo da Escola</label>
               <input type="file" accept="image/*" onchange="handleSchoolImageUpload(event, 'logoDataUrl')" />
               <img id="previewLogoSchool" class="logo-preview hidden" alt="Logo Escola" />
-              <button type="button" class="btn btn-outline btn-sm" onclick="clearSchoolImage('logoDataUrl')">Remover</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="clearSchoolImage('logoDataUrl')">🗑️ Excluir Brasão da Escola</button>
             </div>
             <div class="logo-upload-card">
               <label>Logo Secretaria / SEDUC</label>
               <input type="file" accept="image/*" onchange="handleSchoolImageUpload(event, 'seducLogoDataUrl')" />
               <img id="previewLogoSeduc" class="logo-preview hidden" alt="Logo SEDUC" />
-              <button type="button" class="btn btn-outline btn-sm" onclick="clearSchoolImage('seducLogoDataUrl')">Remover</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="clearSchoolImage('seducLogoDataUrl')">🗑️ Excluir Logo SEDUC</button>
             </div>
             <div class="logo-upload-card">
               <label>Logo Programa / Sala do Futuro</label>
               <input type="file" accept="image/*" onchange="handleSchoolImageUpload(event, 'salaFuturoLogoDataUrl')" />
               <img id="previewLogoSalaFuturo" class="logo-preview hidden" alt="Logo Sala do Futuro" />
-              <button type="button" class="btn btn-outline btn-sm" onclick="clearSchoolImage('salaFuturoLogoDataUrl')">Remover</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="clearSchoolImage('salaFuturoLogoDataUrl')">🗑️ Excluir Logo Programa</button>
             </div>
           </div>
         </div>
@@ -1091,6 +1088,22 @@
             </div>
             <button type="button" class="btn btn-primary btn-sm btn-block" onclick="addScheduleSlot()" style="margin-bottom:12px;">➕ Adicionar Horário</button>
             <div id="scheduleSlotsList" class="tags-list"></div>
+          </div>
+        </div>
+
+        <!-- ZONA DE SANEAMENTO E EXCLUSÕES NO BANCO DE DADOS -->
+        <div class="card" style="border-left:4px solid #dc2626;">
+          <div class="card-header">
+            <h2 style="color:#991b1b;">🧹 Saneamento e Exclusão de Dados no Banco (Supabase)</h2>
+          </div>
+          <p class="muted-hint" style="margin-bottom:12px;">
+            As ações abaixo removem registros diretamente do banco de dados da Unidade Escolar ativa para liberar espaço e manter a base otimizada:
+          </p>
+          <div class="header-actions" style="flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" style="color:#b91c1c;border-color:#fca5a5;" onclick="bulkDeleteStudentCardPhotos('school')">🗑️ Excluir Todas as Fotos das Carteirinhas</button>
+            <button type="button" class="btn btn-outline btn-sm" style="color:#b91c1c;border-color:#fca5a5;" onclick="adminClearReturnedLoansHistoryDb()">🗑️ Limpar Histórico de Empréstimos Devolvidos</button>
+            <button type="button" class="btn btn-outline btn-sm" style="color:#b91c1c;border-color:#fca5a5;" onclick="adminClearCanceledBookingsDb()">🗑️ Limpar Agendamentos Encerrados/Cancelados</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="adminClearAuditLogsDb()">🗑️ Limpar Trilha de Auditoria</button>
           </div>
         </div>
 
