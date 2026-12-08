@@ -168,7 +168,7 @@ function onLoginSchoolChange() {
   if (!sel) return;
 
   if (sel.value === SYSTEM_ADMIN_SCHOOL_ID) {
-    if (badge) badge.textContent = 'Administração Central do Sistema • Usuário padrão: admin';
+    if (badge) badge.textContent = 'Administração Central do Sistema • Acesso Restrito';
     if (hint) hint.classList.remove('hidden');
     return;
   }
@@ -1229,4 +1229,37 @@ function renderSuperAdminSecurityCard() {
   const keyEl = document.getElementById('cfgSuperAdminRecoveryKey');
   if (emailEl) emailEl.value = sa.email || DEFAULT_SUPER_ADMIN_EMAIL;
   if (keyEl) keyEl.value = sa.recoveryKey;
+}
+async function changeSuperAdminPasswordFromAdmin() {
+  if (!isSuperAdmin()) return;
+  const newPwd = (document.getElementById('cfgSuperAdminNewPwd')?.value || '').trim();
+  const confPwd = (document.getElementById('cfgSuperAdminConfirmPwd')?.value || '').trim();
+
+  if (newPwd.length < 6) {
+    notify('A nova senha deve ter no mínimo 6 caracteres.', 'error');
+    return;
+  }
+  if (newPwd === DEFAULT_SUPER_ADMIN_PWD) {
+    notify('Escolha uma senha forte diferente da senha padrão.', 'warning');
+    return;
+  }
+  if (newPwd !== confPwd) {
+    notify('As senhas digitadas não conferem.', 'error');
+    return;
+  }
+
+  const sa = appState.superAdmin || createDefaultSuperAdmin();
+  sa.password = await hashPasswordSha256(newPwd);
+  sa.mustChangePassword = false;
+  if (!sa.recoveryKey) sa.recoveryKey = generateSuperAdminRecoveryKey();
+  appState.superAdmin = sa;
+  saveStateLocalOnly();
+
+  if (hasSupabase()) {
+    await syncSuperAdminToSupabase();
+  }
+
+  document.getElementById('cfgSuperAdminNewPwd').value = '';
+  document.getElementById('cfgSuperAdminConfirmPwd').value = '';
+  notify('Senha do Administrador Geral alterada e protegida com sucesso!', 'success');
 }
