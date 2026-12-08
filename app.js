@@ -1,4 +1,4 @@
-// app.js — SIGE-Tech v51 (Inicialização Principal, Auditoria, Backup e Configurações da Escola)
+// app.js — SIGE-Tech v51 (Boot Blindado, Auditoria, Dashboard, Usuários e Configurações)
 
 function notify(message, type = 'info') {
   const container = document.getElementById('toastContainer');
@@ -17,7 +17,7 @@ function notify(message, type = 'info') {
 }
 
 function appendAuditLog(action, patrimony, actorName, schoolName, details) {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !s.id) return;
   if (!Array.isArray(s.logs)) s.logs = [];
 
@@ -26,7 +26,7 @@ function appendAuditLog(action, patrimony, actorName, schoolName, details) {
     timestamp: new Date().toISOString(),
     action: String(action || 'ACAO'),
     patrimony: String(patrimony || '-'),
-    user: String(actorName || appState.currentUser?.name || 'Sistema'),
+    user: String(actorName || appState?.currentUser?.name || 'Sistema'),
     schoolName: String(schoolName || s.name || ''),
     details: String(details || '')
   };
@@ -35,9 +35,9 @@ function appendAuditLog(action, patrimony, actorName, schoolName, details) {
   if (s.logs.length > 1500) {
     s.logs = s.logs.slice(0, 1500);
   }
-  saveStateLocalOnly();
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
 
-  if (hasSupabase()) {
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
     sbUpsert('audit_logs', [{
       id: logEntry.id,
       school_id: s.id,
@@ -51,7 +51,7 @@ function appendAuditLog(action, patrimony, actorName, schoolName, details) {
 }
 
 function renderLogs() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   const tbody = document.getElementById('logsTableBody');
   if (!tbody || !s) return;
 
@@ -73,7 +73,7 @@ function renderLogs() {
 
   tbody.innerHTML = logs.slice(0, 300).map(l => `
     <tr>
-      <td>${formatDateTimeBr(l.timestamp)}</td>
+      <td>${typeof formatDateTimeBr === 'function' ? formatDateTimeBr(l.timestamp) : l.timestamp}</td>
       <td><span class="badge badge-info">${escapeHtml(l.action)}</span></td>
       <td><strong>${escapeHtml(l.patrimony || '-')}</strong></td>
       <td>${escapeHtml(l.user || '-')}</td>
@@ -83,14 +83,14 @@ function renderLogs() {
 }
 
 function exportLogsCsv() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !Array.isArray(s.logs) || !s.logs.length) {
     notify('Não há registros de auditoria para exportar.', 'warning');
     return;
   }
   const header = ['Data/Hora', 'Acao', 'Patrimonio', 'Usuario', 'Detalhes'];
   const rows = s.logs.map(l => [
-    formatDateTimeBr(l.timestamp),
+    typeof formatDateTimeBr === 'function' ? formatDateTimeBr(l.timestamp) : l.timestamp,
     l.action,
     l.patrimony,
     l.user,
@@ -108,7 +108,7 @@ function exportLogsCsv() {
 }
 
 function renderDashboard() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s) return;
 
   const equips = s.equipments || [];
@@ -128,7 +128,6 @@ function renderDashboard() {
   setTxt('kpiCustodyEquip', custody);
   setTxt('kpiMaintEquip', maint);
 
-  // Distribuição por categoria
   const catBox = document.getElementById('dashboardCategoryBars');
   if (catBox) {
     const counts = {};
@@ -152,7 +151,6 @@ function renderDashboard() {
     }
   }
 
-  // Ranking de turmas
   const rankBox = document.getElementById('dashboardTopClassesList');
   if (rankBox) {
     const classCounts = {};
@@ -176,8 +174,8 @@ function renderDashboard() {
 
 function renderSchoolsAdminTable() {
   const tbody = document.getElementById('schoolsAdminTableBody');
-  if (!tbody) return;
-  const schools = (appState.schools || []).filter(s => s && !isFictitiousSchool(s));
+  if (!tbody || typeof appState === 'undefined') return;
+  const schools = (appState.schools || []).filter(s => s && (typeof isFictitiousSchool !== 'function' || !isFictitiousSchool(s)));
 
   if (!schools.length) {
     tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:18px;">Nenhuma Unidade Escolar cadastrada. Clique em "+ Cadastrar Nova Escola".</td></tr>';
@@ -205,7 +203,7 @@ function renderSchoolsAdminTable() {
 }
 
 function populateSyncFields() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s) return;
 
   const setVal = (id, v) => {
@@ -236,14 +234,14 @@ function populateSyncFields() {
   updatePreview('previewLogoSeduc', s.seducLogoDataUrl);
   updatePreview('previewLogoSalaFuturo', s.salaFuturoLogoDataUrl);
 
-  setVal('cfgSupabaseUrl', appState.supabaseConfig?.url || '');
-  setVal('cfgSupabaseKey', appState.supabaseConfig?.anonKey || '');
+  setVal('cfgSupabaseUrl', appState?.supabaseConfig?.url || '');
+  setVal('cfgSupabaseKey', appState?.supabaseConfig?.anonKey || '');
 
   renderSubjectsAndSlotsAdmin();
 }
 
 async function saveSchoolIdentityConfig() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !s.id) return;
 
   s.name = (document.getElementById('cfgSchoolName')?.value || '').trim() || s.name;
@@ -254,17 +252,17 @@ async function saveSchoolIdentityConfig() {
   s.schoolEmail = (document.getElementById('cfgSchoolEmail')?.value || '').trim();
   s.address = (document.getElementById('cfgSchoolAddress')?.value || '').trim();
 
-  saveStateLocalOnly();
-  if (hasSupabase()) {
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
     await sbUpsert('schools', [{
       id: s.id,
       name: s.name,
       cie: s.cie,
-      de: serializeSchoolDe(s),
+      de: typeof serializeSchoolDe === 'function' ? serializeSchoolDe(s) : s.de,
       logo_data_url: s.logoDataUrl || ''
     }]);
   }
-  renderSchoolSelector();
+  if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
   notify('Identidade e dados da Unidade Escolar salvos!', 'success');
 }
 
@@ -273,18 +271,18 @@ function handleSchoolImageUpload(event, fieldName) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = async (e) => {
-    const s = getSchool();
+    const s = typeof getSchool === 'function' ? getSchool() : null;
     if (!s || !s.id) return;
     s[fieldName] = e.target.result;
-    saveStateLocalOnly();
+    if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
     populateSyncFields();
-    renderSchoolSelector();
-    if (hasSupabase()) {
+    if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
+    if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
       await sbUpsert('schools', [{
         id: s.id,
         name: s.name,
         cie: s.cie,
-        de: serializeSchoolDe(s),
+        de: typeof serializeSchoolDe === 'function' ? serializeSchoolDe(s) : s.de,
         logo_data_url: s.logoDataUrl || ''
       }]);
     }
@@ -294,18 +292,18 @@ function handleSchoolImageUpload(event, fieldName) {
 }
 
 async function clearSchoolImage(fieldName) {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !s.id) return;
   s[fieldName] = '';
-  saveStateLocalOnly();
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
   populateSyncFields();
-  renderSchoolSelector();
-  if (hasSupabase()) {
+  if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
     await sbUpsert('schools', [{
       id: s.id,
       name: s.name,
       cie: s.cie,
-      de: serializeSchoolDe(s),
+      de: typeof serializeSchoolDe === 'function' ? serializeSchoolDe(s) : s.de,
       logo_data_url: s.logoDataUrl || ''
     }]);
   }
@@ -313,7 +311,7 @@ async function clearSchoolImage(fieldName) {
 }
 
 function renderSubjectsAndSlotsAdmin() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s) return;
 
   const subjList = document.getElementById('subjectsTagsList');
@@ -338,31 +336,31 @@ function renderSubjectsAndSlotsAdmin() {
 }
 
 function addSchoolSubject() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   const inp = document.getElementById('newSubjectInput');
   const val = (inp?.value || '').trim();
   if (!val || !s) return;
   if (!Array.isArray(s.subjects)) s.subjects = [];
   if (!s.subjects.includes(val)) {
     s.subjects.push(val);
-    saveStateLocalOnly();
+    if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
     renderSubjectsAndSlotsAdmin();
-    refreshAllTablesAndViews();
+    if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
   }
   inp.value = '';
 }
 
 function removeSchoolSubject(idx) {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !Array.isArray(s.subjects)) return;
   s.subjects.splice(idx, 1);
-  saveStateLocalOnly();
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
   renderSubjectsAndSlotsAdmin();
-  refreshAllTablesAndViews();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
 }
 
 function addScheduleSlot() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   const lblInp = document.getElementById('newSlotLabelInput');
   const perSel = document.getElementById('newSlotPeriodSelect');
   const label = (lblInp?.value || '').trim();
@@ -370,24 +368,24 @@ function addScheduleSlot() {
   if (!label || !s) return;
   if (!Array.isArray(s.scheduleSlots)) s.scheduleSlots = [];
   s.scheduleSlots.push({ id: 'slot_' + Date.now(), label, period });
-  saveStateLocalOnly();
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
   lblInp.value = '';
   renderSubjectsAndSlotsAdmin();
-  refreshAllTablesAndViews();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
 }
 
 function removeScheduleSlot(idx) {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !Array.isArray(s.scheduleSlots)) return;
   s.scheduleSlots.splice(idx, 1);
-  saveStateLocalOnly();
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
   renderSubjectsAndSlotsAdmin();
-  refreshAllTablesAndViews();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
 }
 
 // ==================== GESTÃO DE USUÁRIOS DA ESCOLA ====================
 function renderUsersAdmin() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   const tbody = document.getElementById('usersAdminTableBody');
   if (!tbody || !s) return;
 
@@ -408,9 +406,13 @@ function renderUsersAdmin() {
     gestao: 'Apoio Escolar'
   };
 
+  const adminRolesSet = typeof ADMIN_ROLES !== 'undefined'
+    ? ADMIN_ROLES
+    : new Set(['master', 'proati', 'diretor', 'vice', 'coordenador']);
+
   tbody.innerHTML = users.map(u => {
     const r = String(u.role || 'professor').toLowerCase();
-    const isAdminRole = ADMIN_ROLES.has(r);
+    const isAdminRole = adminRolesSet.has(r);
     let classesLabel = isAdminRole ? '<em>Acesso Total (Gestão)</em>' : '';
     if (!isAdminRole) {
       const ids = Array.isArray(u.allowedClassIds) ? u.allowedClassIds : [];
@@ -452,7 +454,7 @@ function renderUsersAdmin() {
 }
 
 function openUserModal(userId = '') {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s) return;
 
   const titleEl = document.getElementById('userModalTitle');
@@ -519,9 +521,11 @@ function onUserRoleModalChange() {
   const role = (document.getElementById('userRoleSelect')?.value || 'professor').toLowerCase();
   const box = document.getElementById('userAllowedClassesBox');
   if (!box) return;
-  box.classList.toggle('hidden', ADMIN_ROLES.has(role));
+  const adminRolesSet = typeof ADMIN_ROLES !== 'undefined'
+    ? ADMIN_ROLES
+    : new Set(['master', 'proati', 'diretor', 'vice', 'coordenador']);
+  box.classList.toggle('hidden', adminRolesSet.has(role));
 
-  // Se selecionar Professor Eventual e nenhuma turma estiver marcada, facilita marcando todas automaticamente
   if (role === 'professor_eventual') {
     const chks = document.querySelectorAll('.user-class-chk');
     const anyChecked = Array.from(chks).some(c => c.checked);
@@ -532,7 +536,7 @@ function onUserRoleModalChange() {
 }
 
 async function saveUserAdmin() {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !s.id) return;
 
   const editId = (document.getElementById('editUserIdInput')?.value || '').trim();
@@ -569,12 +573,12 @@ async function saveUserAdmin() {
     target.vacationStart = vacationStart;
     target.vacationEnd = vacationEnd;
     target.allowedClassIds = allowedClassIds;
-    if (rawPwd) {
+    if (rawPwd && typeof hashPasswordSha256 === 'function') {
       target.password = await hashPasswordSha256(rawPwd);
     }
 
-    saveStateLocalOnly();
-    if (hasSupabase()) {
+    if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+    if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
       await sbUpsert('users', [{
         id: target.id,
         school_id: s.id,
@@ -584,12 +588,14 @@ async function saveUserAdmin() {
         password_hash: target.password || '',
         must_change_password: !!target.mustChangePassword,
         blocked: !!target.blocked,
-        allowed_class_ids: serializeUserAllowedClasses(target)
+        allowed_class_ids: typeof serializeUserAllowedClasses === 'function'
+          ? serializeUserAllowedClasses(target)
+          : JSON.stringify(target.allowedClassIds || [])
       }]);
     }
-    closeModal('userModal');
+    if (typeof closeModal === 'function') closeModal('userModal');
     renderUsersAdmin();
-    refreshAllTablesAndViews();
+    if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
     notify('Usuário atualizado com sucesso!', 'success');
     return;
   }
@@ -600,7 +606,10 @@ async function saveUserAdmin() {
     return;
   }
 
-  const finalPwd = rawPwd ? await hashPasswordSha256(rawPwd) : await hashPasswordSha256('123456');
+  const finalPwd = typeof hashPasswordSha256 === 'function'
+    ? await hashPasswordSha256(rawPwd || '123456')
+    : (rawPwd || '123456');
+
   const newUser = {
     id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     name,
@@ -616,8 +625,8 @@ async function saveUserAdmin() {
   };
 
   s.users.push(newUser);
-  saveStateLocalOnly();
-  if (hasSupabase()) {
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
     await sbUpsert('users', [{
       id: newUser.id,
       school_id: s.id,
@@ -627,42 +636,44 @@ async function saveUserAdmin() {
       password_hash: newUser.password,
       must_change_password: !!newUser.mustChangePassword,
       blocked: !!newUser.blocked,
-      allowed_class_ids: serializeUserAllowedClasses(newUser)
+      allowed_class_ids: typeof serializeUserAllowedClasses === 'function'
+        ? serializeUserAllowedClasses(newUser)
+        : JSON.stringify(newUser.allowedClassIds || [])
     }]);
   }
-  closeModal('userModal');
+  if (typeof closeModal === 'function') closeModal('userModal');
   renderUsersAdmin();
-  refreshAllTablesAndViews();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
   notify('Novo usuário cadastrado com sucesso!', 'success');
 }
 
 async function deleteUserAdmin(userId) {
-  const s = getSchool();
+  const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s) return;
   const target = (s.users || []).find(u => u.id === userId);
   if (!target) return;
-  if (appState.currentUser && target.id === appState.currentUser.id) {
+  if (appState?.currentUser && target.id === appState.currentUser.id) {
     notify('Você não pode excluir o próprio usuário logado.', 'warning');
     return;
   }
   if (!confirm(`Deseja excluir o usuário "${target.name}"?`)) return;
 
   s.users = (s.users || []).filter(u => u.id !== userId);
-  saveStateLocalOnly();
-  if (hasSupabase()) {
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbDelete === 'function') {
     await sbDelete('users', `id=eq.${encodeURIComponent(userId)}`);
   }
   renderUsersAdmin();
   notify('Usuário removido.', 'info');
 }
 
-// ==================== BACKUP JSON E BOOT DO SISTEMA ====================
+// ==================== BACKUP JSON & BOOT BLINDADO ====================
 function exportFullBackupJson() {
   const payload = {
     exportedAt: new Date().toISOString(),
     version: 'v51',
-    schools: appState.schools,
-    activeSchoolId: appState.activeSchoolId
+    schools: appState?.schools || [],
+    activeSchoolId: appState?.activeSchoolId || ''
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
@@ -687,9 +698,9 @@ function handleImportBackupJson(event) {
       }
       appState.schools = parsed.schools;
       if (parsed.activeSchoolId) appState.activeSchoolId = parsed.activeSchoolId;
-      saveStateLocalOnly();
-      renderSchoolSelector();
-      refreshAllTablesAndViews();
+      if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+      if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
+      if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
       notify('Backup restaurado com sucesso!', 'success');
     } catch (err) {
       notify('Erro ao ler arquivo JSON de backup.', 'error');
@@ -698,7 +709,6 @@ function handleImportBackupJson(event) {
   reader.readAsText(file);
 }
 
-// ==================== INICIALIZAÇÃO BLINDADA DO SISTEMA ====================
 function safeLoadLocalState() {
   if (typeof loadStateFromStorage === 'function') return loadStateFromStorage();
   if (typeof loadState === 'function') return loadState();
@@ -706,21 +716,20 @@ function safeLoadLocalState() {
   if (typeof loadAppState === 'function') return loadAppState();
 
   try {
-    const raw = localStorage.getItem('sige_tech_state_v1') || localStorage.getItem('sige_tech_state');
-    if (raw && typeof appState !== 'undefined') {
-      const parsed = JSON.parse(raw);
-      if (parsed && Array.isArray(parsed.schools)) {
-        appState.schools = parsed.schools;
-      }
-      if (parsed && parsed.activeSchoolId) {
-        appState.activeSchoolId = parsed.activeSchoolId;
-      }
-      if (parsed && parsed.supabaseConfig) {
-        appState.supabaseConfig = parsed.supabaseConfig;
+    const keysToTry = ['sige_tech_state_v51', 'sige_tech_state_v50', 'sige_tech_state_v1', 'sige_tech_state'];
+    for (const k of keysToTry) {
+      const raw = localStorage.getItem(k);
+      if (raw && typeof appState !== 'undefined') {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.schools)) appState.schools = parsed.schools;
+        if (parsed && parsed.activeSchoolId) appState.activeSchoolId = parsed.activeSchoolId;
+        if (parsed && parsed.supabaseConfig) appState.supabaseConfig = parsed.supabaseConfig;
+        if (parsed && parsed.superAdmin) appState.superAdmin = parsed.superAdmin;
+        break;
       }
     }
-  } catch (e) {
-    console.warn('Aviso ao ler armazenamento local:', e);
+  } catch (err) {
+    console.warn('Aviso ao ler localStorage:', err);
   }
 }
 
