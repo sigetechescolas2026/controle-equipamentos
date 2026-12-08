@@ -241,6 +241,8 @@ function createEmptySchoolPlaceholder() {
     users: [],
     equipments: [],
     classes: [],
+    studentPhotos: {},
+    custodies: [],
     loans: [],
     logs: []
   };
@@ -260,6 +262,8 @@ function getSchool() {
   school.users = Array.isArray(school.users) ? school.users : [];
   school.equipments = Array.isArray(school.equipments) ? school.equipments : [];
   school.classes = Array.isArray(school.classes) ? school.classes : [];
+  school.studentPhotos = (school.studentPhotos && typeof school.studentPhotos === 'object') ? school.studentPhotos : {};
+  school.custodies = Array.isArray(school.custodies) ? school.custodies : [];
   school.loans = Array.isArray(school.loans) ? school.loans : [];
   school.logs = Array.isArray(school.logs) ? school.logs : [];
   return school;
@@ -578,6 +582,12 @@ async function syncSchoolEntitiesToSupabase(school) {
     }
   }
 
+  if ((school.custodies || []).length) {
+    for (const cItem of school.custodies) {
+      await syncCustodyToSupabase(school.id, cItem);
+    }
+  }
+
   if ((school.logs || []).length) {
     try {
       const slice = school.logs.slice(0, 500);
@@ -641,6 +651,48 @@ async function syncSchoolUsersFromSupabase(schoolId) {
   } catch (e) {
     return targetSchool.users || [];
   }
+}
+
+
+async function syncCustodyToSupabase(schoolId, custodyItem) {
+  if (!hasSupabase() || !schoolId || !custodyItem) return;
+  try {
+    await sbUpsert('logs', [{
+      id: 'custsync_' + custodyItem.id,
+      school_id: schoolId,
+      action: 'CUSTODY_RECORD',
+      equip_id: custodyItem.equipId || '-',
+      student_name: custodyItem.holderName || '-',
+      class_label: custodyItem.status || 'ativa',
+      actor: custodyItem.issuedBy || 'Gestão',
+      details: JSON.stringify(custodyItem),
+      created_at: custodyItem.updatedAt || custodyItem.createdAt || new Date().toISOString()
+    }]);
+  } catch (e) {}
+}
+
+async function loadCustodiesFromSupabase(school) {
+  if (!hasSupabase() || !school || !school.id) return;
+  try {
+    const rows = await sbRequest('logs', 'GET', null, `school_id=eq.${encodeURIComponent(school.id)}&action=eq.CUSTODY_RECORD&select=*&order=created_at.desc&limit=500`);
+    if (Array.isArray(rows) && rows.length) {
+      const map = new Map((school.custodies || []).map(c => [c.id, c]));
+      rows.forEach(r => {
+        try {
+          if (r.details) {
+            const parsed = JSON.parse(r.details);
+            if (parsed && parsed.id) {
+              const existing = map.get(parsed.id);
+              if (!existing || new Date(parsed.updatedAt || parsed.createdAt || 0) >= new Date(existing.updatedAt || existing.createdAt || 0)) {
+                map.set(parsed.id, parsed);
+              }
+            }
+          }
+        } catch (e) {}
+      });
+      school.custodies = Array.from(map.values());
+    }
+  } catch (e) {}
 }
 
 async function syncFromSupabase(showToast = false) {
@@ -759,8 +811,10 @@ async function syncFromSupabase(showToast = false) {
           }
         } catch (e) {}
 
+        await loadCustodiesFromSupabase(activeSchool);
+
         try {
-          const remoteLogs = await sbRequest('logs', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&select=*&order=created_at.desc&limit=500`);
+          const remoteLogs = await sbRequest('logs', 'GET', null, `school_id=eq.${encodeURIComponent(activeSchool.id)}&action=neq.CUSTODY_RECORD&select=*&order=created_at.desc&limit=500`);
           if (Array.isArray(remoteLogs)) {
             activeSchool.logs = remoteLogs.map(lg => ({
               id: lg.id,
