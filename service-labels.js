@@ -1,4 +1,4 @@
-// service-labels.js — Etiquetas Patrimoniais QR Code (SIGE-Tech v47)
+// service-labels.js — Etiquetas Patrimoniais QR Code (SIGE-Tech v48)
 let selectedLabelEquipIds = new Set();
 
 function renderLabelsView() {
