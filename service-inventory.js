@@ -1,3 +1,4 @@
+// service-inventory.js — SIGE-Tech v51 (Inventário em Lote, Garantia, Grade Horária, Disciplinas e Férias)
 let pendingEditLockAction = null;
 let editingClassId = null;
 
@@ -46,10 +47,10 @@ function getVisibleEquipmentsForCurrentUser(school) {
 
 function renderDashboard() {
   const s = getSchool();
+  if (!s) return;
   const isAdmin = isCurrentUserAdmin();
   const allVisibleEqs = getVisibleEquipmentsForCurrentUser(s);
 
-  // Popular filtro de marca na Posse Atual (Tempo Real)
   const brandFilterSel = document.getElementById('dashBrandFilter');
   let selectedBrand = 'ALL';
   if (brandFilterSel) {
@@ -73,22 +74,21 @@ function renderDashboard() {
   const cust = eqs.filter(e => e.status === 'custodia' || isEquipInActiveCustody(s, e.id)).length;
   const manut = eqs.filter(e => e.status === 'manutencao').length;
 
-  const setTxt = (id, val) => {
+  const setTxtVal = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = String(val);
   };
-  setTxt('kpiTotal', total);
-  setTxt('kpiDisp', disp);
-  setTxt('kpiEmp', emp);
-  setTxt('kpiCust', cust);
-  setTxt('kpiManut', manut);
+  setTxtVal('kpiTotal', total);
+  setTxtVal('kpiDisp', disp);
+  setTxtVal('kpiEmp', emp);
+  setTxtVal('kpiCust', cust);
+  setTxtVal('kpiManut', manut);
 
   const kpiCustCard = document.getElementById('kpiCustCard');
   if (kpiCustCard) {
     kpiCustCard.classList.toggle('hidden', !isAdmin && cust === 0);
   }
 
-  // 1. Painel "Posse Atual de Equipamentos (Tempo Real)" — Professores em Sala Agora & Saldo Livre
   const activeLoansAll = (s.loans || []).filter(l => {
     if (l.status !== 'emprestado') return false;
     if (selectedBrand === 'ALL') return true;
@@ -165,7 +165,6 @@ function renderDashboard() {
     }
   }
 
-  // 2. Mapa Visual em Tempo Real dos Equipamentos
   const grid = document.getElementById('dashEquipGrid');
   if (!grid) return;
 
@@ -240,7 +239,7 @@ function onEquipCategoryChange() {
 function populateEquipTeacherAssignSelect() {
   const s = getSchool();
   const sel = document.getElementById('eqAssignedTeacherSelect');
-  if (!sel) return;
+  if (!sel || !s) return;
   const currentVal = sel.value;
   const staff = (s.users || [])
     .filter(u => !u.blocked)
@@ -347,11 +346,173 @@ async function addEquipment(event) {
   notify(`Equipamento ${formatEquipBadge(newEq)} cadastrado com sucesso!`, 'success');
 }
 
+// ==================== CADASTRO EM LOTE & TROCA EM GARANTIA ====================
+async function addEquipmentBatch(event) {
+  event.preventDefault();
+  if (!isCurrentUserAdmin()) {
+    notify('Apenas Usuários Master ou Direção podem cadastrar equipamentos em lote.', 'error');
+    return;
+  }
+  const s = getSchool();
+  if (!s || !s.id) return;
+
+  const category = (document.getElementById('eqBatchCategory')?.value || 'NOTEBOOK').toUpperCase();
+  const brand = (document.getElementById('eqBatchBrand')?.value || '').trim().toUpperCase();
+  const usageMode = document.getElementById('eqBatchUsageMode')?.value || 'sala';
+  const classroomOnly = usageMode === 'sala';
+  const department = classroomOnly ? 'SALA DE AULA' : ((document.getElementById('eqBatchDepartment')?.value || 'SECRETARIA').trim().toUpperCase());
+  const rawLines = (document.getElementById('eqBatchLines')?.value || '').trim();
+
+  if (!brand || !rawLines) {
+    notify('Informe a Marca/Modelo e cole ao menos uma linha com S/N, IMEI ou EAN.', 'error');
+    return;
+  }
+
+  const lines = rawLines.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let nextNum = getNextEquipmentNumber(s);
+  const created = [];
+
+  lines.forEach((line, idx) => {
+    const parts = line.split(/[;\t,|]/).map(p => p.trim());
+    // Formato aceito: Serial;IMEI;EAN;Patrimonio OU Patrimonio;Serial;IMEI;EAN
+    let patrimonio = '-';
+    let serial = '-';
+    let imei = '';
+    let ean = '';
+    if (parts.length === 1) {
+      serial = parts[0] || '-';
+    } else if (parts.length === 2) {
+      serial = parts[0] || '-';
+      imei = parts[1] || '';
+    } else if (parts.length === 3) {
+      serial = parts[0] || '-';
+      imei = parts[1] || '';
+      ean = parts[2] || '';
+    } else {
+      patrimonio = parts[0] || '-';
+      serial = parts[1] || '-';
+      imei = parts[2] || '';
+      ean = parts[3] || '';
+    }
+
+    const eqObj = {
+      id: `eq_${Date.now()}_${idx}_${Math.floor(Math.random() * 1000)}`,
+      num: nextNum++,
+      category,
+      brand,
+      department,
+      classroomOnly,
+      patrimonio,
+      serial,
+      imei,
+      ean,
+      assignedTeacherId: '',
+      assignedTeacherName: '',
+      status: 'disponivel',
+      note: ''
+    };
+    s.equipments.push(eqObj);
+    created.push(eqObj);
+  });
+
+  saveStateLocalOnly();
+  if (hasSupabase() && created.length) {
+    await sbUpsert('equipments', created.map(eq => ({
+      id: eq.id,
+      school_id: s.id,
+      num: eq.num,
+      brand: eq.brand,
+      department: eq.department,
+      classroom_only: eq.classroomOnly,
+      patrimonio: eq.patrimonio,
+      serial: eq.serial,
+      status: eq.status,
+      note: serializeEquipNote(eq)
+    })));
+  }
+
+  appendAuditLog('CADASTRO_LOTE', `${created.length}x ${category} ${brand}`, '-', department, `Do #${String(created[0].num).padStart(2, '0')} ao #${String(created[created.length - 1].num).padStart(2, '0')}`);
+  document.getElementById('eqBatchForm')?.reset();
+  renderInventory();
+  renderDashboard();
+  renderLoanFormOptions();
+  notify(`${created.length} equipamento(s) cadastrados em lote sequencial!`, 'success');
+}
+
+function openWarrantySwapModal(equipId) {
+  if (!isCurrentUserAdmin()) return;
+  const s = getSchool();
+  const eq = (s?.equipments || []).find(e => e.id === equipId);
+  if (!eq) return;
+  if (eq.status === 'emprestado' || eq.status === 'custodia' || isEquipInActiveCustody(s, eq.id)) {
+    notify('Devolva ou encerre a custódia do equipamento antes de registrar troca em garantia.', 'warning');
+    return;
+  }
+  document.getElementById('warrantyEquipId').value = eq.id;
+  document.getElementById('warrantyModalTitle').textContent = `🔄 Troca em Garantia — Equipamento #${String(eq.num).padStart(2, '0')} (Patr: ${eq.patrimonio || '-'})`;
+  document.getElementById('warrantyOldInfo').textContent = `Atual: ${eq.category} ${eq.brand} | S/N: ${eq.serial || '-'} | IMEI: ${eq.imei || '-'} | EAN: ${eq.ean || '-'}`;
+  document.getElementById('warrantyNewBrand').value = eq.brand || '';
+  document.getElementById('warrantyNewSerial').value = '';
+  document.getElementById('warrantyNewImei').value = '';
+  document.getElementById('warrantyNewEan').value = '';
+  document.getElementById('warrantyProtocol').value = '';
+  document.getElementById('warrantySwapModal')?.classList.remove('hidden');
+}
+
+async function confirmWarrantySwap() {
+  const s = getSchool();
+  const equipId = document.getElementById('warrantyEquipId')?.value;
+  const eq = (s?.equipments || []).find(e => e.id === equipId);
+  if (!eq) return;
+
+  const newBrand = (document.getElementById('warrantyNewBrand')?.value || eq.brand).trim().toUpperCase();
+  const newSerial = (document.getElementById('warrantyNewSerial')?.value || '').trim();
+  const newImei = (document.getElementById('warrantyNewImei')?.value || '').trim();
+  const newEan = (document.getElementById('warrantyNewEan')?.value || '').trim();
+  const protocol = (document.getElementById('warrantyProtocol')?.value || '').trim();
+
+  if (!newSerial) {
+    notify('Informe o novo Número de Série (S/N) da unidade substituída em garantia.', 'error');
+    return;
+  }
+
+  const oldSerial = eq.serial || '-';
+  eq.brand = newBrand;
+  eq.serial = newSerial;
+  eq.imei = newImei;
+  eq.ean = newEan;
+  eq.status = 'disponivel';
+  eq.note = `[Troca Garantia ${formatDateBr(todayIsoDate())}${protocol ? ' - Prot. ' + protocol : ''}] S/N anterior: ${oldSerial}`;
+
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('equipments', [{
+      id: eq.id,
+      school_id: s.id,
+      num: eq.num,
+      brand: eq.brand,
+      department: eq.department,
+      classroom_only: !!eq.classroomOnly,
+      patrimonio: eq.patrimonio,
+      serial: eq.serial,
+      status: eq.status,
+      note: serializeEquipNote(eq)
+    }]);
+  }
+
+  appendAuditLog('TROCA_GARANTIA', formatEquipBadge(eq), '-', `Patrimônio mantido: ${eq.patrimonio || '-'}`, `S/N antigo: ${oldSerial} -> Novo S/N: ${newSerial}${protocol ? ' | Protocolo: ' + protocol : ''}`);
+  closeModal('warrantySwapModal');
+  renderInventory();
+  renderDashboard();
+  renderLoanFormOptions();
+  notify(`Troca em garantia concluída! Nº #${String(eq.num).padStart(2, '0')} e Patrimônio ${eq.patrimonio || '-'} preservados.`, 'success');
+}
+
 function renderInventory() {
   populateEquipTeacherAssignSelect();
   const s = getSchool();
   const tbody = document.getElementById('inventoryTbody');
-  if (!tbody) return;
+  if (!tbody || !s) return;
 
   const isAdmin = isCurrentUserAdmin();
   const sorted = [...getVisibleEquipmentsForCurrentUser(s)].sort((a, b) => (a.num || 0) - (b.num || 0));
@@ -376,6 +537,7 @@ function renderInventory() {
     const actionsHtml = isAdmin
       ? `
         <button type="button" class="btn btn-outline btn-sm" onclick="toggleEquipMaintenance('${escapeHtml(eq.id)}')">${toggleLabel}</button>
+        <button type="button" class="btn btn-accent btn-sm" onclick="openWarrantySwapModal('${escapeHtml(eq.id)}')" title="Troca em Garantia mantendo Nº e Patrimônio">🔄 Garantia</button>
         <button type="button" class="btn btn-danger btn-sm" onclick="deleteEquipment('${escapeHtml(eq.id)}')">🗑️</button>
       `
       : '<span style="color:var(--muted); font-size:0.78rem;">Somente leitura</span>';
@@ -672,7 +834,6 @@ function deleteClass(classId) {
 }
 
 function renderClasses() {
-  const s = getSchool();
   const tbody = document.getElementById('classesTbody');
   if (!tbody) return;
 
@@ -701,6 +862,121 @@ function renderClasses() {
         <td style="white-space:nowrap;">${actionsHtml}</td>
       </tr>`;
   }).join('');
+}
+
+// ==================== GRADE HORÁRIA E DISCIPLINAS / ÁREAS ====================
+function renderScheduleAndSubjectsAdmin() {
+  const s = getSchool();
+  if (!s) return;
+
+  // Popular seletor de disciplinas no cadastro de usuário
+  const subjUserSel = document.getElementById('usrSubject');
+  const subjects = (s.subjects && s.subjects.length) ? s.subjects : [
+    'Língua Portuguesa', 'Matemática', 'Ciências / Biologia', 'História', 'Geografia', 'Inglês', 'Arte', 'Educação Física', 'Tecnologia / Robótica', 'PROATI / Gestão'
+  ];
+  if (subjUserSel && subjUserSel.tagName === 'SELECT') {
+    const prev = subjUserSel.value;
+    subjUserSel.innerHTML = '<option value="">-- Selecione a Disciplina / Área --</option>' +
+      subjects.map(sub => `<option value="${escapeHtml(sub)}">${escapeHtml(sub)}</option>`).join('');
+    if (subjects.includes(prev)) subjUserSel.value = prev;
+  }
+
+  const subjListBox = document.getElementById('adminSubjectsList');
+  if (subjListBox) {
+    subjListBox.innerHTML = subjects.map(sub => `
+      <span class="badge b-blue" style="display:inline-flex; align-items:center; gap:6px; padding:5px 9px;">
+        ${escapeHtml(sub)}
+        <button type="button" onclick="removeSchoolSubject('${escapeHtml(sub)}')" style="border:none; background:none; color:#1e3a8a; font-weight:800; cursor:pointer;">×</button>
+      </span>
+    `).join('');
+  }
+
+  const slotsTbody = document.getElementById('adminScheduleSlotsTbody');
+  if (slotsTbody) {
+    const slots = typeof getSchoolScheduleSlots === 'function' ? getSchoolScheduleSlots() : [];
+    slotsTbody.innerHTML = slots.map(sl => `
+      <tr>
+        <td><span class="badge b-gray">${escapeHtml(sl.period)}</span></td>
+        <td><strong>${escapeHtml(sl.label)}</strong></td>
+        <td>${escapeHtml(sl.start)} às ${escapeHtml(sl.end)}</td>
+        <td><button type="button" class="btn btn-danger btn-sm" onclick="removeScheduleSlot('${escapeHtml(sl.id)}')">🗑️</button></td>
+      </tr>
+    `).join('');
+  }
+}
+
+async function addSchoolSubject() {
+  if (!isCurrentUserAdmin()) return;
+  const s = getSchool();
+  const inp = document.getElementById('newSubjectInput');
+  const val = (inp?.value || '').trim();
+  if (!s || !val) return;
+  s.subjects = Array.isArray(s.subjects) ? s.subjects : [];
+  if (!s.subjects.includes(val)) {
+    s.subjects.push(val);
+    saveStateLocalOnly();
+    if (hasSupabase()) {
+      await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: serializeSchoolDe(s), logo_data_url: s.logoDataUrl || '' }]);
+    }
+  }
+  if (inp) inp.value = '';
+  renderScheduleAndSubjectsAdmin();
+  notify(`Disciplina/Área "${val}" adicionada!`, 'success');
+}
+
+async function removeSchoolSubject(name) {
+  if (!isCurrentUserAdmin()) return;
+  const s = getSchool();
+  if (!s) return;
+  s.subjects = (s.subjects || []).filter(x => x !== name);
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: serializeSchoolDe(s), logo_data_url: s.logoDataUrl || '' }]);
+  }
+  renderScheduleAndSubjectsAdmin();
+}
+
+async function addScheduleSlot(event) {
+  event.preventDefault();
+  if (!isCurrentUserAdmin()) return;
+  const s = getSchool();
+  if (!s) return;
+  const period = document.getElementById('slotPeriodSelect')?.value || 'Manhã';
+  const label = (document.getElementById('slotLabelInput')?.value || '').trim();
+  const start = document.getElementById('slotStartInput')?.value || '';
+  const end = document.getElementById('slotEndInput')?.value || '';
+  if (!label || !start || !end) {
+    notify('Preencha turno, nome da aula, horário de início e término.', 'error');
+    return;
+  }
+  if (!Array.isArray(s.scheduleSlots) || !s.scheduleSlots.length) {
+    s.scheduleSlots = typeof getSchoolScheduleSlots === 'function' ? [...getSchoolScheduleSlots()] : [];
+  }
+  s.scheduleSlots.push({ id: 'slot_' + Date.now(), period, label, start, end });
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: serializeSchoolDe(s), logo_data_url: s.logoDataUrl || '' }]);
+  }
+  document.getElementById('slotLabelInput').value = '';
+  renderScheduleAndSubjectsAdmin();
+  renderLoanFormOptions();
+  notify(`Horário "${label} (${start}–${end})" salvo na grade!`, 'success');
+}
+
+async function removeScheduleSlot(slotId) {
+  if (!isCurrentUserAdmin()) return;
+  const s = getSchool();
+  if (!s) return;
+  if (!Array.isArray(s.scheduleSlots) || !s.scheduleSlots.length) {
+    s.scheduleSlots = typeof getSchoolScheduleSlots === 'function' ? [...getSchoolScheduleSlots()] : [];
+  }
+  s.scheduleSlots = s.scheduleSlots.filter(x => x.id !== slotId);
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('schools', [{ id: s.id, name: s.name, cie: s.cie, de: serializeSchoolDe(s), logo_data_url: s.logoDataUrl || '' }]);
+  }
+  renderScheduleAndSubjectsAdmin();
+  renderLoanFormOptions();
 }
 
 function renderSchoolsAdminTable() {
@@ -755,6 +1031,8 @@ async function addUser(event) {
   const subject = (document.getElementById('usrSubject')?.value || '').trim();
   const role = (document.getElementById('usrRole')?.value || 'professor').trim().toLowerCase();
   const pwd = (document.getElementById('usrPwd')?.value || '').trim() || '123456';
+  const vacationStart = document.getElementById('usrVacationStart')?.value || '';
+  const vacationEnd = document.getElementById('usrVacationEnd')?.value || '';
 
   if (role === 'master' && !isSuperAdmin()) {
     notify('Somente o Administrador Geral (admin) pode atribuir o perfil Usuário Master.', 'error');
@@ -780,6 +1058,8 @@ async function addUser(event) {
     password: pwd,
     mustChangePassword: true,
     blocked: false,
+    vacationStart,
+    vacationEnd,
     allowedClassIds: []
   };
 
@@ -800,7 +1080,7 @@ async function addUser(event) {
     }]);
   }
 
-  appendAuditLog('CADASTRO_USUARIO', '-', name, role, `E-mail: ${email}${subject ? ' | Disciplina: ' + subject : ''}`);
+  appendAuditLog('CADASTRO_USUARIO', '-', name, role, `E-mail: ${email}${subject ? ' | Disciplina: ' + subject : ''}${vacationStart ? ` | Férias: ${vacationStart} a ${vacationEnd}` : ''}`);
   document.getElementById('userForm')?.reset();
   renderUsersAdmin();
   renderSchoolsAdminTable();
@@ -818,13 +1098,45 @@ function getRoleBadgeHtml(role) {
   if (r === 'coordenador') return '<span class="badge b-amber">Coordenador(a)</span>';
   if (r === 'proati') return '<span class="badge b-blue">PROATI</span>';
   if (r === 'gestao') return '<span class="badge b-gray">Apoio Escolar</span>';
+  if (r === 'professor_eventual') return '<span class="badge b-amber">Professor(a) Eventual</span>';
   return '<span class="badge b-green">Professor(a)</span>';
 }
 
+function isUserOnScheduledVacation(user) {
+  if (!user || !user.vacationStart || !user.vacationEnd) return false;
+  const today = todayIsoDate();
+  return today >= user.vacationStart && today <= user.vacationEnd;
+}
+
+async function editUserVacationPeriod(userId) {
+  if (!isCurrentUserAdmin()) return;
+  const s = getSchool();
+  const u = (s?.users || []).find(x => x.id === userId);
+  if (!u) return;
+  const start = prompt(`Início das férias de ${u.name} (AAAA-MM-DD ou vazio para limpar):`, u.vacationStart || '');
+  if (start === null) return;
+  const end = start.trim() ? prompt(`Término das férias de ${u.name} (AAAA-MM-DD):`, u.vacationEnd || start.trim()) : '';
+  if (end === null) return;
+
+  u.vacationStart = start.trim();
+  u.vacationEnd = end.trim();
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('users', [{
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: u.password || '', must_change_password: !!u.mustChangePassword,
+      blocked: !!u.blocked, allowed_class_ids: serializeUserAllowedClasses(u)
+    }]);
+  }
+  renderUsersAdmin();
+  notify(u.vacationStart ? `Férias programadas: ${formatDateBr(u.vacationStart)} a ${formatDateBr(u.vacationEnd)}.` : 'Período de férias removido.', 'success');
+}
+
 function renderUsersAdmin() {
+  renderScheduleAndSubjectsAdmin();
   const s = getSchool();
   const tbody = document.getElementById('usersAdminTbody');
-  if (!tbody) return;
+  if (!tbody || !s) return;
 
   const classes = s.classes || [];
   const superAdm = isSuperAdmin();
@@ -856,9 +1168,14 @@ function renderUsersAdmin() {
         `</div>`;
     }
 
+    const onVacation = isUserOnScheduledVacation(u);
+    const vacationTag = u.vacationStart
+      ? `<br/><small style="color:${onVacation ? '#b91c1c' : '#475569'}; font-weight:600;">🏖️ Férias: ${formatDateBr(u.vacationStart)} a ${formatDateBr(u.vacationEnd)}</small>`
+      : '';
+
     const statusBadge = u.blocked
       ? '<span class="badge b-red">Bloqueado</span>'
-      : '<span class="badge b-green">Ativo</span>';
+      : (onVacation ? '<span class="badge b-amber">Bloqueio Férias</span>' : '<span class="badge b-green">Ativo</span>');
 
     const subjectInfo = u.subject ? `<br/><small style="color:var(--accent);">Disciplina: <strong>${escapeHtml(u.subject)}</strong></small>` : '';
 
@@ -868,12 +1185,13 @@ function renderUsersAdmin() {
 
     return `
       <tr>
-        <td><strong>${escapeHtml(u.name)}</strong><br/><small style="color:var(--muted);">${escapeHtml(u.email)}</small>${subjectInfo}</td>
+        <td><strong>${escapeHtml(u.name)}</strong><br/><small style="color:var(--muted);">${escapeHtml(u.email)}</small>${subjectInfo}${vacationTag}</td>
         <td>${getRoleBadgeHtml(u.role)}</td>
         <td>${classAssignHtml}</td>
         <td>${statusBadge}</td>
         <td style="white-space:nowrap;">
           ${masterBtn}
+          <button type="button" class="btn btn-outline btn-sm" onclick="editUserVacationPeriod('${escapeHtml(u.id)}')" title="Definir período de férias">🏖️ Férias</button>
           <button type="button" class="btn btn-outline btn-sm" onclick="resetUserPassword('${escapeHtml(u.id)}')">🔑 Resetar</button>
           <button type="button" class="btn btn-danger btn-sm" onclick="toggleUserBlock('${escapeHtml(u.id)}')">${u.blocked ? 'Desbloquear' : 'Bloquear'}</button>
         </td>
@@ -896,25 +1214,14 @@ async function toggleUserMasterRole(userId) {
   saveStateLocalOnly();
   if (hasSupabase()) {
     await sbUpsert('users', [{
-      id: u.id,
-      school_id: s.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      password_hash: u.password || '',
-      must_change_password: !!u.mustChangePassword,
-      blocked: !!u.blocked,
-      allowed_class_ids: serializeUserAllowedClasses(u)
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: u.password || '', must_change_password: !!u.mustChangePassword,
+      blocked: !!u.blocked, allowed_class_ids: serializeUserAllowedClasses(u)
     }]);
   }
   renderSchoolsAdminTable();
   renderUsersAdmin();
-  notify(
-    isCurrentlyMaster
-      ? `Poderes Master revogados de ${u.name}.`
-      : `⭐ ${u.name} promovido(a) a Usuário Master da escola!`,
-    'success'
-  );
+  notify(isCurrentlyMaster ? `Poderes Master revogados de ${u.name}.` : `⭐ ${u.name} promovido(a) a Usuário Master da escola!`, 'success');
 }
 
 async function toggleUserClassPermission(userId, classId, isAllowed) {
@@ -937,26 +1244,14 @@ async function toggleUserClassPermission(userId, classId, isAllowed) {
 
   if (hasSupabase()) {
     await sbUpsert('users', [{
-      id: u.id,
-      school_id: s.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      password_hash: u.password || '',
-      must_change_password: !!u.mustChangePassword,
-      blocked: !!u.blocked,
-      allowed_class_ids: serializeUserAllowedClasses(u)
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: u.password || '', must_change_password: !!u.mustChangePassword,
+      blocked: !!u.blocked, allowed_class_ids: serializeUserAllowedClasses(u)
     }]);
   }
 
   const cls = (s.classes || []).find(c => c.id === classId);
-  appendAuditLog(
-    'VINCULO_TURMA',
-    '-',
-    u.name,
-    cls?.name || classId,
-    isAllowed ? 'Turma liberada para acesso' : 'Acesso à turma revogado'
-  );
+  appendAuditLog('VINCULO_TURMA', '-', u.name, cls?.name || classId, isAllowed ? 'Turma liberada para acesso' : 'Acesso à turma revogado');
   notify(`Permissão de turma atualizada para ${u.name}.`, 'success');
 }
 
@@ -972,15 +1267,9 @@ async function resetUserPassword(userId) {
 
   if (hasSupabase()) {
     await sbUpsert('users', [{
-      id: u.id,
-      school_id: s.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      password_hash: '123456',
-      must_change_password: true,
-      blocked: !!u.blocked,
-      allowed_class_ids: serializeUserAllowedClasses(u)
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: '123456', must_change_password: true,
+      blocked: !!u.blocked, allowed_class_ids: serializeUserAllowedClasses(u)
     }]);
   }
 
@@ -999,15 +1288,9 @@ async function toggleUserBlock(userId) {
 
   if (hasSupabase()) {
     await sbUpsert('users', [{
-      id: u.id,
-      school_id: s.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      password_hash: u.password || '',
-      must_change_password: !!u.mustChangePassword,
-      blocked: !!u.blocked,
-      allowed_class_ids: serializeUserAllowedClasses(u)
+      id: u.id, school_id: s.id, name: u.name, email: u.email, role: u.role,
+      password_hash: u.password || '', must_change_password: !!u.mustChangePassword,
+      blocked: !!u.blocked, allowed_class_ids: serializeUserAllowedClasses(u)
     }]);
   }
 
@@ -1025,12 +1308,12 @@ function populateSyncFields() {
   const schCieEl = document.getElementById('cfgSchoolCie');
   const schDeEl = document.getElementById('cfgSchoolDe');
 
-  if (urlEl) urlEl.value = appState.supabaseUrl || '';
-  if (keyEl) keyEl.value = appState.supabaseKey || '';
+  if (urlEl) urlEl.value = appState.supabase?.url || '';
+  if (keyEl) keyEl.value = appState.supabase?.key || '';
   if (lockEl) lockEl.value = appState.editLockPassword || '';
-  if (schNameEl) schNameEl.value = s.id ? (s.name || '') : '';
-  if (schCieEl) schCieEl.value = s.id ? (s.cie || '') : '';
-  if (schDeEl) schDeEl.value = s.id ? (s.de || '') : '';
+  if (schNameEl) schNameEl.value = s?.id ? (s.name || '') : '';
+  if (schCieEl) schCieEl.value = s?.id ? (s.cie || '') : '';
+  if (schDeEl) schDeEl.value = s?.id ? (s.de || '') : '';
   renderSchoolsAdminTable();
 }
 
@@ -1056,11 +1339,7 @@ async function saveSchoolConfig() {
 
   if (hasSupabase()) {
     await sbUpsert('schools', [{
-      id: s.id,
-      name: s.name,
-      cie: s.cie,
-      de: serializeSchoolDe(s),
-      logo_data_url: s.logoDataUrl || ''
+      id: s.id, name: s.name, cie: s.cie, de: serializeSchoolDe(s), logo_data_url: s.logoDataUrl || ''
     }]);
   }
 
@@ -1082,11 +1361,7 @@ function handleSchoolLogoUpload(event) {
     saveStateLocalOnly();
     if (hasSupabase()) {
       await sbUpsert('schools', [{
-        id: s.id,
-        name: s.name,
-        cie: s.cie,
-        de: serializeSchoolDe(s),
-        logo_data_url: s.logoDataUrl
+        id: s.id, name: s.name, cie: s.cie, de: serializeSchoolDe(s), logo_data_url: s.logoDataUrl
       }]);
     }
     renderSchoolSelector();
@@ -1136,8 +1411,10 @@ function saveEditLockPassword() {
 
 async function saveSyncConfig() {
   if (!isCurrentUserAdmin()) return;
-  appState.supabaseUrl = (document.getElementById('sbUrl')?.value || '').trim();
-  appState.supabaseKey = (document.getElementById('sbKey')?.value || '').trim();
+  appState.supabase = {
+    url: (document.getElementById('sbUrl')?.value || '').trim(),
+    key: (document.getElementById('sbKey')?.value || '').trim()
+  };
   saveStateLocalOnly();
   await syncFromSupabase(true);
 }
