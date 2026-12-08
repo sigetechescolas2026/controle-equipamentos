@@ -1,3 +1,4 @@
+// service-loans.js — SIGE-Tech v51 (Múltiplas Aulas da Grade, Múltiplas Turmas e Importação da Reserva do Dia)
 function isEquipInActiveCustody(school, equipId) {
   if (!school || !equipId) return false;
   return (school.custodies || []).some(c => c.status === 'ativa' && c.equipId === equipId);
@@ -68,19 +69,85 @@ function onLoanTargetModeChange() {
     if (studentFields) studentFields.classList.remove('hidden');
     if (teacherFields) teacherFields.classList.add('hidden');
     if (activeTitle) activeTitle.textContent = '⏳ Empréstimos Ativos (Aguardando Devolução)';
-    if (activeHint) activeHint.textContent = 'Cada aluno pode retirar apenas 1 equipamento por vez.';
+    if (activeHint) activeHint.textContent = 'Selecione múltiplas aulas da grade e turmas vinculadas para o registro.';
   }
 
   renderLoanFormOptions();
   renderActiveLoans();
 }
 
+function renderLoanScheduleCheckboxes() {
+  const box = document.getElementById('loanScheduleSlotsBox');
+  if (!box) return;
+  const slots = typeof getSchoolScheduleSlots === 'function' ? getSchoolScheduleSlots() : [];
+  const prevChecked = new Set(Array.from(document.querySelectorAll('input[name="loanSlotCheck"]:checked')).map(el => el.value));
+
+  box.innerHTML = slots.map(sl => {
+    const labelFull = `${sl.label} (${sl.start}–${sl.end})`;
+    const checked = prevChecked.has(labelFull) ? 'checked' : '';
+    return `<label style="display:inline-flex; align-items:center; gap:5px; padding:4px 8px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; font-size:0.75rem; cursor:pointer;">
+      <input type="checkbox" name="loanSlotCheck" value="${escapeHtml(labelFull)}" data-slot-id="${escapeHtml(sl.id)}" ${checked} />
+      <span><strong>${escapeHtml(sl.label)}</strong> <small style="color:#64748b;">${escapeHtml(sl.start)}–${escapeHtml(sl.end)}</small></span>
+    </label>`;
+  }).join('');
+}
+
+function renderLoanMultiClassesCheckboxes() {
+  const box = document.getElementById('loanMultiClassesBox');
+  if (!box) return;
+  const allowedClasses = getAllowedClassesForCurrentUser();
+  const prevChecked = new Set(Array.from(document.querySelectorAll('input[name="loanExtraClassCheck"]:checked')).map(el => el.value));
+
+  if (allowedClasses.length <= 1) {
+    box.innerHTML = '<span style="font-size:0.75rem; color:#64748b;">Turma única selecionada acima.</span>';
+    return;
+  }
+  box.innerHTML = allowedClasses.map(c => {
+    const checked = prevChecked.has(c.id) ? 'checked' : '';
+    return `<label style="display:inline-flex; align-items:center; gap:4px; padding:3px 7px; border:1px solid #cbd5e1; border-radius:6px; background:#f8fafc; font-size:0.75rem; cursor:pointer;">
+      <input type="checkbox" name="loanExtraClassCheck" value="${escapeHtml(c.id)}" ${checked} onchange="onLoanClassChange()" />
+      <span>${escapeHtml(c.name)}</span>
+    </label>`;
+  }).join('');
+}
+
+function importTodayBookingToLoan() {
+  const s = getSchool();
+  if (!s) return;
+  const dateStr = document.getElementById('loanDate')?.value || todayIsoDate();
+  const uid = appState.currentUser?.id || '';
+  const todayBookings = (s.bookings || []).filter(b => b.status === 'ativa' && b.date === dateStr);
+
+  if (!todayBookings.length) {
+    notify('Nenhuma reserva agendada para esta data.', 'warning');
+    return;
+  }
+
+  const chosen = todayBookings.find(b => b.teacherId === uid) || todayBookings[0];
+  const classSel = document.getElementById('loanClassSelect');
+  if (classSel && chosen.classId) {
+    classSel.value = chosen.classId;
+    onLoanClassChange();
+  }
+
+  const slotIds = new Set(chosen.slotIds || []);
+  document.querySelectorAll('input[name="loanSlotCheck"]').forEach(cb => {
+    cb.checked = slotIds.has(cb.dataset.slotId);
+  });
+
+  notify(`Reserva importada: ${chosen.teacherName} • ${chosen.className} (${chosen.qty} aparelho(s))`, 'success');
+}
+
 function renderLoanFormOptions() {
   const s = getSchool();
+  if (!s) return;
   const mode = getLoanTargetMode();
   const classSel = document.getElementById('loanClassSelect');
   const teacherSelect = document.getElementById('loanBorrowerTeacherSelect');
   const equipSel = document.getElementById('loanEquipSelect');
+
+  renderLoanScheduleCheckboxes();
+  renderLoanMultiClassesCheckboxes();
 
   if (classSel) {
     const allowedClasses = getAllowedClassesForCurrentUser();
@@ -128,7 +195,6 @@ function renderLoanFormOptions() {
         if (e.status !== 'disponivel') return false;
         if (isEquipInActiveCustody(s, e.id)) return false;
         if (mode === 'aluno') {
-          // Equipamento com vínculo exclusivo de professor não aparece disponível para empréstimo de aluno
           if (e.assignedTeacherId) return false;
         } else if (mode === 'professor') {
           const selectedTeacherId = document.getElementById('loanBorrowerTeacherSelect')?.value || curUserId;
@@ -166,7 +232,7 @@ function onLoanBorrowerTeacherChange() {
   const infoBox = document.getElementById('loanBorrowerTeacherInfo');
   const equipSel = document.getElementById('loanEquipSelect');
 
-  if (!teacherId) {
+  if (!teacherId || !s) {
     if (infoBox) infoBox.textContent = 'Selecione o professor(a) para verificar o vínculo de equipamento.';
     return;
   }
@@ -197,38 +263,48 @@ function onLoanBorrowerTeacherChange() {
 
 function onLoanClassChange() {
   const s = getSchool();
-  const classId = document.getElementById('loanClassSelect')?.value;
+  const primaryClassId = document.getElementById('loanClassSelect')?.value;
   const studentSel = document.getElementById('loanStudentSelect');
   const infoBox = document.getElementById('loanStudentActiveInfo');
-  if (!studentSel) return;
+  if (!studentSel || !s) return;
 
-  if (!classId || !canAccessClass(classId)) {
+  const extraIds = Array.from(document.querySelectorAll('input[name="loanExtraClassCheck"]:checked')).map(el => el.value);
+  const selectedClassIds = [...new Set([primaryClassId, ...extraIds].filter(id => id && canAccessClass(id)))];
+
+  if (!selectedClassIds.length) {
     studentSel.innerHTML = '<option value="">-- Selecione uma turma permitida --</option>';
     if (infoBox) infoBox.textContent = '';
     return;
   }
 
-  const cls = (s.classes || []).find(c => c.id === classId);
-  const students = Array.isArray(cls?.students) ? [...cls.students] : [];
-  students.sort((a, b) => (Number(a.callNum) || 999) - (Number(b.callNum) || 999));
+  const activeLoansAll = (s.loans || []).filter(l => l.status === 'emprestado' && (l.targetType || 'aluno') === 'aluno');
+  const options = ['<option value="">-- Selecione o estudante da(s) turma(s) --</option>'];
+  let totalStudents = 0;
 
-  const activeLoansInClass = (s.loans || []).filter(l => l.status === 'emprestado' && (l.targetType || 'aluno') === 'aluno');
+  selectedClassIds.forEach(cid => {
+    const cls = (s.classes || []).find(c => c.id === cid);
+    if (!cls) return;
+    const students = Array.isArray(cls.students) ? [...cls.students] : [];
+    students.sort((a, b) => (Number(a.callNum) || 999) - (Number(b.callNum) || 999));
+    totalStudents += students.length;
 
-  studentSel.innerHTML = '<option value="">-- Selecione o estudante da turma --</option>' +
-    students.map(st => {
-      const stKey = String(st.ra || st.name).trim();
-      const hasActive = activeLoansInClass.some(l =>
+    students.forEach(st => {
+      const stKey = `${cls.id}|||${String(st.ra || st.name).trim()}`;
+      const hasActive = activeLoansAll.some(l =>
         (l.studentRa && st.ra && String(l.studentRa).trim() === String(st.ra).trim()) ||
         String(l.studentName || '').trim().toLowerCase() === String(st.name || '').trim().toLowerCase()
       );
       const callPrefix = st.callNum ? `Nº ${String(st.callNum).padStart(2, '0')} - ` : '';
+      const clsPrefix = selectedClassIds.length > 1 ? `[${cls.name}] ` : '';
       const raSuffix = st.ra ? ` (RA: ${st.ra})` : '';
       const busyFlag = hasActive ? ' [JÁ POSSUI EQUIPAMENTO]' : '';
-      return `<option value="${escapeHtml(stKey)}">${escapeHtml(callPrefix + st.name + raSuffix + busyFlag)}</option>`;
-    }).join('');
+      options.push(`<option value="${escapeHtml(stKey)}">${escapeHtml(clsPrefix + callPrefix + st.name + raSuffix + busyFlag)}</option>`);
+    });
+  });
 
+  studentSel.innerHTML = options.join('');
   if (infoBox) {
-    infoBox.textContent = `Turma: ${cls?.name || '-'} • Total de alunos na lista: ${students.length}`;
+    infoBox.textContent = `Turma(s) ativa(s): ${selectedClassIds.length} • Total de estudantes listados: ${totalStudents}`;
   }
 }
 
@@ -241,7 +317,8 @@ async function registerLoan(event) {
   }
   const mode = getLoanTargetMode();
   const date = document.getElementById('loanDate')?.value || todayIsoDate();
-  const period = document.getElementById('loanPeriod')?.value || '1ª Aula';
+  const checkedPeriods = Array.from(document.querySelectorAll('input[name="loanSlotCheck"]:checked')).map(el => el.value);
+  const period = checkedPeriods.length ? checkedPeriods.join(' + ') : (document.getElementById('loanPeriod')?.value || '1ª Aula');
   const equipId = document.getElementById('loanEquipSelect')?.value;
   const actorName = appState.currentUser?.name || appState.currentUser?.email || 'Usuário';
 
@@ -292,6 +369,7 @@ async function registerLoan(event) {
       timestamp: new Date().toISOString(),
       date,
       period,
+      periods: checkedPeriods,
       classId: '',
       className: subjLabel,
       teacherUserId: teacher.id,
@@ -314,45 +392,20 @@ async function registerLoan(event) {
 
     if (hasSupabase()) {
       await sbUpsert('equipments', [{
-        id: eq.id,
-        school_id: s.id,
-        num: eq.num,
-        brand: eq.brand,
-        department: eq.department,
-        classroom_only: !!eq.classroomOnly,
-        patrimonio: eq.patrimonio,
-        serial: eq.serial,
-        status: 'emprestado',
-        note: serializeEquipNote(eq)
+        id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+        classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial,
+        status: 'emprestado', note: serializeEquipNote(eq)
       }]);
       await sbUpsert('loans', [{
-        id: newLoan.id,
-        school_id: s.id,
-        loan_date: newLoan.date,
-        period: newLoan.period,
-        class_id: '',
-        class_name: newLoan.className,
-        teacher_name: newLoan.teacherName,
-        student_name: newLoan.studentName,
-        student_ra: newLoan.studentRa,
-        equip_id: newLoan.equipId,
-        equip_num: newLoan.equipNum,
-        equip_brand: newLoan.equipBrand,
-        status: 'emprestado',
-        returned_at: null,
-        incident_note: '',
-        created_at: newLoan.timestamp
+        id: newLoan.id, school_id: s.id, loan_date: newLoan.date, period: newLoan.period,
+        class_id: '', class_name: newLoan.className, teacher_name: newLoan.teacherName,
+        student_name: newLoan.studentName, student_ra: newLoan.studentRa, equip_id: newLoan.equipId,
+        equip_num: newLoan.equipNum, equip_brand: newLoan.equipBrand, status: 'emprestado',
+        returned_at: null, incident_note: '', created_at: newLoan.timestamp
       }]);
     }
 
-    appendAuditLog(
-      'EMPRESTIMO_PROF',
-      formatEquipBadge(eq),
-      teacher.name,
-      subjLabel,
-      `Entrega docente em ${formatDateBr(date)} (${period}) por ${actorName}`
-    );
-
+    appendAuditLog('EMPRESTIMO_PROF', formatEquipBadge(eq), teacher.name, subjLabel, `Entrega docente em ${formatDateBr(date)} (${period}) por ${actorName}`);
     renderLoanFormOptions();
     renderActiveLoans();
     renderDashboard();
@@ -361,15 +414,15 @@ async function registerLoan(event) {
     return;
   }
 
-  const classId = document.getElementById('loanClassSelect')?.value;
-  const studentKey = document.getElementById('loanStudentSelect')?.value;
+  const rawStudentVal = document.getElementById('loanStudentSelect')?.value || '';
+  if (!rawStudentVal.includes('|||')) {
+    notify('Selecione um estudante.', 'error');
+    return;
+  }
+  const [classId, studentKey] = rawStudentVal.split('|||');
 
   if (!classId || !canAccessClass(classId)) {
     notify('Você não possui permissão para registrar empréstimos nesta turma.', 'error');
-    return;
-  }
-  if (!studentKey) {
-    notify('Selecione um estudante.', 'error');
     return;
   }
 
@@ -403,6 +456,7 @@ async function registerLoan(event) {
     timestamp: new Date().toISOString(),
     date,
     period,
+    periods: checkedPeriods,
     classId: cls.id,
     className: cls.name,
     teacherName: actorName,
@@ -424,45 +478,20 @@ async function registerLoan(event) {
 
   if (hasSupabase()) {
     await sbUpsert('equipments', [{
-      id: eq.id,
-      school_id: s.id,
-      num: eq.num,
-      brand: eq.brand,
-      department: eq.department,
-      classroom_only: !!eq.classroomOnly,
-      patrimonio: eq.patrimonio,
-      serial: eq.serial,
-      status: 'emprestado',
-      note: serializeEquipNote(eq)
+      id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+      classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial,
+      status: 'emprestado', note: serializeEquipNote(eq)
     }]);
     await sbUpsert('loans', [{
-      id: newLoan.id,
-      school_id: s.id,
-      loan_date: newLoan.date,
-      period: newLoan.period,
-      class_id: newLoan.classId,
-      class_name: newLoan.className,
-      teacher_name: newLoan.teacherName,
-      student_name: newLoan.studentName,
-      student_ra: newLoan.studentRa,
-      equip_id: newLoan.equipId,
-      equip_num: newLoan.equipNum,
-      equip_brand: newLoan.equipBrand,
-      status: 'emprestado',
-      returned_at: null,
-      incident_note: '',
-      created_at: newLoan.timestamp
+      id: newLoan.id, school_id: s.id, loan_date: newLoan.date, period: newLoan.period,
+      class_id: newLoan.classId, class_name: newLoan.className, teacher_name: newLoan.teacherName,
+      student_name: newLoan.studentName, student_ra: newLoan.studentRa, equip_id: newLoan.equipId,
+      equip_num: newLoan.equipNum, equip_brand: newLoan.equipBrand, status: 'emprestado',
+      returned_at: null, incident_note: '', created_at: newLoan.timestamp
     }]);
   }
 
-  appendAuditLog(
-    'EMPRESTIMO',
-    formatEquipBadge(eq),
-    student.name,
-    `${cls.name} (${period})`,
-    `Retirada em ${formatDateBr(date)} por ${actorName}`
-  );
-
+  appendAuditLog('EMPRESTIMO', formatEquipBadge(eq), student.name, `${cls.name} (${period})`, `Retirada em ${formatDateBr(date)} por ${actorName}`);
   renderLoanFormOptions();
   renderActiveLoans();
   renderDashboard();
@@ -473,7 +502,7 @@ async function registerLoan(event) {
 function renderActiveLoans() {
   const s = getSchool();
   const tbody = document.getElementById('activeLoansTbody');
-  if (!tbody) return;
+  if (!tbody || !s) return;
 
   const isAdmin = isCurrentUserAdmin();
   const allowedSet = new Set(getEffectiveAllowedClassIds());
@@ -578,36 +607,18 @@ async function confirmReturnEquip() {
 
   if (hasSupabase()) {
     await sbUpsert('loans', [{
-      id: loan.id,
-      school_id: s.id,
-      loan_date: loan.date,
-      period: loan.period,
-      class_id: loan.classId,
-      class_name: loan.className,
-      teacher_name: loan.teacherName,
-      student_name: loan.studentName,
-      student_ra: loan.studentRa,
-      equip_id: loan.equipId,
-      equip_num: loan.equipNum,
-      equip_brand: loan.equipBrand,
-      status: loan.status,
-      returned_at: loan.returnedAt,
-      incident_note: loan.incidentNote,
-      created_at: loan.timestamp
+      id: loan.id, school_id: s.id, loan_date: loan.date, period: loan.period,
+      class_id: loan.classId, class_name: loan.className, teacher_name: loan.teacherName,
+      student_name: loan.studentName, student_ra: loan.studentRa, equip_id: loan.equipId,
+      equip_num: loan.equipNum, equip_brand: loan.equipBrand, status: loan.status,
+      returned_at: loan.returnedAt, incident_note: loan.incidentNote, created_at: loan.timestamp
     }]);
 
     if (eq) {
       await sbUpsert('equipments', [{
-        id: eq.id,
-        school_id: s.id,
-        num: eq.num,
-        brand: eq.brand,
-        department: eq.department,
-        classroom_only: !!eq.classroomOnly,
-        patrimonio: eq.patrimonio,
-        serial: eq.serial,
-        status: eq.status,
-        note: serializeEquipNote(eq)
+        id: eq.id, school_id: s.id, num: eq.num, brand: eq.brand, department: eq.department,
+        classroom_only: !!eq.classroomOnly, patrimonio: eq.patrimonio, serial: eq.serial,
+        status: eq.status, note: serializeEquipNote(eq)
       }]);
     }
   }
