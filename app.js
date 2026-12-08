@@ -1,4 +1,4 @@
-// app.js — SIGE-Tech v51 (Sem conflito de escopo global, Exclusões Diretas no Banco, Brasão e Saneamento Admin)
+// app.js — SIGE-Tech v51 (Limpeza total de senha no Logout, Regra de Senha Forte e Exclusões Diretas no Banco)
 
 function notify(message, type = 'info') {
   const container = document.getElementById('toastContainer');
@@ -13,7 +13,7 @@ function notify(message, type = 'info') {
     toast.style.opacity = '0';
     toast.style.transform = 'translateY(8px)';
     setTimeout(() => toast.remove(), 300);
-  }, 3800);
+  }, 4000);
 }
 
 function isSuperAdminUser() {
@@ -24,7 +24,59 @@ function isSuperAdminUser() {
   ));
 }
 
-// ==================== PROTEÇÃO CONTRA ESCOLA NULA & GUARDA DE SEGURANÇA ====================
+// ==================== VALIDADOR CENTRAL DE SENHA FORTE ====================
+function validateStrongPassword(password) {
+  const pwd = String(password || '');
+  if (pwd.length < 8) {
+    return { valid: false, reason: 'A senha deve ter no mínimo 8 caracteres.' };
+  }
+  if (!/[A-Z]/.test(pwd)) {
+    return { valid: false, reason: 'A senha deve conter pelo menos 1 letra MAIÚSCULA (A-Z).' };
+  }
+  if (!/[a-z]/.test(pwd)) {
+    return { valid: false, reason: 'A senha deve conter pelo menos 1 letra minúscula (a-z).' };
+  }
+  if (!/[0-9]/.test(pwd)) {
+    return { valid: false, reason: 'A senha deve conter pelo menos 1 número (0-9).' };
+  }
+  if (!/[^A-Za-z0-9]/.test(pwd)) {
+    return { valid: false, reason: 'A senha deve conter pelo menos 1 caractere especial (ex: @, #, $, !, %, &).' };
+  }
+  const weakList = ['12345678', 'admin123', 'admin@123', 'senha123', 'senha@123', 'qwerty123', 'mudar123'];
+  if (weakList.includes(pwd.toLowerCase())) {
+    return { valid: false, reason: 'Esta senha é muito comum. Escolha uma combinação mais segura.' };
+  }
+  return { valid: true, reason: '' };
+}
+
+function clearAllAuthInputs() {
+  const fieldIds = [
+    'loginEmail',
+    'loginPassword',
+    'regPassword',
+    'firstAccessNewPwd',
+    'firstAccessConfirmPwd',
+    'resetOfflineKeyInput',
+    'resetOfflineNewPwd',
+    'sbTokenNewPwd',
+    'sbTokenConfirmPwd',
+    'userPasswordInput',
+    'cfgSuperAdminNewPwd',
+    'cfgSuperAdminConfirmPwd',
+    'deleteSchoolAdminPwdInput'
+  ];
+  fieldIds.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.value = '';
+      el.defaultValue = '';
+    }
+  });
+  document.getElementById('loginForm')?.reset();
+  document.getElementById('registerForm')?.reset();
+}
+
+// ==================== PROTEÇÃO CONTRA ESCOLA NULA & LOGOUT SEGURO ====================
 (function installNullSchoolGuards() {
   const origGetSchool = typeof window.getSchool === 'function' ? window.getSchool : null;
   window.getSchool = function () {
@@ -101,7 +153,7 @@ function isSuperAdminUser() {
     }
   };
 
-  const origHandleLogout = typeof window.handleLogout === 'function' ? window.handleLogout : null;
+  // Sobrescreve handleLogout garantindo limpeza total dos campos de senha
   window.handleLogout = function () {
     try {
       const s = window.getSchool();
@@ -119,6 +171,8 @@ function isSuperAdminUser() {
       localStorage.removeItem('sige_tech_session');
     } catch (_) {}
 
+    clearAllAuthInputs();
+
     document.getElementById('appWrapper')?.classList.add('hidden');
     document.getElementById('loginScreen')?.classList.remove('hidden');
 
@@ -126,13 +180,86 @@ function isSuperAdminUser() {
       try {
         renderRoleSpecificLoginScreen();
       } catch (_) {}
-    } else if (origHandleLogout) {
-      try {
-        origHandleLogout();
-      } catch (_) {}
     }
+
+    clearAllAuthInputs();
+    setTimeout(clearAllAuthInputs, 60);
     notify('Sessão encerrada com segurança.', 'info');
   };
+})();
+
+// ==================== INTERCEPTAÇÃO DE SENHA FORTE NOS FLUXOS DE AUTH ====================
+(function installStrongPasswordWrappers() {
+  const origHandlePublicRegister = typeof window.handlePublicRegisterSubmit === 'function' ? window.handlePublicRegisterSubmit : null;
+  if (origHandlePublicRegister) {
+    window.handlePublicRegisterSubmit = function (event) {
+      if (event) event.preventDefault();
+      const pwd = document.getElementById('regPassword')?.value || '';
+      const check = validateStrongPassword(pwd);
+      if (!check.valid) {
+        notify(`⚠️ Senha fraca: ${check.reason}`, 'error');
+        document.getElementById('regPassword')?.focus();
+        return;
+      }
+      return origHandlePublicRegister(event);
+    };
+  }
+
+  const origSaveFirstAccess = typeof window.saveFirstAccessPassword === 'function' ? window.saveFirstAccessPassword : null;
+  if (origSaveFirstAccess) {
+    window.saveFirstAccessPassword = function () {
+      const pwd = document.getElementById('firstAccessNewPwd')?.value || '';
+      const check = validateStrongPassword(pwd);
+      if (!check.valid) {
+        notify(`⚠️ Senha fraca: ${check.reason}`, 'error');
+        document.getElementById('firstAccessNewPwd')?.focus();
+        return;
+      }
+      return origSaveFirstAccess();
+    };
+  }
+
+  const origApplyOfflineReset = typeof window.applyOfflineRecoveryKeyReset === 'function' ? window.applyOfflineRecoveryKeyReset : null;
+  if (origApplyOfflineReset) {
+    window.applyOfflineRecoveryKeyReset = function () {
+      const pwd = document.getElementById('resetOfflineNewPwd')?.value || '';
+      const check = validateStrongPassword(pwd);
+      if (!check.valid) {
+        notify(`⚠️ Senha fraca: ${check.reason}`, 'error');
+        document.getElementById('resetOfflineNewPwd')?.focus();
+        return;
+      }
+      return origApplyOfflineReset();
+    };
+  }
+
+  const origConfirmSbTokenPwd = typeof window.confirmSupabaseTokenNewPassword === 'function' ? window.confirmSupabaseTokenNewPassword : null;
+  if (origConfirmSbTokenPwd) {
+    window.confirmSupabaseTokenNewPassword = function () {
+      const pwd = document.getElementById('sbTokenNewPwd')?.value || '';
+      const check = validateStrongPassword(pwd);
+      if (!check.valid) {
+        notify(`⚠️ Senha fraca: ${check.reason}`, 'error');
+        document.getElementById('sbTokenNewPwd')?.focus();
+        return;
+      }
+      return origConfirmSbTokenPwd();
+    };
+  }
+
+  const origChangeSuperAdminPwd = typeof window.changeSuperAdminPasswordFromAdmin === 'function' ? window.changeSuperAdminPasswordFromAdmin : null;
+  if (origChangeSuperAdminPwd) {
+    window.changeSuperAdminPasswordFromAdmin = function () {
+      const pwd = document.getElementById('cfgSuperAdminNewPwd')?.value || '';
+      const check = validateStrongPassword(pwd);
+      if (!check.valid) {
+        notify(`⚠️ Senha fraca: ${check.reason}`, 'error');
+        document.getElementById('cfgSuperAdminNewPwd')?.focus();
+        return;
+      }
+      return origChangeSuperAdminPwd();
+    };
+  }
 })();
 
 // ==================== REGRA DE SEGURANÇA: EXCLUSÃO DE UNIDADE ESCOLAR ====================
@@ -731,7 +858,7 @@ function removeScheduleSlot(idx) {
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
 }
 
-// ==================== GESTÃO DE USUÁRIOS DA ESCOLA (EXCLUSÃO DIRETA NO BANCO) ====================
+// ==================== GESTÃO DE USUÁRIOS DA ESCOLA (SENHA FORTE + EXCLUSÃO DIRETA) ====================
 function renderUsersAdmin() {
   const s = typeof getSchool === 'function' ? getSchool() : null;
   const tbody = document.getElementById('usersAdminTableBody');
@@ -914,6 +1041,15 @@ async function saveUserAdmin() {
     return;
   }
 
+  // Validação de senha forte se uma nova senha foi digitada
+  if (rawPwd) {
+    const pwdCheck = validateStrongPassword(rawPwd);
+    if (!pwdCheck.valid) {
+      notify(`⚠️ Senha fraca: ${pwdCheck.reason}`, 'error');
+      return;
+    }
+  }
+
   const allowedClassIds = Array.from(document.querySelectorAll('.user-class-chk:checked')).map(c => c.value);
 
   if (editId) {
@@ -961,9 +1097,11 @@ async function saveUserAdmin() {
     return;
   }
 
+  // Senha provisória padrão forte ('Sige@2026') caso deixada em branco, exigindo troca no 1º acesso
+  const initialPlainPwd = rawPwd || 'Sige@2026';
   const finalPwd = typeof hashPasswordSha256 === 'function'
-    ? await hashPasswordSha256(rawPwd || '123456')
-    : (rawPwd || '123456');
+    ? await hashPasswordSha256(initialPlainPwd)
+    : initialPlainPwd;
 
   const newUser = {
     id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -972,7 +1110,7 @@ async function saveUserAdmin() {
     role,
     subject,
     password: finalPwd,
-    mustChangePassword,
+    mustChangePassword: rawPwd ? mustChangePassword : true,
     blocked,
     vacationStart,
     vacationEnd,
@@ -999,7 +1137,12 @@ async function saveUserAdmin() {
   if (typeof closeModal === 'function') closeModal('userModal');
   renderUsersAdmin();
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-  notify('Novo usuário cadastrado e sincronizado com o banco!', 'success');
+  notify(
+    rawPwd
+      ? 'Novo usuário cadastrado e sincronizado com o banco!'
+      : 'Usuário cadastrado com senha provisória "Sige@2026" (troca obrigatória no 1º login).',
+    'success'
+  );
 }
 
 async function deleteUserAdmin(userId) {
@@ -1128,8 +1271,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (typeof renderAuthenticatedWorkspace === 'function') {
       renderAuthenticatedWorkspace();
     }
-  } else if (typeof renderRoleSpecificLoginScreen === 'function') {
-    renderRoleSpecificLoginScreen();
+  } else {
+    clearAllAuthInputs();
+    if (typeof renderRoleSpecificLoginScreen === 'function') {
+      renderRoleSpecificLoginScreen();
+    }
   }
 
   if (hasRecoveryToken) {
