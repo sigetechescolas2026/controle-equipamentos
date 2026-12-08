@@ -1,4 +1,4 @@
-// service-db.js — SIGE-Tech v49 (Núcleo Completo, Limpo e Íntegro)
+// service-db.js — SIGE-Tech v50 (Núcleo Completo, Seguro e Íntegro)
 const STORAGE_KEY = 'SIGE_TECH_STATE_V46';
 const LEGACY_KEYS = ['SIGE_TECH_STATE_V45', 'SIGE_TECH_STATE_V44', 'sigetech_state_v46', 'sigetech_state'];
 
@@ -18,7 +18,7 @@ let appState = {
     email: DEFAULT_SUPER_ADMIN_EMAIL,
     password: DEFAULT_SUPER_ADMIN_PWD,
     recoveryKey: 'SIGE-2026-ADMIN-ROOT',
-    mustChangePassword: false
+    mustChangePassword: true
   },
   supabase: {
     url: '',
@@ -99,7 +99,7 @@ function createDefaultSuperAdmin() {
     email: DEFAULT_SUPER_ADMIN_EMAIL,
     password: DEFAULT_SUPER_ADMIN_PWD,
     recoveryKey: 'SIGE-2026-ADMIN-ROOT',
-    mustChangePassword: false
+    mustChangePassword: true
   };
 }
 
@@ -166,6 +166,9 @@ function loadState() {
   }
   if (!appState.superAdmin.password) {
     appState.superAdmin.password = DEFAULT_SUPER_ADMIN_PWD;
+  }
+  if (appState.superAdmin.password === DEFAULT_SUPER_ADMIN_PWD) {
+    appState.superAdmin.mustChangePassword = true;
   }
 
   appState.schools.forEach(s => {
@@ -383,7 +386,10 @@ async function syncSuperAdminFromSupabase() {
       const r = rows[0];
       appState.superAdmin.name = r.name || appState.superAdmin.name;
       appState.superAdmin.email = r.email || appState.superAdmin.email;
-      if (r.password_hash) appState.superAdmin.password = r.password_hash;
+      if (r.password_hash) {
+        appState.superAdmin.password = r.password_hash;
+        appState.superAdmin.mustChangePassword = r.password_hash === DEFAULT_SUPER_ADMIN_PWD;
+      }
       saveStateLocalOnly();
     }
   } catch (e) {}
@@ -593,6 +599,7 @@ async function pushFullSchoolToSupabase() {
   const s = getSchool();
   if (!s) return;
   try {
+    await syncSuperAdminToSupabase();
     await sbUpsert('schools', [{
       id: s.id,
       name: s.name,
