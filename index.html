@@ -1317,11 +1317,27 @@
               </div>
             </div>
             <div class="field-group">
-              <label for="cfgSuperAdminRecoveryKey">Chave de Emergência Offline</label>
+              <label for="cfgSuperAdminRecoveryKey">Chave de Emergência Offline (Anote em local seguro)</label>
               <div style="display:flex; gap:8px;">
                 <input type="text" id="cfgSuperAdminRecoveryKey" readonly style="font-family:monospace; font-weight:700;" />
                 <button type="button" class="btn btn-outline btn-sm" onclick="regenerateSuperAdminRecoveryKey()">🔄 Gerar Nova</button>
               </div>
+            </div>
+          </div>
+
+          <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;" />
+
+          <div class="grid-3" style="align-items:end;">
+            <div class="field-group" style="margin-bottom:0;">
+              <label for="cfgSuperAdminNewPwd">Nova Senha do Administrador (mín. 6 caracteres)</label>
+              <input type="password" id="cfgSuperAdminNewPwd" placeholder="Digite a nova senha" />
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+              <label for="cfgSuperAdminConfirmPwd">Confirmar Nova Senha</label>
+              <input type="password" id="cfgSuperAdminConfirmPwd" placeholder="Repita a nova senha" />
+            </div>
+            <div>
+              <button type="button" class="btn btn-primary" style="width:100%;" onclick="changeSuperAdminPasswordFromAdmin()">🔒 Atualizar Senha do Admin</button>
             </div>
           </div>
         </div>
