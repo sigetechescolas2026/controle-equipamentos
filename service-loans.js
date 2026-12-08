@@ -1,3 +1,13 @@
+function isEquipInActiveCustody(school, equipId) {
+  if (!school || !equipId) return false;
+  return (school.custodies || []).some(c => c.status === 'ativa' && c.equipId === equipId);
+}
+
+function getActiveCustodyForEquip(school, equipId) {
+  if (!school || !equipId) return null;
+  return (school.custodies || []).find(c => c.status === 'ativa' && c.equipId === equipId) || null;
+}
+
 let pendingReturnLoanId = null;
 
 function todayIsoDate() {
@@ -111,8 +121,21 @@ function renderLoanFormOptions() {
 
   if (equipSel) {
     const prevEq = equipSel.value;
+    const curUserId = appState.currentUser?.id || '';
+    const isAdmin = isCurrentUserAdmin();
     const availableEqs = (s.equipments || [])
-      .filter(e => e.status === 'disponivel')
+      .filter(e => {
+        if (e.status !== 'disponivel') return false;
+        if (isEquipInActiveCustody(s, e.id)) return false;
+        if (mode === 'aluno') {
+          // Equipamento com vínculo exclusivo de professor não aparece disponível para empréstimo de aluno
+          if (e.assignedTeacherId) return false;
+        } else if (mode === 'professor') {
+          const selectedTeacherId = document.getElementById('loanBorrowerTeacherSelect')?.value || curUserId;
+          if (e.assignedTeacherId && e.assignedTeacherId !== selectedTeacherId && !isAdmin) return false;
+        }
+        return true;
+      })
       .sort((a, b) => (a.num || 0) - (b.num || 0));
 
     if (!availableEqs.length) {
@@ -160,6 +183,10 @@ function onLoanBorrowerTeacherChange() {
     infoBox.textContent = `${subj}${linkedLabel} | Em posse agora: ${activeLoans.length}`;
   }
 
+  if (equipSel) {
+    const availForTeacher = (s.equipments || []).filter(e => e.status === 'disponivel' && !isEquipInActiveCustody(s, e.id) && (!e.assignedTeacherId || e.assignedTeacherId === teacherId)).sort((a, b) => (a.num || 0) - (b.num || 0));
+    equipSel.innerHTML = availForTeacher.length ? ('<option value="">-- Selecione o equipamento --</option>' + availForTeacher.map(e => `<option value="${escapeHtml(e.id)}">${escapeHtml(formatEquipBadge(e))} | Patr: ${escapeHtml(e.patrimonio || '-')}${e.assignedTeacherName ? ' [Exclusivo: ' + escapeHtml(e.assignedTeacherName) + ']' : ''}</option>`).join('')) : '<option value="">Nenhum equipamento disponível para este professor</option>';
+  }
   if (equipSel && linkedEqs.length) {
     const availLinked = linkedEqs.find(e => e.status === 'disponivel');
     if (availLinked) {
@@ -224,7 +251,7 @@ async function registerLoan(event) {
   }
 
   const eq = (s.equipments || []).find(e => e.id === equipId);
-  if (!eq || eq.status !== 'disponivel') {
+  if (!eq || eq.status !== 'disponivel' || isEquipInActiveCustody(s, eq.id)) {
     notify('Equipamento indisponível ou já emprestado.', 'error');
     renderLoanFormOptions();
     return;
@@ -350,6 +377,10 @@ async function registerLoan(event) {
   const student = (cls?.students || []).find(st => String(st.ra || st.name).trim() === studentKey);
   if (!cls || !student) {
     notify('Turma ou estudante inválido.', 'error');
+    return;
+  }
+  if (eq.assignedTeacherId) {
+    notify(`Este equipamento possui vínculo/custódia exclusiva com ${eq.assignedTeacherName || 'um professor'} e não está disponível para alunos.`, 'error');
     return;
   }
 
