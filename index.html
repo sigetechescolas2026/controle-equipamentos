@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0f2942" />
-  <title>SIGE-Tech v51 • Gestão de Equipamentos Escolares</title>
+  <meta name="theme-color" content="#092544" />
+  <title>SIGE-Tech v51 • Gestão Inteligente de Equipamentos Escolares</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon-app.svg" />
   <link rel="stylesheet" href="./style.css" />
@@ -12,86 +12,87 @@
 </head>
 <body>
 
-  <!-- TELA DE LOGIN / PRIMEIRO ACESSO MULTI-ESCOLA -->
+  <!-- TELA DE LOGIN / PRIMEIRO ACESSO MULTI-ESCOLA (VISUAL V45) -->
   <div id="loginScreen" class="auth-overlay">
     <div class="auth-card">
       <div class="auth-header">
-        <div class="auth-logo-circle">💻</div>
-        <h1>SIGE-Tech v51</h1>
-        <p>Sistema Inteligente de Gestão de Equipamentos e Conectividade Escolar</p>
+        <h1>💻 SIGE-Tech</h1>
+        <p>Gestão Inteligente de Equipamentos Escolares</p>
+        <div id="loginSchoolBadge" class="auth-cie-pill">ACESSO CENTRAL • ADMINISTRAÇÃO</div>
       </div>
 
-      <div id="loginNoSchoolBanner" class="auth-feedback hidden" style="background:#eff6ff;color:#1e40af;border-color:#bfdbfe;margin-bottom:14px;">
-        <strong>Primeiro Acesso ao Sistema:</strong> Nenhuma Unidade Escolar está cadastrada ainda. Entre como <strong>Administrador Geral (<code>admin</code>)</strong> para cadastrar a primeira escola e o Usuário Master.
-      </div>
+      <div class="auth-body">
+        <div id="loginNoSchoolBanner" class="auth-feedback hidden" style="background:#eff6ff;color:#1e40af;border-color:#bfdbfe;margin-bottom:14px;">
+          <strong>Primeiro Acesso ao Sistema:</strong> Nenhuma Unidade Escolar está cadastrada ainda. Entre como <strong>Administrador Geral (<code>admin</code>)</strong> para cadastrar a primeira escola e o Usuário Master.
+        </div>
 
-      <div class="form-group">
-        <label for="loginSchoolSelect">Unidade Escolar / Acesso Central *</label>
-        <select id="loginSchoolSelect" onchange="onLoginSchoolChange()"></select>
-        <small id="loginSchoolBadge" class="muted-hint">Selecione a Unidade Escolar ou Administração Geral</small>
-      </div>
-
-      <div id="loginSuperAdminHint" class="auth-feedback hidden" style="background:#fefce8;color:#854d0e;border-color:#fde047;margin-bottom:12px;">
-        <strong>Acesso Restrito — Administrador Geral:</strong><br/>
-        Usuário padrão: <code>admin</code> • Senha inicial: <code>admin123</code> (alteração obrigatória no primeiro login).
-      </div>
-
-      <div class="auth-tabs">
-        <button type="button" id="tabAuthLogin" class="auth-tab active" onclick="switchAuthTab('login')">Entrar no Sistema</button>
-        <button type="button" id="tabAuthRegister" class="auth-tab" onclick="switchAuthTab('register')">Primeiro Acesso / Cadastro</button>
-      </div>
-
-      <div id="authFeedbackBox" class="auth-feedback hidden"></div>
-
-      <!-- FORMULÁRIO DE LOGIN -->
-      <form id="loginForm" onsubmit="handleLoginSubmit(event)">
         <div class="form-group">
-          <label for="loginEmail">Usuário ou E-mail Institucional *</label>
-          <input type="text" id="loginEmail" required placeholder="admin ou seu.nome@prof.educacao.sp.gov.br" autocomplete="username" />
+          <label for="loginSchoolSelect">🏫 Unidade Escolar / Modo de Acesso</label>
+          <select id="loginSchoolSelect" onchange="onLoginSchoolChange()"></select>
         </div>
-        <div class="form-group">
-          <label for="loginPassword">Senha *</label>
-          <input type="password" id="loginPassword" required placeholder="Digite sua senha" autocomplete="current-password" />
-        </div>
-        <div style="display:flex;justify-content:flex-end;margin:-6px 0 12px 0;">
-          <button type="button" class="btn-link-inline" onclick="openPasswordResetModal()">Esqueci minha senha / Recuperar acesso</button>
-        </div>
-        <button type="submit" class="btn btn-primary btn-block">Acessar Painel Escolar</button>
-      </form>
 
-      <!-- FORMULÁRIO DE AUTOCADASTRO -->
-      <form id="registerForm" class="hidden" onsubmit="handlePublicRegisterSubmit(event)">
-        <div class="form-group">
-          <label for="regName">Nome Completo *</label>
-          <input type="text" id="regName" required placeholder="Ex: Prof. Carlos Alberto Souza" />
+        <div id="loginSuperAdminHint" class="auth-feedback hidden" style="background:#fefce8;color:#854d0e;border-color:#fde047;margin-bottom:14px;">
+          <strong>Acesso Restrito — Administrador Geral:</strong><br/>
+          Usuário padrão: <code>admin</code> • Senha inicial: <code>admin123</code> (alteração obrigatória no primeiro login).
         </div>
-        <div class="form-group">
-          <label for="regEmail">E-mail Institucional *</label>
-          <input type="email" id="regEmail" required placeholder="carlos.souza@prof.educacao.sp.gov.br" />
+
+        <div class="auth-tabs">
+          <button type="button" id="tabAuthLogin" class="auth-tab active" onclick="switchAuthTab('login')">Entrar no Sistema</button>
+          <button type="button" id="tabAuthRegister" class="auth-tab" onclick="switchAuthTab('register')">Primeiro Acesso / Cadastro</button>
         </div>
-        <div class="form-row-2">
+
+        <div id="authFeedbackBox" class="auth-feedback hidden"></div>
+
+        <!-- FORMULÁRIO DE LOGIN -->
+        <form id="loginForm" onsubmit="handleLoginSubmit(event)">
           <div class="form-group">
-            <label for="regRole">Perfil / Cargo *</label>
-            <select id="regRole">
-              <option value="professor">Professor(a)</option>
-              <option value="professor_eventual">Professor(a) Eventual</option>
-              <option value="gestao">Apoio Escolar</option>
-            </select>
+            <label for="loginEmail">Usuário ou E-mail Institucional</label>
+            <input type="text" id="loginEmail" required placeholder="admin ou seu.nome@professor.educacao.sp.gov.br" autocomplete="username" />
           </div>
           <div class="form-group">
-            <label for="regSubject">Disciplina / Área</label>
-            <input type="text" id="regSubject" placeholder="Ex: Matemática, Biologia..." />
+            <label for="loginPassword">Senha de Acesso</label>
+            <input type="password" id="loginPassword" required placeholder="Digite sua senha" autocomplete="current-password" />
           </div>
-        </div>
-        <div class="form-group">
-          <label for="regPassword">Crie sua Senha (mín. 4 caracteres) *</label>
-          <input type="password" id="regPassword" required minlength="4" placeholder="Crie uma senha pessoal" />
-        </div>
-        <p class="muted-hint" style="margin-bottom:12px;">
-          Após criar o cadastro, o Usuário Master (PROATI / Direção / Coordenação) vinculará suas turmas e horários.
-        </p>
-        <button type="submit" class="btn btn-success btn-block">Concluir Cadastro na Escola</button>
-      </form>
+          <button type="submit" class="btn-auth-submit">🔐 Acessar Painel</button>
+          <div class="auth-forgot-row">
+            <button type="button" class="btn-link-inline" onclick="openPasswordResetModal()">🔑 Esqueci minha senha / Recuperar acesso do Administrador</button>
+          </div>
+        </form>
+
+        <!-- FORMULÁRIO DE AUTOCADASTRO -->
+        <form id="registerForm" class="hidden" onsubmit="handlePublicRegisterSubmit(event)">
+          <div class="form-group">
+            <label for="regName">Nome Completo *</label>
+            <input type="text" id="regName" required placeholder="Ex: Prof. Carlos Alberto Souza" />
+          </div>
+          <div class="form-group">
+            <label for="regEmail">E-mail Institucional *</label>
+            <input type="email" id="regEmail" required placeholder="carlos.souza@professor.educacao.sp.gov.br" />
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label for="regRole">Perfil / Cargo *</label>
+              <select id="regRole">
+                <option value="professor">Professor(a)</option>
+                <option value="professor_eventual">Professor(a) Eventual</option>
+                <option value="gestao">Apoio Escolar</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="regSubject">Disciplina / Área</label>
+              <input type="text" id="regSubject" placeholder="Ex: Matemática, Biologia..." />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="regPassword">Crie sua Senha (mín. 4 caracteres) *</label>
+            <input type="password" id="regPassword" required minlength="4" placeholder="Crie uma senha pessoal" />
+          </div>
+          <p class="muted-hint" style="margin-bottom:12px;">
+            Após criar o cadastro, o Usuário Master (PROATI / Direção / Coordenação) vinculará suas turmas e horários.
+          </p>
+          <button type="submit" class="btn-auth-submit" style="background:#059669;">✅ Concluir Cadastro na Escola</button>
+        </form>
+      </div>
     </div>
   </div>
 
@@ -151,7 +152,7 @@
         </button>
 
         <div id="resetOfflineKeySection" style="margin-top:18px;padding-top:14px;border-top:1px dashed #cbd5e1;">
-          <h4 style="font-size:13px;color:#0f2942;margin-bottom:6px;">🛡️ Recuperação de Emergência Offline (Chave Mestra)</h4>
+          <h4 style="font-size:13px;color:#092544;margin-bottom:6px;">🛡️ Recuperação de Emergência Offline (Chave Mestra)</h4>
           <p class="muted-hint" style="margin-bottom:10px;">
             Caso esteja sem internet ou sem e-mail SMTP configurado, utilize a <strong>Chave de Recuperação</strong> exibida no painel do Administrador Geral:
           </p>
@@ -381,6 +382,7 @@
           </div>
         </div>
       </section>
+
       <!-- ==================== VIEW 1B: AGENDAMENTOS DE EQUIPAMENTOS ==================== -->
       <section id="view-bookings" class="view-section">
         <div class="grid-2-loans">
@@ -890,7 +892,7 @@
       <!-- ==================== VIEW 10: ADMINISTRAÇÃO ==================== -->
       <section id="view-admin" class="view-section">
         <!-- CARTÃO EXCLUSIVO DO SUPER ADMIN: SEGURANÇA E RECUPERAÇÃO -->
-        <div id="superAdminSecurityCard" class="card hidden" style="border-left:4px solid #0f2942;">
+        <div id="superAdminSecurityCard" class="card hidden" style="border-left:4px solid #092544;">
           <div class="card-header">
             <h2>🔐 Segurança Central — Administrador Geral (Super Admin)</h2>
             <span class="badge badge-warning">Acesso Exclusivo admin</span>
@@ -1145,7 +1147,7 @@
         </div>
 
         <div id="newSchoolMasterSection" style="margin-top:12px;padding-top:12px;border-top:1px dashed #cbd5e1;">
-          <h4 style="font-size:13px;color:#0f2942;margin-bottom:8px;">👤 Primeiro Usuário Master da Escola (PROATI / Direção)</h4>
+          <h4 style="font-size:13px;color:#092544;margin-bottom:8px;">👤 Primeiro Usuário Master da Escola (PROATI / Direção)</h4>
           <div class="form-row-2">
             <div class="form-group">
               <label for="newSchoolMasterName">Nome do Usuário Master *</label>
@@ -1412,7 +1414,7 @@
 
         <!-- FÉRIAS / AFASTAMENTO PROGRAMADO -->
         <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin:8px 0;">
-          <strong style="font-size:12px;color:#0f2942;display:block;margin-bottom:4px;">🏖️ Férias / Afastamento Programado (Suspensão Automática de Acesso)</strong>
+          <strong style="font-size:12px;color:#092544;display:block;margin-bottom:4px;">🏖️ Férias / Afastamento Programado (Suspensão Automática de Acesso)</strong>
           <small class="muted-hint" style="display:block;margin-bottom:8px;">
             Durante o período informado abaixo, o login do usuário fica suspenso automaticamente e é reativado ao término das férias.
           </small>
