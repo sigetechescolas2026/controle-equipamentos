@@ -1,4 +1,4 @@
-// service-reports.js — Relatórios, Exportação CSV e Auditoria (SIGE-Tech v48)
+// service-reports.js — Relatórios, Infográfico Gerencial e Auditoria
 function getFilteredLoansForReports() {
   const s = getSchool();
   if (!s) return [];
@@ -20,11 +20,92 @@ function getFilteredLoansForReports() {
   });
 }
 
+function renderExecutiveInfographic() {
+  const s = getSchool();
+  const box = document.getElementById('reportsInfographicBox');
+  if (!s || !box) return;
+  const loans = s.loans || [];
+  const now = new Date();
+  const weekAgo = new Date(now.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+  const monthAgo = new Date(now.getTime() - 30 * 86400000).toISOString().slice(0, 10);
+
+  // 1. Tempo estimado de uso por aluno (50 min por aula registrada)
+  const studentUsage = {};
+  loans.filter(l => l.studentName).forEach(l => {
+    const key = `${l.studentName} (${l.className || '-'})`;
+    const aulas = Array.isArray(l.periods) && l.periods.length ? l.periods.length : 1;
+    studentUsage[key] = (studentUsage[key] || 0) + (aulas * 50);
+  });
+  const topStudents = Object.entries(studentUsage).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  // 2. Ranking de professores
+  const profCount = {};
+  loans.forEach(l => {
+    const p = l.teacherName || l.borrowerName || 'Não informado';
+    profCount[p] = (profCount[p] || 0) + 1;
+  });
+  const topProfs = Object.entries(profCount).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  // 3. Equipamentos mais utilizados na semana / mês
+  const eqWeek = {};
+  const eqMonth = {};
+  loans.forEach(l => {
+    const d = String(l.date || '').slice(0, 10);
+    const label = `#${String(l.equipNum || 0).padStart(2, '0')} ${l.equipBrand || ''}`;
+    if (d >= weekAgo) eqWeek[label] = (eqWeek[label] || 0) + 1;
+    if (d >= monthAgo) eqMonth[label] = (eqMonth[label] || 0) + 1;
+  });
+  const topWeek = Object.entries(eqWeek).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const topMonth = Object.entries(eqMonth).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+  const renderBars = (entries, unit, color) => {
+    if (!entries.length) return '<div style="color:#64748b; font-size:0.8rem;">Sem registros no período.</div>';
+    const max = entries[0][1] || 1;
+    return entries.map(([name, val]) => {
+      const pct = Math.max(8, Math.round((val / max) * 100));
+      return `<div style="margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; font-size:0.78rem; font-weight:600; margin-bottom:2px;">
+          <span>${escapeHtml(name)}</span><span>${val} ${unit}</span>
+        </div>
+        <div style="height:8px; background:#e2e8f0; border-radius:999px; overflow:hidden;">
+          <div style="width:${pct}%; height:100%; background:${color};"></div>
+        </div>
+      </div>`;
+    }).join('');
+  };
+
+  box.innerHTML = `<div class="grid-2" style="gap:14px;">
+    <div style="padding:12px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
+      <div style="font-weight:800; color:#0a2540; margin-bottom:8px;">⏱️ Top 5 Estudantes (Tempo Estimado de Uso)</div>
+      ${renderBars(topStudents, 'min', '#0b3b6e')}
+    </div>
+    <div style="padding:12px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
+      <div style="font-weight:800; color:#0a2540; margin-bottom:8px;">🏆 Ranking de Professores (Retiradas)</div>
+      ${renderBars(topProfs, 'uso(s)', '#059669')}
+    </div>
+    <div style="padding:12px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
+      <div style="font-weight:800; color:#0a2540; margin-bottom:8px;">📅 Equipamentos Mais Usados (Últimos 7 Dias)</div>
+      ${renderBars(topWeek, 'uso(s)', '#d97706')}
+    </div>
+    <div style="padding:12px; border:1px solid #e2e8f0; border-radius:10px; background:#f8fafc;">
+      <div style="font-weight:800; color:#0a2540; margin-bottom:8px;">📆 Equipamentos Mais Usados (Últimos 30 Dias)</div>
+      ${renderBars(topMonth, 'uso(s)', '#7c3aed')}
+    </div>
+  </div>`;
+}
+
+function printExecutiveInfographicA4() {
+  const box = document.getElementById('reportsInfographicBox');
+  if (!box) return;
+  openInstitutionalPrintWindow('Infográfico Gerencial de Utilização de Equipamentos', box.innerHTML);
+}
+
 function renderReports() {
+  renderExecutiveInfographic();
   const tbody = document.getElementById('reportsTbody');
   if (!tbody) return;
   const rows = getFilteredLoansForReports();
-  if (rows.length === 0) {
+  if (!rows.length) {
     tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">Nenhum registro encontrado para os filtros informados.</td></tr>';
     return;
   }
@@ -48,7 +129,7 @@ function renderLogs() {
   const tbody = document.getElementById('logsTbody');
   if (!s || !tbody) return;
   const logs = (s.logs || []).slice(0, 250);
-  if (logs.length === 0) {
+  if (!logs.length) {
     tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#64748b;">Nenhum log registrado.</td></tr>';
     return;
   }
@@ -64,7 +145,7 @@ function renderLogs() {
 
 function exportLoansCsv() {
   const rows = getFilteredLoansForReports();
-  if (rows.length === 0) {
+  if (!rows.length) {
     notify('Não há registros filtrados para exportar.', 'warning');
     return;
   }
@@ -72,15 +153,9 @@ function exportLoansCsv() {
   const lines = [header.join(';')];
   rows.forEach(ln => {
     lines.push([
-      ln.date || '',
-      ln.period || '',
-      `#${String(ln.equipNum || 0).padStart(2, '0')} ${ln.equipBrand || ''}`,
-      ln.studentName || ln.borrowerName || '',
-      ln.studentRa || '',
-      ln.className || 'Docente',
-      ln.teacherName || '',
-      ln.status || '',
-      ln.returnedAt || ''
+      ln.date || '', ln.period || '', `#${String(ln.equipNum || 0).padStart(2, '0')} ${ln.equipBrand || ''}`,
+      ln.studentName || ln.borrowerName || '', ln.studentRa || '', ln.className || 'Docente',
+      ln.teacherName || '', ln.status || '', ln.returnedAt || ''
     ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(';'));
   });
   const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
