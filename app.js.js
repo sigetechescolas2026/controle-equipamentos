@@ -1,0 +1,724 @@
+// app.js — SIGE-Tech v51 (Inicialização Principal, Auditoria, Backup e Configurações da Escola)
+
+function notify(message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(8px)';
+    setTimeout(() => toast.remove(), 300);
+  }, 3600);
+}
+
+function appendAuditLog(action, patrimony, actorName, schoolName, details) {
+  const s = getSchool();
+  if (!s || !s.id) return;
+  if (!Array.isArray(s.logs)) s.logs = [];
+
+  const logEntry = {
+    id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    timestamp: new Date().toISOString(),
+    action: String(action || 'ACAO'),
+    patrimony: String(patrimony || '-'),
+    user: String(actorName || appState.currentUser?.name || 'Sistema'),
+    schoolName: String(schoolName || s.name || ''),
+    details: String(details || '')
+  };
+
+  s.logs.unshift(logEntry);
+  if (s.logs.length > 1500) {
+    s.logs = s.logs.slice(0, 1500);
+  }
+  saveStateLocalOnly();
+
+  if (hasSupabase()) {
+    sbUpsert('audit_logs', [{
+      id: logEntry.id,
+      school_id: s.id,
+      timestamp: logEntry.timestamp,
+      action: logEntry.action,
+      patrimony: logEntry.patrimony,
+      actor_name: logEntry.user,
+      details: logEntry.details
+    }]).catch(() => {});
+  }
+}
+
+function renderLogs() {
+  const s = getSchool();
+  const tbody = document.getElementById('logsTableBody');
+  if (!tbody || !s) return;
+
+  const q = (document.getElementById('logsSearchInput')?.value || '').trim().toLowerCase();
+  let logs = Array.isArray(s.logs) ? [...s.logs] : [];
+  if (q) {
+    logs = logs.filter(l =>
+      String(l.action || '').toLowerCase().includes(q) ||
+      String(l.patrimony || '').toLowerCase().includes(q) ||
+      String(l.user || '').toLowerCase().includes(q) ||
+      String(l.details || '').toLowerCase().includes(q)
+    );
+  }
+
+  if (!logs.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">Nenhum registro de auditoria encontrado.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = logs.slice(0, 300).map(l => `
+    <tr>
+      <td>${formatDateTimeBr(l.timestamp)}</td>
+      <td><span class="badge badge-info">${escapeHtml(l.action)}</span></td>
+      <td><strong>${escapeHtml(l.patrimony || '-')}</strong></td>
+      <td>${escapeHtml(l.user || '-')}</td>
+      <td>${escapeHtml(l.details || '')}</td>
+    </tr>
+  `).join('');
+}
+
+function exportLogsCsv() {
+  const s = getSchool();
+  if (!s || !Array.isArray(s.logs) || !s.logs.length) {
+    notify('Não há registros de auditoria para exportar.', 'warning');
+    return;
+  }
+  const header = ['Data/Hora', 'Acao', 'Patrimonio', 'Usuario', 'Detalhes'];
+  const rows = s.logs.map(l => [
+    formatDateTimeBr(l.timestamp),
+    l.action,
+    l.patrimony,
+    l.user,
+    l.details
+  ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(';'));
+
+  const csvContent = '\uFEFF' + [header.join(';'), ...rows].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Auditoria_SIGE_Tech_${(s.cie || 'Escola')}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function renderDashboard() {
+  const s = getSchool();
+  if (!s) return;
+
+  const equips = s.equipments || [];
+  const total = equips.length;
+  const avail = equips.filter(e => e.status === 'disponivel').length;
+  const loaned = equips.filter(e => e.status === 'emprestado').length;
+  const custody = equips.filter(e => e.status === 'posse').length;
+  const maint = equips.filter(e => e.status === 'manutencao' || e.status === 'baixado').length;
+
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(val);
+  };
+  setTxt('kpiTotalEquip', total);
+  setTxt('kpiAvailEquip', avail);
+  setTxt('kpiLoanedEquip', loaned);
+  setTxt('kpiCustodyEquip', custody);
+  setTxt('kpiMaintEquip', maint);
+
+  // Distribuição por categoria
+  const catBox = document.getElementById('dashboardCategoryBars');
+  if (catBox) {
+    const counts = {};
+    equips.forEach(e => {
+      const c = e.category || 'Outro';
+      counts[c] = (counts[c] || 0) + 1;
+    });
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    if (!entries.length) {
+      catBox.innerHTML = '<p class="muted-hint">Nenhum equipamento cadastrado no inventário.</p>';
+    } else {
+      catBox.innerHTML = entries.map(([cat, qty]) => {
+        const pct = total > 0 ? Math.round((qty / total) * 100) : 0;
+        return `
+          <div class="bar-row">
+            <div class="bar-label"><span>${escapeHtml(cat)}</span><strong>${qty} (${pct}%)</strong></div>
+            <div class="bar-track"><div class="bar-fill" style="width:${pct}%;"></div></div>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  // Ranking de turmas
+  const rankBox = document.getElementById('dashboardTopClassesList');
+  if (rankBox) {
+    const classCounts = {};
+    (s.loans || []).forEach(l => {
+      const k = l.className || 'Sem Turma';
+      classCounts[k] = (classCounts[k] || 0) + 1;
+    });
+    const sorted = Object.entries(classCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    if (!sorted.length) {
+      rankBox.innerHTML = '<p class="muted-hint">Nenhum empréstimo registrado até o momento.</p>';
+    } else {
+      rankBox.innerHTML = sorted.map(([clsName, qty], idx) => `
+        <div class="ranking-item">
+          <span><strong>#${idx + 1}</strong> ${escapeHtml(clsName)}</span>
+          <span class="badge badge-info">${qty} empréstimo(s)</span>
+        </div>
+      `).join('');
+    }
+  }
+}
+
+function renderSchoolsAdminTable() {
+  const tbody = document.getElementById('schoolsAdminTableBody');
+  if (!tbody) return;
+  const schools = (appState.schools || []).filter(s => s && !isFictitiousSchool(s));
+
+  if (!schools.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:18px;">Nenhuma Unidade Escolar cadastrada. Clique em "+ Cadastrar Nova Escola".</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = schools.map(sc => {
+    const isActive = sc.id === appState.activeSchoolId;
+    return `
+      <tr>
+        <td><strong>${escapeHtml(sc.name)}</strong> ${isActive ? '<span class="badge badge-success">Ativa</span>' : ''}</td>
+        <td>${escapeHtml(sc.cie || '-')}</td>
+        <td>${escapeHtml(sc.de || '-')}</td>
+        <td>${(sc.users || []).length} usuários • ${(sc.equipments || []).length} equip.</td>
+        <td>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${!isActive ? `<button type="button" class="btn btn-outline btn-xs" onclick="switchActiveSchoolAsSuperAdmin('${escapeHtml(sc.id)}')">Acessar</button>` : ''}
+            <button type="button" class="btn btn-secondary btn-xs" onclick="openNewSchoolModal('${escapeHtml(sc.id)}')">Editar</button>
+            <button type="button" class="btn btn-danger btn-xs" onclick="openDeleteSchoolModal('${escapeHtml(sc.id)}')">Excluir</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function populateSyncFields() {
+  const s = getSchool();
+  if (!s) return;
+
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.value = v || '';
+  };
+
+  setVal('cfgSchoolName', s.name);
+  setVal('cfgSchoolCie', s.cie);
+  setVal('cfgSchoolDe', s.de);
+  setVal('cfgSchoolCity', s.city);
+  setVal('cfgSchoolPhone', s.phone);
+  setVal('cfgSchoolEmail', s.schoolEmail);
+  setVal('cfgSchoolAddress', s.address);
+
+  const updatePreview = (imgId, dataUrl) => {
+    const img = document.getElementById(imgId);
+    if (!img) return;
+    if (dataUrl) {
+      img.src = dataUrl;
+      img.classList.remove('hidden');
+    } else {
+      img.src = '';
+      img.classList.add('hidden');
+    }
+  };
+  updatePreview('previewLogoSchool', s.logoDataUrl);
+  updatePreview('previewLogoSeduc', s.seducLogoDataUrl);
+  updatePreview('previewLogoSalaFuturo', s.salaFuturoLogoDataUrl);
+
+  setVal('cfgSupabaseUrl', appState.supabaseConfig?.url || '');
+  setVal('cfgSupabaseKey', appState.supabaseConfig?.anonKey || '');
+
+  renderSubjectsAndSlotsAdmin();
+}
+
+async function saveSchoolIdentityConfig() {
+  const s = getSchool();
+  if (!s || !s.id) return;
+
+  s.name = (document.getElementById('cfgSchoolName')?.value || '').trim() || s.name;
+  s.cie = (document.getElementById('cfgSchoolCie')?.value || '').trim();
+  s.de = (document.getElementById('cfgSchoolDe')?.value || '').trim();
+  s.city = (document.getElementById('cfgSchoolCity')?.value || '').trim();
+  s.phone = (document.getElementById('cfgSchoolPhone')?.value || '').trim();
+  s.schoolEmail = (document.getElementById('cfgSchoolEmail')?.value || '').trim();
+  s.address = (document.getElementById('cfgSchoolAddress')?.value || '').trim();
+
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('schools', [{
+      id: s.id,
+      name: s.name,
+      cie: s.cie,
+      de: serializeSchoolDe(s),
+      logo_data_url: s.logoDataUrl || ''
+    }]);
+  }
+  renderSchoolSelector();
+  notify('Identidade e dados da Unidade Escolar salvos!', 'success');
+}
+
+function handleSchoolImageUpload(event, fieldName) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    const s = getSchool();
+    if (!s || !s.id) return;
+    s[fieldName] = e.target.result;
+    saveStateLocalOnly();
+    populateSyncFields();
+    renderSchoolSelector();
+    if (hasSupabase()) {
+      await sbUpsert('schools', [{
+        id: s.id,
+        name: s.name,
+        cie: s.cie,
+        de: serializeSchoolDe(s),
+        logo_data_url: s.logoDataUrl || ''
+      }]);
+    }
+    notify('Imagem atualizada com sucesso!', 'success');
+  };
+  reader.readAsDataURL(file);
+}
+
+async function clearSchoolImage(fieldName) {
+  const s = getSchool();
+  if (!s || !s.id) return;
+  s[fieldName] = '';
+  saveStateLocalOnly();
+  populateSyncFields();
+  renderSchoolSelector();
+  if (hasSupabase()) {
+    await sbUpsert('schools', [{
+      id: s.id,
+      name: s.name,
+      cie: s.cie,
+      de: serializeSchoolDe(s),
+      logo_data_url: s.logoDataUrl || ''
+    }]);
+  }
+  notify('Imagem removida.', 'info');
+}
+
+function renderSubjectsAndSlotsAdmin() {
+  const s = getSchool();
+  if (!s) return;
+
+  const subjList = document.getElementById('subjectsTagsList');
+  if (subjList) {
+    subjList.innerHTML = (s.subjects || []).map((sub, idx) => `
+      <span class="tag-chip">
+        ${escapeHtml(sub)}
+        <button type="button" onclick="removeSchoolSubject(${idx})" title="Remover">×</button>
+      </span>
+    `).join('');
+  }
+
+  const slotList = document.getElementById('scheduleSlotsList');
+  if (slotList) {
+    slotList.innerHTML = (s.scheduleSlots || []).map((sl, idx) => `
+      <span class="tag-chip">
+        ${escapeHtml(sl.label)} (${escapeHtml(sl.period || '-')})
+        <button type="button" onclick="removeScheduleSlot(${idx})" title="Remover">×</button>
+      </span>
+    `).join('');
+  }
+}
+
+function addSchoolSubject() {
+  const s = getSchool();
+  const inp = document.getElementById('newSubjectInput');
+  const val = (inp?.value || '').trim();
+  if (!val || !s) return;
+  if (!Array.isArray(s.subjects)) s.subjects = [];
+  if (!s.subjects.includes(val)) {
+    s.subjects.push(val);
+    saveStateLocalOnly();
+    renderSubjectsAndSlotsAdmin();
+    refreshAllTablesAndViews();
+  }
+  inp.value = '';
+}
+
+function removeSchoolSubject(idx) {
+  const s = getSchool();
+  if (!s || !Array.isArray(s.subjects)) return;
+  s.subjects.splice(idx, 1);
+  saveStateLocalOnly();
+  renderSubjectsAndSlotsAdmin();
+  refreshAllTablesAndViews();
+}
+
+function addScheduleSlot() {
+  const s = getSchool();
+  const lblInp = document.getElementById('newSlotLabelInput');
+  const perSel = document.getElementById('newSlotPeriodSelect');
+  const label = (lblInp?.value || '').trim();
+  const period = perSel?.value || 'Manhã';
+  if (!label || !s) return;
+  if (!Array.isArray(s.scheduleSlots)) s.scheduleSlots = [];
+  s.scheduleSlots.push({ id: 'slot_' + Date.now(), label, period });
+  saveStateLocalOnly();
+  lblInp.value = '';
+  renderSubjectsAndSlotsAdmin();
+  refreshAllTablesAndViews();
+}
+
+function removeScheduleSlot(idx) {
+  const s = getSchool();
+  if (!s || !Array.isArray(s.scheduleSlots)) return;
+  s.scheduleSlots.splice(idx, 1);
+  saveStateLocalOnly();
+  renderSubjectsAndSlotsAdmin();
+  refreshAllTablesAndViews();
+}
+
+// ==================== GESTÃO DE USUÁRIOS DA ESCOLA ====================
+function renderUsersAdmin() {
+  const s = getSchool();
+  const tbody = document.getElementById('usersAdminTableBody');
+  if (!tbody || !s) return;
+
+  const users = s.users || [];
+  if (!users.length) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px;">Nenhum usuário cadastrado nesta escola.</td></tr>';
+    return;
+  }
+
+  const roleNames = {
+    master: '⭐ Master da Escola',
+    proati: '⭐ PROATI / Técnico',
+    diretor: 'Diretor(a)',
+    vice: 'Vice-Diretor(a)',
+    coordenador: 'Coordenador(a)',
+    professor: 'Professor(a)',
+    professor_eventual: 'Professor(a) Eventual',
+    gestao: 'Apoio Escolar'
+  };
+
+  tbody.innerHTML = users.map(u => {
+    const r = String(u.role || 'professor').toLowerCase();
+    const isAdminRole = ADMIN_ROLES.has(r);
+    let classesLabel = isAdminRole ? '<em>Acesso Total (Gestão)</em>' : '';
+    if (!isAdminRole) {
+      const ids = Array.isArray(u.allowedClassIds) ? u.allowedClassIds : [];
+      if (!ids.length) {
+        classesLabel = '<span style="color:#b45309;">Nenhuma turma vinculada</span>';
+      } else {
+        const names = (s.classes || []).filter(c => ids.includes(c.id)).map(c => c.name);
+        classesLabel = escapeHtml(names.join(', '));
+      }
+    }
+
+    const onVacation = typeof isUserOnScheduledVacation === 'function' && isUserOnScheduledVacation(u);
+    let statusHtml = u.blocked
+      ? '<span class="badge badge-danger">Bloqueado</span>'
+      : (onVacation
+        ? `<span class="badge badge-warning">🏖️ Em Férias (${formatDateBr(u.vacationStart)} a ${formatDateBr(u.vacationEnd)})</span>`
+        : '<span class="badge badge-success">Ativo</span>');
+
+    if (!onVacation && u.vacationStart && u.vacationEnd) {
+      statusHtml += `<br/><small class="muted-hint">Férias ag.: ${formatDateBr(u.vacationStart)} a ${formatDateBr(u.vacationEnd)}</small>`;
+    }
+
+    return `
+      <tr>
+        <td><strong>${escapeHtml(u.name)}</strong>${u.subject ? `<br/><small class="muted-hint">${escapeHtml(u.subject)}</small>` : ''}</td>
+        <td>${escapeHtml(u.email)}</td>
+        <td>${roleNames[r] || escapeHtml(u.role)}</td>
+        <td>${classesLabel}</td>
+        <td>${statusHtml}</td>
+        <td>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary btn-xs" onclick="openUserModal('${escapeHtml(u.id)}')">Editar</button>
+            <button type="button" class="btn btn-danger btn-xs" onclick="deleteUserAdmin('${escapeHtml(u.id)}')">Excluir</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+function openUserModal(userId = '') {
+  const s = getSchool();
+  if (!s) return;
+
+  const titleEl = document.getElementById('userModalTitle');
+  const editIdEl = document.getElementById('editUserIdInput');
+  const nameEl = document.getElementById('userNameInput');
+  const emailEl = document.getElementById('userEmailInput');
+  const roleEl = document.getElementById('userRoleSelect');
+  const subjEl = document.getElementById('userSubjectInput');
+  const pwdEl = document.getElementById('userPasswordInput');
+  const mustChk = document.getElementById('userMustChangePwdChk');
+  const blockChk = document.getElementById('userBlockedChk');
+  const vacStartEl = document.getElementById('userVacationStartInput');
+  const vacEndEl = document.getElementById('userVacationEndInput');
+  const classesContainer = document.getElementById('userAllowedClassesCheckboxes');
+
+  const existing = userId ? (s.users || []).find(u => u.id === userId) : null;
+  const selectedClassIds = new Set(existing && Array.isArray(existing.allowedClassIds) ? existing.allowedClassIds : []);
+
+  if (classesContainer) {
+    const classes = s.classes || [];
+    if (!classes.length) {
+      classesContainer.innerHTML = '<small class="muted-hint">Cadastre turmas na aba "Turmas & Alunos" para vincular aqui.</small>';
+    } else {
+      classesContainer.innerHTML = classes.map(c => `
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+          <input type="checkbox" class="user-class-chk" value="${escapeHtml(c.id)}" ${selectedClassIds.has(c.id) ? 'checked' : ''} />
+          ${escapeHtml(c.name)} (${escapeHtml(c.period || '-')})
+        </label>
+      `).join('');
+    }
+  }
+
+  if (existing) {
+    if (titleEl) titleEl.textContent = '✏️ Editar Usuário da Escola';
+    editIdEl.value = existing.id;
+    nameEl.value = existing.name || '';
+    emailEl.value = existing.email || '';
+    roleEl.value = existing.role || 'professor';
+    subjEl.value = existing.subject || '';
+    pwdEl.value = '';
+    mustChk.checked = !!existing.mustChangePassword;
+    blockChk.checked = !!existing.blocked;
+    vacStartEl.value = existing.vacationStart || '';
+    vacEndEl.value = existing.vacationEnd || '';
+  } else {
+    if (titleEl) titleEl.textContent = '👤 Cadastrar Novo Usuário';
+    editIdEl.value = '';
+    nameEl.value = '';
+    emailEl.value = '';
+    roleEl.value = 'professor';
+    subjEl.value = '';
+    pwdEl.value = '';
+    mustChk.checked = true;
+    blockChk.checked = false;
+    vacStartEl.value = '';
+    vacEndEl.value = '';
+  }
+
+  onUserRoleModalChange();
+  document.getElementById('userModal')?.classList.remove('hidden');
+}
+
+function onUserRoleModalChange() {
+  const role = (document.getElementById('userRoleSelect')?.value || 'professor').toLowerCase();
+  const box = document.getElementById('userAllowedClassesBox');
+  if (!box) return;
+  box.classList.toggle('hidden', ADMIN_ROLES.has(role));
+
+  // Se selecionar Professor Eventual e nenhuma turma estiver marcada, facilita marcando todas automaticamente
+  if (role === 'professor_eventual') {
+    const chks = document.querySelectorAll('.user-class-chk');
+    const anyChecked = Array.from(chks).some(c => c.checked);
+    if (!anyChecked) {
+      chks.forEach(c => { c.checked = true; });
+    }
+  }
+}
+
+async function saveUserAdmin() {
+  const s = getSchool();
+  if (!s || !s.id) return;
+
+  const editId = (document.getElementById('editUserIdInput')?.value || '').trim();
+  const name = (document.getElementById('userNameInput')?.value || '').trim();
+  const email = (document.getElementById('userEmailInput')?.value || '').trim().toLowerCase();
+  const role = (document.getElementById('userRoleSelect')?.value || 'professor').trim().toLowerCase();
+  const subject = (document.getElementById('userSubjectInput')?.value || '').trim();
+  const rawPwd = (document.getElementById('userPasswordInput')?.value || '').trim();
+  const mustChangePassword = !!document.getElementById('userMustChangePwdChk')?.checked;
+  const blocked = !!document.getElementById('userBlockedChk')?.checked;
+  const vacationStart = document.getElementById('userVacationStartInput')?.value || '';
+  const vacationEnd = document.getElementById('userVacationEndInput')?.value || '';
+
+  if (!name || !email) {
+    notify('Informe o nome completo e o e-mail institucional.', 'error');
+    return;
+  }
+  if ((vacationStart && !vacationEnd) || (!vacationStart && vacationEnd)) {
+    notify('Informe tanto a data de início quanto a data de término das férias programadas.', 'error');
+    return;
+  }
+
+  const allowedClassIds = Array.from(document.querySelectorAll('.user-class-chk:checked')).map(c => c.value);
+
+  if (editId) {
+    const target = (s.users || []).find(u => u.id === editId);
+    if (!target) return;
+    target.name = name;
+    target.email = email;
+    target.role = role;
+    target.subject = subject;
+    target.mustChangePassword = mustChangePassword;
+    target.blocked = blocked;
+    target.vacationStart = vacationStart;
+    target.vacationEnd = vacationEnd;
+    target.allowedClassIds = allowedClassIds;
+    if (rawPwd) {
+      target.password = await hashPasswordSha256(rawPwd);
+    }
+
+    saveStateLocalOnly();
+    if (hasSupabase()) {
+      await sbUpsert('users', [{
+        id: target.id,
+        school_id: s.id,
+        name: target.name,
+        email: target.email,
+        role: target.role,
+        password_hash: target.password || '',
+        must_change_password: !!target.mustChangePassword,
+        blocked: !!target.blocked,
+        allowed_class_ids: serializeUserAllowedClasses(target)
+      }]);
+    }
+    closeModal('userModal');
+    renderUsersAdmin();
+    refreshAllTablesAndViews();
+    notify('Usuário atualizado com sucesso!', 'success');
+    return;
+  }
+
+  const dup = (s.users || []).some(u => String(u.email || '').toLowerCase() === email);
+  if (dup) {
+    notify('Já existe um usuário cadastrado com este e-mail nesta escola.', 'error');
+    return;
+  }
+
+  const finalPwd = rawPwd ? await hashPasswordSha256(rawPwd) : await hashPasswordSha256('123456');
+  const newUser = {
+    id: 'usr_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    name,
+    email,
+    role,
+    subject,
+    password: finalPwd,
+    mustChangePassword,
+    blocked,
+    vacationStart,
+    vacationEnd,
+    allowedClassIds
+  };
+
+  s.users.push(newUser);
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbUpsert('users', [{
+      id: newUser.id,
+      school_id: s.id,
+      name: newUser.name,
+      email: newUser.email,
+      role: newUser.role,
+      password_hash: newUser.password,
+      must_change_password: !!newUser.mustChangePassword,
+      blocked: !!newUser.blocked,
+      allowed_class_ids: serializeUserAllowedClasses(newUser)
+    }]);
+  }
+  closeModal('userModal');
+  renderUsersAdmin();
+  refreshAllTablesAndViews();
+  notify('Novo usuário cadastrado com sucesso!', 'success');
+}
+
+async function deleteUserAdmin(userId) {
+  const s = getSchool();
+  if (!s) return;
+  const target = (s.users || []).find(u => u.id === userId);
+  if (!target) return;
+  if (appState.currentUser && target.id === appState.currentUser.id) {
+    notify('Você não pode excluir o próprio usuário logado.', 'warning');
+    return;
+  }
+  if (!confirm(`Deseja excluir o usuário "${target.name}"?`)) return;
+
+  s.users = (s.users || []).filter(u => u.id !== userId);
+  saveStateLocalOnly();
+  if (hasSupabase()) {
+    await sbDelete('users', `id=eq.${encodeURIComponent(userId)}`);
+  }
+  renderUsersAdmin();
+  notify('Usuário removido.', 'info');
+}
+
+// ==================== BACKUP JSON E BOOT DO SISTEMA ====================
+function exportFullBackupJson() {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    version: 'v51',
+    schools: appState.schools,
+    activeSchoolId: appState.activeSchoolId
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Backup_SIGE_Tech_v51_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  notify('Backup JSON exportado com sucesso!', 'success');
+}
+
+function handleImportBackupJson(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed || !Array.isArray(parsed.schools)) {
+        notify('Arquivo de backup inválido.', 'error');
+        return;
+      }
+      appState.schools = parsed.schools;
+      if (parsed.activeSchoolId) appState.activeSchoolId = parsed.activeSchoolId;
+      saveStateLocalOnly();
+      renderSchoolSelector();
+      refreshAllTablesAndViews();
+      notify('Backup restaurado com sucesso!', 'success');
+    } catch (err) {
+      notify('Erro ao ler arquivo JSON de backup.', 'error');
+    }
+  };
+  reader.readAsText(file);
+}
+
+window.addEventListener('DOMContentLoaded', async () => {
+  loadStateFromStorage();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  if (hasSupabase()) {
+    await syncFromSupabase(false);
+  }
+
+  const hasRecoveryToken = checkUrlForSupabaseRecoveryToken();
+  const sessionOk = restoreSession();
+
+  if (sessionOk && appState.currentUser) {
+    renderAuthenticatedWorkspace();
+  } else {
+    renderRoleSpecificLoginScreen();
+  }
+
+  if (hasRecoveryToken) {
+    document.getElementById('supabaseNewPasswordModal')?.classList.remove('hidden');
+  }
+});
