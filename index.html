@@ -1674,7 +1674,7 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <!-- Módulos de Serviço V46 -->
+ <!-- Módulos de Serviço V46 -->
   <script src="./service-db.js"></script>
   <script src="./service-auth.js"></script>
   <script src="./service-inventory.js"></script>
@@ -1685,30 +1685,73 @@
   <script src="./service-reports.js"></script>
 
   <script>
-    window.addEventListener('DOMContentLoaded', async () => {
-      loadState();
-      setLoanDefaultDate();
+    function fallbackPopulateLoginSelect() {
+      const sel = document.getElementById('loginSchoolSelect');
+      if (!sel || sel.options.length > 0) return;
 
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
-      }
-
-      const isRecoveryFlow = checkUrlForSupabaseRecoveryToken();
-      const restored = restoreSession();
-
-      if (restored && !isRecoveryFlow) {
-        renderAuthenticatedWorkspace();
-        if (hasSupabase()) {
-          syncFromSupabase(false);
+      let schools = [];
+      try {
+        const raw = localStorage.getItem('sigetech_state_v46') || localStorage.getItem('sigetech_state_v45') || localStorage.getItem('sigetech_state');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.schools)) schools = parsed.schools;
         }
+      } catch (e) {}
+
+      schools.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `${s.name} (CIE: ${s.cie || '-'})`;
+        sel.appendChild(opt);
+      });
+
+      const superOpt = document.createElement('option');
+      superOpt.value = '__SUPER_ADMIN__';
+      superOpt.textContent = '🛡️ Administrador Geral do Sistema (Super Admin)';
+      sel.appendChild(superOpt);
+
+      if (schools.length > 0) {
+        sel.value = schools[0].id;
+        const badge = document.getElementById('loginSchoolBadge');
+        if (badge) badge.textContent = `CIE: ${schools[0].cie || '-'} • ${schools[0].de || 'Rede Escolar'}`;
       } else {
-        renderRoleSpecificLoginScreen();
-        if (hasSupabase()) {
-          await syncFromSupabase(false);
-          renderLoginSchoolOptions();
+        sel.value = '__SUPER_ADMIN__';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        if (typeof loadState === 'function') loadState();
+        if (typeof setLoanDefaultDate === 'function') setLoanDefaultDate();
+
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
         }
+
+        const isRecoveryFlow = typeof checkUrlForSupabaseRecoveryToken === 'function'
+          ? checkUrlForSupabaseRecoveryToken()
+          : false;
+        const restored = typeof restoreSession === 'function' ? restoreSession() : false;
+
+        if (restored && !isRecoveryFlow && typeof renderAuthenticatedWorkspace === 'function') {
+          renderAuthenticatedWorkspace();
+          if (typeof hasSupabase === 'function' && hasSupabase()) {
+            syncFromSupabase(false);
+          }
+        } else {
+          if (typeof renderRoleSpecificLoginScreen === 'function') {
+            renderRoleSpecificLoginScreen();
+          }
+          if (typeof hasSupabase === 'function' && hasSupabase()) {
+            await syncFromSupabase(false);
+            if (typeof renderLoginSchoolOptions === 'function') renderLoginSchoolOptions();
+          }
+        }
+      } catch (err) {
+        console.error('Erro na inicialização:', err);
+      } finally {
+        fallbackPopulateLoginSelect();
       }
     });
   </script>
 </body>
-</html>
