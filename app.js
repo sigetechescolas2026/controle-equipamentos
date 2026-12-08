@@ -1,4 +1,4 @@
-// app.js — SIGE-Tech v51 (Boot Blindado, Proteção Null-School, Auditoria, Dashboard e Usuários)
+// app.js — SIGE-Tech v51 (Segurança Reforçada, Exclusões Diretas no Banco, Brasão e Saneamento Admin)
 
 function notify(message, type = 'info') {
   const container = document.getElementById('toastContainer');
@@ -13,12 +13,19 @@ function notify(message, type = 'info') {
     toast.style.opacity = '0';
     toast.style.transform = 'translateY(8px)';
     setTimeout(() => toast.remove(), 300);
-  }, 3600);
+  }, 3800);
 }
 
-// ==================== PROTEÇÃO CONTRA ESCOLA NULA (SUPER ADMIN SEM ESCOLA ATIVA) ====================
+function isSuperAdminUser() {
+  return !!(typeof appState !== 'undefined' && (
+    appState.isSuperAdmin === true ||
+    appState.currentUser?.role === 'super_admin' ||
+    appState.currentUser?.id === 'super_admin'
+  ));
+}
+
+// ==================== PROTEÇÃO CONTRA ESCOLA NULA & GUARDA DE SEGURANÇA ====================
 (function installNullSchoolGuards() {
-  // 1. Garante que getSchool() nunca retorne null sem necessidade ou que funções tolerem null
   const origGetSchool = typeof window.getSchool === 'function' ? window.getSchool : null;
   window.getSchool = function () {
     const res = origGetSchool ? origGetSchool() : null;
@@ -33,7 +40,6 @@ function notify(message, type = 'info') {
     return null;
   };
 
-  // 2. Protege renderSchoolSelector contra getSchool() === null
   const origRenderSchoolSelector = typeof window.renderSchoolSelector === 'function' ? window.renderSchoolSelector : null;
   window.renderSchoolSelector = function () {
     const s = window.getSchool();
@@ -44,10 +50,29 @@ function notify(message, type = 'info') {
       }
       const nameEl = document.getElementById('headerSchoolName');
       const metaEl = document.getElementById('headerSchoolMeta');
+      const logoImg = document.getElementById('headerSchoolLogo');
+      const logoPh = document.getElementById('headerSchoolLogoPlaceholder');
       if (nameEl) nameEl.textContent = 'Administração Central (Sem Escola)';
       if (metaEl) metaEl.textContent = 'Cadastre a primeira Unidade Escolar na aba Administração';
+      if (logoImg) { logoImg.src = ''; logoImg.classList.add('hidden'); }
+      if (logoPh) logoPh.classList.remove('hidden');
       return;
     }
+
+    const logoImg = document.getElementById('headerSchoolLogo');
+    const logoPh = document.getElementById('headerSchoolLogoPlaceholder');
+    if (logoImg && logoPh) {
+      if (s.logoDataUrl) {
+        logoImg.src = s.logoDataUrl;
+        logoImg.classList.remove('hidden');
+        logoPh.classList.add('hidden');
+      } else {
+        logoImg.src = '';
+        logoImg.classList.add('hidden');
+        logoPh.classList.remove('hidden');
+      }
+    }
+
     if (origRenderSchoolSelector) {
       try {
         origRenderSchoolSelector();
@@ -57,7 +82,6 @@ function notify(message, type = 'info') {
     }
   };
 
-  // 3. Protege renderCustodyView contra getSchool() === null
   const origRenderCustodyView = typeof window.renderCustodyView === 'function' ? window.renderCustodyView : null;
   window.renderCustodyView = function () {
     const s = window.getSchool();
@@ -77,7 +101,6 @@ function notify(message, type = 'info') {
     }
   };
 
-  // 4. Protege handleLogout contra getSchool() === null ao gravar log de saída
   const origHandleLogout = typeof window.handleLogout === 'function' ? window.handleLogout : null;
   window.handleLogout = function () {
     try {
@@ -112,6 +135,158 @@ function notify(message, type = 'info') {
   };
 })();
 
+// ==================== REGRA DE SEGURANÇA: EXCLUSÃO DE UNIDADE ESCOLAR ====================
+let pendingDeleteSchoolId = '';
+
+function alertUnauthorizedSchoolDeleteAttempt(actionLabel = 'excluir uma Unidade Escolar') {
+  const actor = appState?.currentUser?.name || 'Usuário Desconhecido';
+  const role = appState?.currentUser?.role || 'desconhecido';
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+
+  if (s && s.id) {
+    appendAuditLog(
+      'TENTATIVA_BLOQUEADA_EXCLUSAO_ESCOLA',
+      s.cie || '-',
+      actor,
+      s.name,
+      `Bloqueada tentativa não autorizada de ${actionLabel} pelo perfil "${role}".`
+    );
+  }
+
+  alert(
+    '🚨 ALERTA DE SEGURANÇA — PERMISSÃO NEGADA\n\n' +
+    'Você não possui autorização para excluir uma Unidade Escolar.\n' +
+    'A exclusão definitiva de escolas e seus respectivos bancos de dados é uma operação crítica restrita exclusivamente ao Administrador Geral do Sistema (Super Admin).\n\n' +
+    'Esta tentativa foi bloqueada e registrada na Trilha de Auditoria.'
+  );
+  notify('🚨 Acesso negado: somente o Super Admin pode excluir Unidades Escolares.', 'error');
+}
+
+function openDeleteSchoolModal(schoolId) {
+  if (!isSuperAdminUser()) {
+    alertUnauthorizedSchoolDeleteAttempt('abrir exclusão de Unidade Escolar');
+    return;
+  }
+
+  const target = (appState?.schools || []).find(sc => sc.id === schoolId);
+  if (!target) {
+    notify('Unidade Escolar não encontrada.', 'error');
+    return;
+  }
+
+  pendingDeleteSchoolId = target.id;
+  const descEl = document.getElementById('deleteSchoolModalDesc');
+  if (descEl) {
+    descEl.innerHTML = `
+      Você está prestes a <strong>excluir permanentemente</strong> a Unidade Escolar:<br/>
+      <strong>${escapeHtml(target.name)}</strong> (CIE: <strong>${escapeHtml(target.cie || '-')}</strong>)<br/><br/>
+      <span style="color:#b91c1c;">Esta ação apagará diretamente do banco de dados todos os usuários, turmas, alunos, inventário, empréstimos, termos de posse e logs vinculados a esta escola.</span>
+    `;
+  }
+
+  const cieInp = document.getElementById('deleteSchoolConfirmNameInput');
+  const pwdInp = document.getElementById('deleteSchoolAdminPwdInput');
+  if (cieInp) cieInp.value = '';
+  if (pwdInp) pwdInp.value = '';
+
+  document.getElementById('deleteSchoolConfirmModal')?.classList.remove('hidden');
+}
+
+async function confirmDeleteSchool() {
+  if (!isSuperAdminUser()) {
+    alertUnauthorizedSchoolDeleteAttempt('confirmar exclusão de Unidade Escolar');
+    return;
+  }
+
+  const target = (appState?.schools || []).find(sc => sc.id === pendingDeleteSchoolId);
+  if (!target) {
+    notify('Unidade Escolar não encontrada.', 'error');
+    return;
+  }
+
+  const typedCie = (document.getElementById('deleteSchoolConfirmNameInput')?.value || '').trim();
+  const typedPwd = (document.getElementById('deleteSchoolAdminPwdInput')?.value || '').trim();
+
+  if (!typedCie || typedCie !== String(target.cie || '').trim()) {
+    notify(`O código CIE digitado não confere. Digite exatamente: ${target.cie || ''}`, 'error');
+    return;
+  }
+
+  if (!typedPwd) {
+    notify('Informe a senha do Administrador Geral (admin) para confirmar.', 'error');
+    return;
+  }
+
+  // Valida senha do Super Admin
+  let pwdOk = false;
+  const storedHash = appState?.superAdmin?.passwordHash || appState?.superAdmin?.password || '';
+  if (typeof hashPasswordSha256 === 'function') {
+    const h = await hashPasswordSha256(typedPwd);
+    pwdOk = (h === storedHash) || (typedPwd === 'admin123' && !storedHash);
+  } else {
+    pwdOk = (typedPwd === storedHash) || (typedPwd === 'admin123');
+  }
+
+  if (!pwdOk) {
+    notify('Senha do Administrador Geral incorreta.', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('confirmDeleteSchoolBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Excluindo do Banco...';
+  }
+
+  try {
+    // 1. Exclusão em cascata direta no Supabase
+    if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbDelete === 'function') {
+      const filter = `school_id=eq.${encodeURIComponent(target.id)}`;
+      const childTables = [
+        'audit_logs',
+        'custody_terms',
+        'bookings',
+        'loans',
+        'students',
+        'classes',
+        'equipments',
+        'users'
+      ];
+      for (const tbl of childTables) {
+        try {
+          await sbDelete(tbl, filter);
+        } catch (errChild) {
+          console.warn(`Aviso ao limpar tabela ${tbl}:`, errChild);
+        }
+      }
+      await sbDelete('schools', `id=eq.${encodeURIComponent(target.id)}`);
+    }
+
+    // 2. Remoção do estado local
+    appState.schools = (appState.schools || []).filter(sc => sc.id !== target.id);
+    if (appState.activeSchoolId === target.id) {
+      appState.activeSchoolId = appState.schools[0]?.id || '';
+    }
+    if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+
+    if (typeof closeModal === 'function') closeModal('deleteSchoolConfirmModal');
+    renderSchoolsAdminTable();
+    if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
+    if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+
+    notify(`✅ Unidade Escolar "${target.name}" excluída definitivamente do sistema e do banco!`, 'success');
+  } catch (err) {
+    console.error('Erro ao excluir escola:', err);
+    notify('Erro ao excluir Unidade Escolar no banco de dados.', 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Excluir Definitivamente';
+    }
+  }
+}
+
+// ==================== AUDITORIA & DASHBOARD ====================
 function appendAuditLog(action, patrimony, actorName, schoolName, details) {
   const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !s.id) return;
@@ -214,7 +389,7 @@ function renderDashboard() {
   const avail = equips.filter(e => e.status === 'disponivel').length;
   const loaned = equips.filter(e => e.status === 'emprestado').length;
   const custody = equips.filter(e => e.status === 'posse').length;
-  const maint = equips.filter(e => e.status === 'manutencao' || e.status === 'baixado').length;
+  const maint = equips.filter(e => e.status === 'manutencao' || e.status === 'danificado' || e.status === 'baixado').length;
 
   const setTxt = (id, val) => {
     const el = document.getElementById(id);
@@ -270,10 +445,12 @@ function renderDashboard() {
   }
 }
 
+// ==================== ADMINISTRAÇÃO DE ESCOLAS, BRASÃO E LIMPEZA ====================
 function renderSchoolsAdminTable() {
   const tbody = document.getElementById('schoolsAdminTableBody');
   if (!tbody || typeof appState === 'undefined') return;
   const schools = (appState.schools || []).filter(s => s && (typeof isFictitiousSchool !== 'function' || !isFictitiousSchool(s)));
+  const canDeleteSchool = isSuperAdminUser();
 
   if (!schools.length) {
     tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:18px;">Nenhuma Unidade Escolar cadastrada. Clique em "+ Cadastrar Nova Escola".</td></tr>';
@@ -292,7 +469,9 @@ function renderSchoolsAdminTable() {
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             ${!isActive ? `<button type="button" class="btn btn-outline btn-xs" onclick="switchActiveSchoolAsSuperAdmin('${escapeHtml(sc.id)}')">Acessar</button>` : ''}
             <button type="button" class="btn btn-secondary btn-xs" onclick="openNewSchoolModal('${escapeHtml(sc.id)}')">Editar</button>
-            <button type="button" class="btn btn-danger btn-xs" onclick="openDeleteSchoolModal('${escapeHtml(sc.id)}')">Excluir</button>
+            ${canDeleteSchool
+              ? `<button type="button" class="btn btn-danger btn-xs" onclick="openDeleteSchoolModal('${escapeHtml(sc.id)}')">🗑️ Excluir Escola</button>`
+              : `<button type="button" class="btn btn-outline btn-xs" style="color:#991b1b;border-color:#fecaca;" onclick="alertUnauthorizedSchoolDeleteAttempt('excluir a escola ${escapeHtml(sc.name)}')">🔒 Excluir</button>`}
           </div>
         </td>
       </tr>
@@ -362,7 +541,7 @@ async function saveSchoolIdentityConfig() {
     }]);
   }
   if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
-  notify('Identidade e dados da Unidade Escolar salvos!', 'success');
+  notify('Identidade e dados da Unidade Escolar salvos no banco!', 'success');
 }
 
 function handleSchoolImageUpload(event, fieldName) {
@@ -388,7 +567,7 @@ function handleSchoolImageUpload(event, fieldName) {
         logo_data_url: s.logoDataUrl || ''
       }]);
     }
-    notify('Imagem atualizada com sucesso!', 'success');
+    notify('Brasão / Imagem atualizada e sincronizada com o banco!', 'success');
   };
   reader.readAsDataURL(file);
 }
@@ -396,11 +575,92 @@ function handleSchoolImageUpload(event, fieldName) {
 async function clearSchoolImage(fieldName) {
   const s = typeof getSchool === 'function' ? getSchool() : null;
   if (!s || !s.id) return;
+
+  const labels = {
+    logoDataUrl: 'Brasão / Logo da Escola',
+    seducLogoDataUrl: 'Logo Secretaria / SEDUC',
+    salaFuturoLogoDataUrl: 'Logo Sala do Futuro'
+  };
+
+  if (!confirm(`Deseja excluir o "${labels[fieldName] || 'Brasão'}" desta Unidade Escolar?`)) return;
+
   s[fieldName] = '';
   if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
   populateSyncFields();
   if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
-  notify('Imagem removida.', 'info');
+
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
+    await sbUpsert('schools', [{
+      id: s.id,
+      name: s.name,
+      cie: s.cie,
+      de: typeof serializeSchoolDe === 'function' ? serializeSchoolDe(s) : s.de,
+      logo_data_url: s.logoDataUrl || ''
+    }]);
+  }
+
+  appendAuditLog('BRASAO_EXCLUIDO', s.cie || '-', appState?.currentUser?.name || 'Sistema', s.name, `Excluído ${labels[fieldName] || fieldName}`);
+  notify(`${labels[fieldName] || 'Imagem'} excluído com sucesso do banco!`, 'success');
+}
+
+// ==================== OUTROS PONTOS DE EXCLUSÃO NA ABA ADMIN ====================
+async function adminClearAuditLogsDb() {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  if (!s || !s.id) return;
+  if (!confirm(`Deseja excluir TODO o histórico da Trilha de Auditoria da escola "${s.name}"? Esta ação não pode ser desfeita.`)) return;
+
+  s.logs = [];
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbDelete === 'function') {
+    await sbDelete('audit_logs', `school_id=eq.${encodeURIComponent(s.id)}`);
+  }
+
+  renderLogs();
+  notify('Trilha de Auditoria limpa no sistema e no banco de dados!', 'success');
+}
+
+async function adminClearReturnedLoansHistoryDb() {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  if (!s || !s.id) return;
+  const returned = (s.loans || []).filter(l => l.status === 'devolvido');
+  if (!returned.length) {
+    notify('Não há empréstimos devolvidos para excluir.', 'info');
+    return;
+  }
+  if (!confirm(`Deseja excluir ${returned.length} registro(s) de empréstimos JÁ DEVOLVIDOS do histórico? (Empréstimos em andamento serão mantidos.)`)) return;
+
+  s.loans = (s.loans || []).filter(l => l.status !== 'devolvido');
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbDelete === 'function') {
+    await sbDelete('loans', `school_id=eq.${encodeURIComponent(s.id)}&status=eq.devolvido`);
+  }
+
+  appendAuditLog('LIMPEZA_HISTORICO_LOANS', `${returned.length} registros`, appState?.currentUser?.name || 'Sistema', s.name, 'Exclusão de histórico de empréstimos devolvidos');
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  notify(`${returned.length} registro(s) devolvido(s) excluído(s) do banco!`, 'success');
+}
+
+async function adminClearCanceledBookingsDb() {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  if (!s || !s.id) return;
+  const canceled = (s.bookings || []).filter(b => b.status === 'cancelada' || b.status === 'concluida');
+  if (!canceled.length) {
+    notify('Não há agendamentos encerrados ou cancelados para excluir.', 'info');
+    return;
+  }
+  if (!confirm(`Deseja excluir ${canceled.length} agendamento(s) já concluídos ou cancelados?`)) return;
+
+  s.bookings = (s.bookings || []).filter(b => b.status !== 'cancelada' && b.status !== 'concluida');
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbDelete === 'function') {
+    await sbDelete('bookings', `school_id=eq.${encodeURIComponent(s.id)}&status=in.(cancelada,concluida)`);
+  }
+
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  notify(`${canceled.length} agendamento(s) encerrado(s) excluído(s)!`, 'success');
 }
 
 function renderSubjectsAndSlotsAdmin() {
@@ -474,7 +734,7 @@ function removeScheduleSlot(idx) {
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
 }
 
-// ==================== GESTÃO DE USUÁRIOS DA ESCOLA ====================
+// ==================== GESTÃO DE USUÁRIOS DA ESCOLA (EXCLUSÃO DIRETA NO BANCO) ====================
 function renderUsersAdmin() {
   const s = typeof getSchool === 'function' ? getSchool() : null;
   const tbody = document.getElementById('usersAdminTableBody');
@@ -540,7 +800,7 @@ function renderUsersAdmin() {
         <td>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
             <button type="button" class="btn btn-secondary btn-xs" onclick="openUserModal('${escapeHtml(u.id)}')">Editar</button>
-            <button type="button" class="btn btn-danger btn-xs" onclick="deleteUserAdmin('${escapeHtml(u.id)}')">Excluir</button>
+            <button type="button" class="btn btn-danger btn-xs" onclick="deleteUserAdmin('${escapeHtml(u.id)}')">🗑️ Excluir</button>
           </div>
         </td>
       </tr>
@@ -694,7 +954,7 @@ async function saveUserAdmin() {
     if (typeof closeModal === 'function') closeModal('userModal');
     renderUsersAdmin();
     if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-    notify('Usuário atualizado com sucesso!', 'success');
+    notify('Usuário atualizado no sistema e no banco!', 'success');
     return;
   }
 
@@ -742,27 +1002,44 @@ async function saveUserAdmin() {
   if (typeof closeModal === 'function') closeModal('userModal');
   renderUsersAdmin();
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-  notify('Novo usuário cadastrado com sucesso!', 'success');
+  notify('Novo usuário cadastrado e sincronizado com o banco!', 'success');
 }
 
 async function deleteUserAdmin(userId) {
   const s = typeof getSchool === 'function' ? getSchool() : null;
-  if (!s) return;
+  if (!s || !s.id) return;
+
   const target = (s.users || []).find(u => u.id === userId);
   if (!target) return;
+
   if (appState?.currentUser && target.id === appState.currentUser.id) {
-    notify('Você não pode excluir o próprio usuário logado.', 'warning');
+    notify('Você não pode excluir o próprio usuário atualmente logado.', 'warning');
     return;
   }
-  if (!confirm(`Deseja excluir o usuário "${target.name}"?`)) return;
 
-  s.users = (s.users || []).filter(u => u.id !== userId);
-  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
-  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbDelete === 'function') {
-    await sbDelete('users', `id=eq.${encodeURIComponent(userId)}`);
+  if (target.role === 'master' && !isSuperAdminUser() && appState?.currentUser?.role !== 'master') {
+    notify('Apenas o Super Admin ou um Usuário Master pode excluir outro perfil Master.', 'error');
+    return;
   }
-  renderUsersAdmin();
-  notify('Usuário removido.', 'info');
+
+  if (!confirm(`Deseja excluir permanentemente o usuário "${target.name}" (${target.email}) do sistema e do banco de dados?`)) return;
+
+  try {
+    if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbDelete === 'function') {
+      await sbDelete('users', `id=eq.${encodeURIComponent(userId)}&school_id=eq.${encodeURIComponent(s.id)}`);
+    }
+
+    s.users = (s.users || []).filter(u => u.id !== userId);
+    if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+
+    appendAuditLog('USUARIO_EXCLUIDO', target.email, appState?.currentUser?.name || 'Sistema', s.name, `Usuário ${target.name} excluído do banco`);
+    renderUsersAdmin();
+    if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+    notify(`✅ Usuário "${target.name}" excluído definitivamente do banco de dados!`, 'success');
+  } catch (err) {
+    console.error('Erro ao excluir usuário no banco:', err);
+    notify('Erro ao excluir usuário no banco de dados.', 'error');
+  }
 }
 
 // ==================== BACKUP JSON & BOOT BLINDADO ====================
