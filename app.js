@@ -1,4 +1,4 @@
-// app.js — SIGE-Tech v51 (Boot Blindado, Auditoria, Dashboard, Usuários e Configurações)
+// app.js — SIGE-Tech v51 (Boot Blindado, Proteção Null-School, Auditoria, Dashboard e Usuários)
 
 function notify(message, type = 'info') {
   const container = document.getElementById('toastContainer');
@@ -15,6 +15,102 @@ function notify(message, type = 'info') {
     setTimeout(() => toast.remove(), 300);
   }, 3600);
 }
+
+// ==================== PROTEÇÃO CONTRA ESCOLA NULA (SUPER ADMIN SEM ESCOLA ATIVA) ====================
+(function installNullSchoolGuards() {
+  // 1. Garante que getSchool() nunca retorne null sem necessidade ou que funções tolerem null
+  const origGetSchool = typeof window.getSchool === 'function' ? window.getSchool : null;
+  window.getSchool = function () {
+    const res = origGetSchool ? origGetSchool() : null;
+    if (res) return res;
+    if (typeof appState !== 'undefined' && Array.isArray(appState.schools)) {
+      const valid = appState.schools.filter(s => s && (typeof isFictitiousSchool !== 'function' || !isFictitiousSchool(s)));
+      if (valid.length > 0) {
+        appState.activeSchoolId = valid[0].id;
+        return valid[0];
+      }
+    }
+    return null;
+  };
+
+  // 2. Protege renderSchoolSelector contra getSchool() === null
+  const origRenderSchoolSelector = typeof window.renderSchoolSelector === 'function' ? window.renderSchoolSelector : null;
+  window.renderSchoolSelector = function () {
+    const s = window.getSchool();
+    if (!s) {
+      const sel = document.getElementById('schoolSelector');
+      if (sel) {
+        sel.innerHTML = '<option value="">Nenhuma Unidade Escolar Cadastrada</option>';
+      }
+      const nameEl = document.getElementById('headerSchoolName');
+      const metaEl = document.getElementById('headerSchoolMeta');
+      if (nameEl) nameEl.textContent = 'Administração Central (Sem Escola)';
+      if (metaEl) metaEl.textContent = 'Cadastre a primeira Unidade Escolar na aba Administração';
+      return;
+    }
+    if (origRenderSchoolSelector) {
+      try {
+        origRenderSchoolSelector();
+      } catch (e) {
+        console.warn('Aviso em renderSchoolSelector:', e);
+      }
+    }
+  };
+
+  // 3. Protege renderCustodyView contra getSchool() === null
+  const origRenderCustodyView = typeof window.renderCustodyView === 'function' ? window.renderCustodyView : null;
+  window.renderCustodyView = function () {
+    const s = window.getSchool();
+    if (!s) {
+      const tbody = document.getElementById('custodyTableBody');
+      if (tbody) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">Cadastre ou selecione uma Unidade Escolar para gerenciar termos de posse.</td></tr>';
+      }
+      return;
+    }
+    if (origRenderCustodyView) {
+      try {
+        origRenderCustodyView();
+      } catch (e) {
+        console.warn('Aviso em renderCustodyView:', e);
+      }
+    }
+  };
+
+  // 4. Protege handleLogout contra getSchool() === null ao gravar log de saída
+  const origHandleLogout = typeof window.handleLogout === 'function' ? window.handleLogout : null;
+  window.handleLogout = function () {
+    try {
+      const s = window.getSchool();
+      if (s && s.id && typeof appendAuditLog === 'function' && typeof appState !== 'undefined' && appState.currentUser) {
+        appendAuditLog('LOGOUT', '-', appState.currentUser.name, s.name, 'Saída do sistema');
+      }
+    } catch (_) {}
+
+    if (typeof appState !== 'undefined') {
+      appState.currentUser = null;
+      appState.isSuperAdmin = false;
+    }
+    try {
+      sessionStorage.removeItem('sige_tech_session');
+      localStorage.removeItem('sige_tech_session');
+    } catch (_) {}
+
+    document.getElementById('appWrapper')?.classList.add('hidden');
+    document.getElementById('loginScreen')?.classList.remove('hidden');
+
+    if (typeof renderRoleSpecificLoginScreen === 'function') {
+      try {
+        renderRoleSpecificLoginScreen();
+      } catch (_) {}
+    } else if (origHandleLogout) {
+      try {
+        origHandleLogout();
+      } catch (_) {}
+    }
+    notify('Sessão encerrada com segurança.', 'info');
+  };
+})();
 
 function appendAuditLog(action, patrimony, actorName, schoolName, details) {
   const s = typeof getSchool === 'function' ? getSchool() : null;
@@ -53,7 +149,11 @@ function appendAuditLog(action, patrimony, actorName, schoolName, details) {
 function renderLogs() {
   const s = typeof getSchool === 'function' ? getSchool() : null;
   const tbody = document.getElementById('logsTableBody');
-  if (!tbody || !s) return;
+  if (!tbody) return;
+  if (!s) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">Nenhuma Unidade Escolar selecionada.</td></tr>';
+    return;
+  }
 
   const q = (document.getElementById('logsSearchInput')?.value || '').trim().toLowerCase();
   let logs = Array.isArray(s.logs) ? [...s.logs] : [];
@@ -109,9 +209,7 @@ function exportLogsCsv() {
 
 function renderDashboard() {
   const s = typeof getSchool === 'function' ? getSchool() : null;
-  if (!s) return;
-
-  const equips = s.equipments || [];
+  const equips = s ? (s.equipments || []) : [];
   const total = equips.length;
   const avail = equips.filter(e => e.status === 'disponivel').length;
   const loaned = equips.filter(e => e.status === 'emprestado').length;
@@ -154,7 +252,7 @@ function renderDashboard() {
   const rankBox = document.getElementById('dashboardTopClassesList');
   if (rankBox) {
     const classCounts = {};
-    (s.loans || []).forEach(l => {
+    (s?.loans || []).forEach(l => {
       const k = l.className || 'Sem Turma';
       classCounts[k] = (classCounts[k] || 0) + 1;
     });
@@ -204,20 +302,18 @@ function renderSchoolsAdminTable() {
 
 function populateSyncFields() {
   const s = typeof getSchool === 'function' ? getSchool() : null;
-  if (!s) return;
-
   const setVal = (id, v) => {
     const el = document.getElementById(id);
     if (el) el.value = v || '';
   };
 
-  setVal('cfgSchoolName', s.name);
-  setVal('cfgSchoolCie', s.cie);
-  setVal('cfgSchoolDe', s.de);
-  setVal('cfgSchoolCity', s.city);
-  setVal('cfgSchoolPhone', s.phone);
-  setVal('cfgSchoolEmail', s.schoolEmail);
-  setVal('cfgSchoolAddress', s.address);
+  setVal('cfgSchoolName', s?.name || '');
+  setVal('cfgSchoolCie', s?.cie || '');
+  setVal('cfgSchoolDe', s?.de || '');
+  setVal('cfgSchoolCity', s?.city || '');
+  setVal('cfgSchoolPhone', s?.phone || '');
+  setVal('cfgSchoolEmail', s?.schoolEmail || '');
+  setVal('cfgSchoolAddress', s?.address || '');
 
   const updatePreview = (imgId, dataUrl) => {
     const img = document.getElementById(imgId);
@@ -230,9 +326,9 @@ function populateSyncFields() {
       img.classList.add('hidden');
     }
   };
-  updatePreview('previewLogoSchool', s.logoDataUrl);
-  updatePreview('previewLogoSeduc', s.seducLogoDataUrl);
-  updatePreview('previewLogoSalaFuturo', s.salaFuturoLogoDataUrl);
+  updatePreview('previewLogoSchool', s?.logoDataUrl);
+  updatePreview('previewLogoSeduc', s?.seducLogoDataUrl);
+  updatePreview('previewLogoSalaFuturo', s?.salaFuturoLogoDataUrl);
 
   setVal('cfgSupabaseUrl', appState?.supabaseConfig?.url || '');
   setVal('cfgSupabaseKey', appState?.supabaseConfig?.anonKey || '');
@@ -242,7 +338,10 @@ function populateSyncFields() {
 
 async function saveSchoolIdentityConfig() {
   const s = typeof getSchool === 'function' ? getSchool() : null;
-  if (!s || !s.id) return;
+  if (!s || !s.id) {
+    notify('Cadastre ou selecione uma Unidade Escolar antes de salvar.', 'warning');
+    return;
+  }
 
   s.name = (document.getElementById('cfgSchoolName')?.value || '').trim() || s.name;
   s.cie = (document.getElementById('cfgSchoolCie')?.value || '').trim();
@@ -269,10 +368,13 @@ async function saveSchoolIdentityConfig() {
 function handleSchoolImageUpload(event, fieldName) {
   const file = event.target.files?.[0];
   if (!file) return;
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  if (!s || !s.id) {
+    notify('Cadastre uma Unidade Escolar primeiro.', 'warning');
+    return;
+  }
   const reader = new FileReader();
   reader.onload = async (e) => {
-    const s = typeof getSchool === 'function' ? getSchool() : null;
-    if (!s || !s.id) return;
     s[fieldName] = e.target.result;
     if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
     populateSyncFields();
@@ -298,25 +400,14 @@ async function clearSchoolImage(fieldName) {
   if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
   populateSyncFields();
   if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
-  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
-    await sbUpsert('schools', [{
-      id: s.id,
-      name: s.name,
-      cie: s.cie,
-      de: typeof serializeSchoolDe === 'function' ? serializeSchoolDe(s) : s.de,
-      logo_data_url: s.logoDataUrl || ''
-    }]);
-  }
   notify('Imagem removida.', 'info');
 }
 
 function renderSubjectsAndSlotsAdmin() {
   const s = typeof getSchool === 'function' ? getSchool() : null;
-  if (!s) return;
-
   const subjList = document.getElementById('subjectsTagsList');
   if (subjList) {
-    subjList.innerHTML = (s.subjects || []).map((sub, idx) => `
+    subjList.innerHTML = (s?.subjects || []).map((sub, idx) => `
       <span class="tag-chip">
         ${escapeHtml(sub)}
         <button type="button" onclick="removeSchoolSubject(${idx})" title="Remover">×</button>
@@ -326,7 +417,7 @@ function renderSubjectsAndSlotsAdmin() {
 
   const slotList = document.getElementById('scheduleSlotsList');
   if (slotList) {
-    slotList.innerHTML = (s.scheduleSlots || []).map((sl, idx) => `
+    slotList.innerHTML = (s?.scheduleSlots || []).map((sl, idx) => `
       <span class="tag-chip">
         ${escapeHtml(sl.label)} (${escapeHtml(sl.period || '-')})
         <button type="button" onclick="removeScheduleSlot(${idx})" title="Remover">×</button>
@@ -387,7 +478,11 @@ function removeScheduleSlot(idx) {
 function renderUsersAdmin() {
   const s = typeof getSchool === 'function' ? getSchool() : null;
   const tbody = document.getElementById('usersAdminTableBody');
-  if (!tbody || !s) return;
+  if (!tbody) return;
+  if (!s) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:18px;">Cadastre uma Unidade Escolar acima para gerenciar usuários.</td></tr>';
+    return;
+  }
 
   const users = s.users || [];
   if (!users.length) {
@@ -455,7 +550,10 @@ function renderUsersAdmin() {
 
 function openUserModal(userId = '') {
   const s = typeof getSchool === 'function' ? getSchool() : null;
-  if (!s) return;
+  if (!s) {
+    notify('Cadastre uma Unidade Escolar primeiro.', 'warning');
+    return;
+  }
 
   const titleEl = document.getElementById('userModalTitle');
   const editIdEl = document.getElementById('editUserIdInput');
