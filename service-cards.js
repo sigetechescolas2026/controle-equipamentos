@@ -1,91 +1,124 @@
-let pendingSinglePhotoRaKey = '';
+// service-cards.js — SIGE-Tech v51 (Carteirinhas Estudantis QR + Exclusão Individual e em Lote de Fotos)
 
-function buildStudentQrSvg(payloadText, sizePx = 72) {
-  const txt = String(payloadText || 'SIGE-TECH').trim();
-  const N = 21;
-  const grid = Array.from({ length: N }, () => Array(N).fill(0));
-  const reserved = Array.from({ length: N }, () => Array(N).fill(false));
+function renderStudentCardsView() {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const classSel = document.getElementById('cardsClassFilter');
+  const grid = document.getElementById('studentCardsPreviewGrid');
+  if (!grid || !s) return;
 
-  function placeFinder(r0, c0) {
-    for (let r = -1; r <= 7; r++) {
-      for (let c = -1; c <= 7; c++) {
-        const rr = r0 + r, cc = c0 + c;
-        if (rr < 0 || rr >= N || cc < 0 || cc >= N) continue;
-        reserved[rr][cc] = true;
-        const isBorder = r === 0 || r === 6 || c === 0 || c === 6;
-        const isCenter = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        const isQuiet = r === -1 || r === 7 || c === -1 || c === 7;
-        grid[rr][cc] = (!isQuiet && (isBorder || isCenter)) ? 1 : 0;
-      }
-    }
-  }
-  placeFinder(0, 0);
-  placeFinder(0, N - 7);
-  placeFinder(N - 7, 0);
+  const allowedClasses = typeof getAllowedClassesForCurrentUser === 'function'
+    ? getAllowedClassesForCurrentUser()
+    : (s.classes || []);
 
-  for (let i = 8; i < N - 8; i++) {
-    reserved[6][i] = true;
-    reserved[i][6] = true;
-    grid[6][i] = i % 2 === 0 ? 1 : 0;
-    grid[i][6] = i % 2 === 0 ? 1 : 0;
-  }
-
-  let hash = 2166136261;
-  for (let i = 0; i < txt.length; i++) {
-    hash ^= txt.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  let bitIdx = 0;
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      if (reserved[r][c]) continue;
-      const charCode = txt.charCodeAt(bitIdx % txt.length) || 65;
-      grid[r][c] = ((hash >>> (bitIdx % 24)) ^ (charCode * (r + 3) + c * 17)) & 1;
-      bitIdx++;
+  if (classSel) {
+    const prev = classSel.value;
+    classSel.innerHTML = '<option value="">-- Selecione a Turma --</option>' +
+      allowedClasses.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.period || '-')})</option>`).join('');
+    if (prev && allowedClasses.some(c => c.id === prev)) {
+      classSel.value = prev;
+    } else if (allowedClasses.length > 0 && !prev) {
+      classSel.value = allowedClasses[0].id;
     }
   }
 
-  let rects = '';
-  for (let r = 0; r < N; r++) {
-    for (let c = 0; c < N; c++) {
-      if (grid[r][c]) rects += `<rect x="${c + 1}" y="${r + 1}" width="1" height="1" fill="#0f172a"/>`;
-    }
+  const selectedClassId = classSel?.value || '';
+  const search = (document.getElementById('cardsStudentSearch')?.value || '').trim().toLowerCase();
+  const includeLogo = !!document.getElementById('cardsIncludeSchoolLogoChk')?.checked;
+
+  if (!selectedClassId) {
+    grid.innerHTML = '<p class="muted-hint">Selecione uma turma acima para visualizar e gerenciar as carteirinhas estudantis.</p>';
+    return;
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 ${N + 2} ${N + 2}" shape-rendering="crispEdges" style="background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:2px;">
-    <rect x="0" y="0" width="${N + 2}" height="${N + 2}" fill="#ffffff"/>
-    ${rects}
-  </svg>`;
+  const cls = (s.classes || []).find(c => c.id === selectedClassId);
+  if (!cls) return;
+
+  let students = (cls.students || []).map((st, idx) => ({ ...st, callNumber: idx + 1 }));
+  if (search) {
+    students = students.filter(st =>
+      String(st.name || '').toLowerCase().includes(search) ||
+      String(st.ra || '').toLowerCase().includes(search)
+    );
+  }
+
+  if (!students.length) {
+    grid.innerHTML = '<p class="muted-hint">Nenhum aluno encontrado nesta turma.</p>';
+    return;
+  }
+
+  const isAdmin = typeof isCurrentUserSchoolAdmin === 'function' ? isCurrentUserSchoolAdmin() : true;
+
+  grid.innerHTML = students.map(st => {
+    const qrText = encodeURIComponent(st.ra || st.id || st.name);
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${qrText}`;
+    const hasPhoto = !!(st.photoDataUrl && st.photoDataUrl.trim());
+
+    return `
+      <div class="student-card-preview" style="border:1.5px solid #092544;border-radius:10px;padding:12px;background:#fff;display:flex;flex-direction:column;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;border-bottom:2px solid #f59e0b;padding-bottom:6px;margin-bottom:8px;">
+          ${includeLogo && s.logoDataUrl ? `<img src="${s.logoDataUrl}" alt="Brasão" style="width:28px;height:28px;object-fit:contain;" />` : '<span>🏫</span>'}
+          <div style="overflow:hidden;">
+            <strong style="display:block;font-size:11px;color:#092544;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.name)}</strong>
+            <small style="font-size:10px;color:#475569;">CIE: ${escapeHtml(s.cie || '-')} • Carteirinha Tech</small>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div style="width:54px;height:68px;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;background:#f8fafc;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            ${hasPhoto
+              ? `<img src="${st.photoDataUrl}" alt="Foto" style="width:100%;height:100%;object-fit:cover;" />`
+              : `<span style="font-size:22px;color:#94a3b8;">👤</span>`}
+          </div>
+
+          <div style="flex:1;min-width:0;">
+            <strong style="display:block;font-size:12px;color:#0f172a;line-height:1.25;">${escapeHtml(st.name)}</strong>
+            <span style="display:block;font-size:11px;color:#334155;margin-top:3px;">Turma: <strong>${escapeHtml(cls.name)}</strong></span>
+            <span style="display:block;font-size:11px;color:#334155;">Nº Chamada: <strong>${st.callNumber}</strong></span>
+            <span style="display:block;font-size:11px;color:#0d3b6e;font-weight:700;">RA: ${escapeHtml(st.ra || '-')}</span>
+          </div>
+
+          <img src="${qrUrl}" alt="QR Code" style="width:62px;height:62px;border:1px solid #e2e8f0;padding:2px;border-radius:4px;flex-shrink:0;" />
+        </div>
+
+        ${isAdmin ? `
+          <div style="display:flex;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed #e2e8f0;">
+            <label class="btn btn-outline btn-xs" style="flex:1;margin:0;cursor:pointer;">
+              📷 ${hasPhoto ? 'Trocar Foto' : 'Adicionar Foto'}
+              <input type="file" accept="image/*" class="hidden" onchange="uploadSingleStudentCardPhoto(event, '${escapeHtml(cls.id)}', '${escapeHtml(st.id)}')" />
+            </label>
+            ${hasPhoto ? `
+              <button type="button" class="btn btn-danger btn-xs" onclick="deleteSingleStudentCardPhoto('${escapeHtml(cls.id)}', '${escapeHtml(st.id)}')" title="Excluir foto desta carteirinha">
+                🗑️ Excluir Foto
+              </button>
+            ` : ''}
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }).join('');
 }
 
-function normalizeRaKey(raOrName) {
-  return String(raOrName || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-}
-
-function getStudentPhotoUrl(school, st) {
-  const photos = school?.studentPhotos || {};
-  const k1 = normalizeRaKey(st.ra);
-  const k2 = normalizeRaKey(st.name);
-  return (k1 && photos[k1]) || (k2 && photos[k2]) || '';
-}
-
-function compressImageToDataUrl(file, maxW = 240, maxH = 300) {
+function compressImageToDataUrl(file, maxSize = 240, quality = 0.78) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = e => {
+    reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        let w = img.width, h = img.height;
-        const ratio = Math.min(maxW / w, maxH / h, 1);
-        w = Math.round(w * ratio);
-        h = Math.round(h * ratio);
+        let w = img.width;
+        let h = img.height;
+        if (w > h && w > maxSize) {
+          h = Math.round((h * maxSize) / w);
+          w = maxSize;
+        } else if (h > maxSize) {
+          w = Math.round((w * maxSize) / h);
+          h = maxSize;
+        }
         canvas.width = w;
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.82));
+        resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.onerror = reject;
       img.src = e.target.result;
@@ -95,303 +128,207 @@ function compressImageToDataUrl(file, maxW = 240, maxH = 300) {
   });
 }
 
-async function handleBatchStudentPhotosFolder(event) {
-  const files = Array.from(event.target?.files || []).filter(f => f.type.startsWith('image/'));
-  if (!files.length) return;
-  const s = getSchool();
-  if (!s.studentPhotos) s.studentPhotos = {};
+async function uploadSingleStudentCardPhoto(event, classId, studentId) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  if (!s || !s.id) return;
 
-  let matched = 0;
-  const allStudents = (s.classes || []).flatMap(c => c.students || []);
-
-  for (const file of files) {
-    const baseName = file.name.replace(/\.[^.]+$/, '');
-    const fileKey = normalizeRaKey(baseName);
-    if (!fileKey) continue;
-
-    const foundSt = allStudents.find(st => {
-      const raK = normalizeRaKey(st.ra);
-      return raK && (fileKey === raK || fileKey.includes(raK) || raK.includes(fileKey));
-    });
-
-    const targetKey = foundSt ? normalizeRaKey(foundSt.ra) : fileKey;
-    s.studentPhotos[targetKey] = await compressImageToDataUrl(file);
-    matched++;
-  }
-
-  saveStateLocalOnly();
-  event.target.value = '';
-  renderStudentCardsPreview();
-  notify(`${matched} foto(s) vinculada(s) pelo número de RA!`, 'success');
-}
-
-function triggerSingleStudentPhotoUpload(raKey = '') {
-  pendingSinglePhotoRaKey = raKey;
-  if (!pendingSinglePhotoRaKey) {
-    const typedRa = prompt('Informe o número do RA do estudante para vincular a foto:');
-    if (!typedRa) return;
-    pendingSinglePhotoRaKey = normalizeRaKey(typedRa);
-  }
-  document.getElementById('singleStudentPhotoInput')?.click();
-}
-
-async function handleSingleStudentPhotoSelected(event) {
-  const file = event.target?.files?.[0];
-  if (!file || !pendingSinglePhotoRaKey) return;
-  const s = getSchool();
-  if (!s.studentPhotos) s.studentPhotos = {};
-  s.studentPhotos[pendingSinglePhotoRaKey] = await compressImageToDataUrl(file);
-  pendingSinglePhotoRaKey = '';
-  event.target.value = '';
-  saveStateLocalOnly();
-  renderStudentCardsPreview();
-  notify('Foto do estudante atualizada na carteirinha!', 'success');
-}
-
-function clearAllStudentPhotos() {
-  if (!confirm('Remover todas as fotos de estudantes carregadas neste navegador?')) return;
-  const s = getSchool();
-  s.studentPhotos = {};
-  saveStateLocalOnly();
-  renderStudentCardsPreview();
-  notify('Fotos de estudantes removidas.', 'info');
-}
-
-function removeSchoolBrandLogo(type) {
-  const s = getSchool();
-  if (type === 'school') s.logoDataUrl = '';
-  if (type === 'seduc') s.seducLogoDataUrl = '';
-  if (type === 'salafuturo') s.salaFuturoLogoDataUrl = '';
-  saveStateLocalOnly();
-  if (typeof renderSchoolSelector === 'function') renderSchoolSelector();
-  renderStudentCardsPreview();
-  notify('Logotipo removido.', 'info');
-}
-
-function getFilteredStudentsForCards() {
-  const classId = document.getElementById('cardClassSelect')?.value || 'ALL';
-  const searchTxt = (document.getElementById('cardSearchInput')?.value || '').trim().toLowerCase();
-  const allowedClasses = getAllowedClassesForCurrentUser();
-
-  const targetClasses = classId === 'ALL'
-    ? allowedClasses
-    : allowedClasses.filter(c => c.id === classId);
-
-  const items = [];
-  targetClasses.forEach(cls => {
-    const sortedSt = [...(cls.students || [])].sort((a, b) => (Number(a.callNum) || 999) - (Number(b.callNum) || 999));
-    sortedSt.forEach(st => {
-      if (searchTxt) {
-        const hay = `${st.name} ${st.ra} ${st.callNum} ${cls.name}`.toLowerCase();
-        if (!hay.includes(searchTxt)) return;
-      }
-      items.push({ cls, st });
-    });
-  });
-  return items;
-}
-
-function renderStudentCardsView() {
-  const classSel = document.getElementById('cardClassSelect');
-  if (!classSel) return;
-  const allowedClasses = getAllowedClassesForCurrentUser();
-  const prev = classSel.value || 'ALL';
-
-  classSel.innerHTML = '<option value="ALL">Todas as Turmas</option>' +
-    allowedClasses.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.period || 'Manhã')})</option>`).join('');
-
-  if (prev === 'ALL' || allowedClasses.some(c => c.id === prev)) {
-    classSel.value = prev;
-  }
-  renderStudentCardsPreview();
-}
-
-function buildFrontAndBackCardPairHtml(school, cls, st, yearLabel, isPrint = false) {
-  const raKey = normalizeRaKey(st.ra || st.name);
-  const photoUrl = getStudentPhotoUrl(school, st);
-  const qrPayload = `SIGE|${school.cie || '0'}|${st.ra || st.name}|${cls.name}`;
-  const qrSvg = buildStudentQrSvg(qrPayload, 78);
-
-  const photoHtml = photoUrl
-    ? `<img src="${photoUrl}" alt="Foto" class="sid-photo-img" />`
-    : `<div class="sid-photo-empty" ${!isPrint ? `onclick="triggerSingleStudentPhotoUpload('${escapeHtml(raKey)}')"` : ''}>
-         <span>SEM FOTO</span>
-         ${!isPrint ? '<small>+ Incluir</small>' : ''}
-       </div>`;
-
-  const actionBtnsHtml = !isPrint ? `
-    <div class="sid-top-actions">
-      <button type="button" class="sid-mini-btn dark" onclick="triggerSingleStudentPhotoUpload('${escapeHtml(raKey)}')">📷 Foto</button>
-      <button type="button" class="sid-mini-btn green" onclick="printSingleStudentCardA4('${escapeHtml(cls.id)}', '${escapeHtml(raKey)}')">🖨️ Unitário</button>
-    </div>` : '';
-
-  const seducFooterHtml = school.seducLogoDataUrl
-    ? `<img src="${school.seducLogoDataUrl}" alt="SEDUC" style="height:20px; object-fit:contain;" />`
-    : `<span style="font-size:8px; color:#64748b; font-weight:700;">GOVERNO DO ESTADO • SECRETARIA DA EDUCAÇÃO</span>`;
-
-  const salaFuturoFooterHtml = school.salaFuturoLogoDataUrl
-    ? `<img src="${school.salaFuturoLogoDataUrl}" alt="Sala do Futuro" style="height:22px; object-fit:contain;" />`
-    : `<span style="font-size:8px; color:#0b3b6e; font-weight:800;">SALA DO FUTURO</span>`;
-
-  return `
-    <div class="sid-pair-row">
-      <!-- FRENTE -->
-      <div class="sid-card-box">
-        <div class="sid-card-header">
-          <div>
-            <div class="sid-school-title">${escapeHtml(school.name)}</div>
-            <div class="sid-school-sub">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${escapeHtml(school.cie || '-')} • ${escapeHtml(yearLabel)}</div>
-          </div>
-          ${actionBtnsHtml}
-        </div>
-        <div class="sid-card-body">
-          <div class="sid-photo-col">${photoHtml}</div>
-          <div class="sid-info-col">
-            <div class="sid-student-name">${escapeHtml(st.name)}</div>
-            <div class="sid-student-meta"><strong>Turma:</strong> ${escapeHtml(cls.name)}-${escapeHtml(cls.period || 'Manhã')} • <strong>Nº:</strong> ${st.callNum || '-'}</div>
-            <div class="sid-student-meta"><strong>RA:</strong> ${escapeHtml(st.ra || 'Não informado')}</div>
-          </div>
-          <div class="sid-qr-col">${qrSvg}</div>
-        </div>
-        <div class="sid-card-footer">
-          <div>${seducFooterHtml}</div>
-          <div>${salaFuturoFooterHtml}</div>
-        </div>
-      </div>
-
-      <!-- VERSO -->
-      <div class="sid-card-box">
-        <div class="sid-card-header">
-          <div class="sid-back-title">REGRAS DE USO DO EQUIPAMENTO</div>
-          <div class="sid-back-year">${escapeHtml(yearLabel)}</div>
-        </div>
-        <div class="sid-card-back-body">
-          <ul>
-            <li><strong>Uso pedagógico:</strong> utilizar o equipamento exclusivamente para atividades escolares orientadas pelo professor.</li>
-            <li><strong>Cuidado e conservação:</strong> não remover etiquetas patrimoniais, não apoiar objetos pesados e manter as mãos limpas.</li>
-            <li><strong>Devolução obrigatória:</strong> devolver o aparelho ao final da aula no estado em que recebeu.</li>
-            <li><strong>Avaria ou extravio:</strong> comunicar imediatamente o professor, a Gestão ou o PROATI.</li>
-          </ul>
-        </div>
-        <div class="sid-card-footer">
-          <div>${seducFooterHtml}</div>
-          <div>${salaFuturoFooterHtml}</div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-function renderStudentCardsPreview() {
-  const s = getSchool();
-  const grid = document.getElementById('studentCardsPreviewGrid');
-  const countBadge = document.getElementById('studentCardsCountBadge');
-  const photoStatus = document.getElementById('studentPhotosStatusLabel');
-  const seducStatus = document.getElementById('seducLogoStatusLabel');
-  const sfStatus = document.getElementById('salaFuturoLogoStatusLabel');
-  if (!grid) return;
-
-  const photoCount = Object.keys(s.studentPhotos || {}).length;
-  if (photoStatus) {
-    photoStatus.textContent = photoCount ? `${photoCount} foto(s) carregada(s)` : 'Nenhuma foto de aluno carregada';
-  }
-  if (seducStatus) seducStatus.textContent = s.seducLogoDataUrl ? '✅ Logo SEDUC carregado' : 'Não carregado';
-  if (sfStatus) sfStatus.textContent = s.salaFuturoLogoDataUrl ? '✅ Logo Sala do Futuro carregado' : 'Não carregado';
-
-  const yearLabel = (document.getElementById('cardAcademicYear')?.value || String(new Date().getFullYear())).trim();
-  const items = getFilteredStudentsForCards();
-
-  if (countBadge) {
-    countBadge.textContent = `${items.length} carteirinha(s) (frente e verso) exibida(s)`;
-  }
-
-  if (!items.length) {
-    grid.innerHTML = '<div style="text-align:center; color:var(--muted); padding:24px;">Nenhum estudante encontrado para os filtros selecionados.</div>';
-    return;
-  }
-
-  grid.innerHTML = items.map(({ cls, st }) => buildFrontAndBackCardPairHtml(s, cls, st, yearLabel, false)).join('');
-}
-
-function printSingleStudentCardA4(classId, raKey) {
-  const s = getSchool();
   const cls = (s.classes || []).find(c => c.id === classId);
-  if (!cls) return;
-  const st = (cls.students || []).find(x => normalizeRaKey(x.ra || x.name) === raKey);
+  const st = (cls?.students || []).find(item => item.id === studentId);
   if (!st) return;
-  const yearLabel = (document.getElementById('cardAcademicYear')?.value || String(new Date().getFullYear())).trim();
-  openCardsPrintWindow(s, [{ cls, st }], yearLabel);
+
+  try {
+    const compressed = await compressImageToDataUrl(file, 240, 0.78);
+    st.photoDataUrl = compressed;
+    if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+
+    if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
+      await sbUpsert('students', [{
+        id: st.id,
+        school_id: s.id,
+        class_id: cls.id,
+        name: st.name,
+        ra: st.ra || '',
+        photo_data_url: st.photoDataUrl
+      }]);
+    }
+
+    appendAuditLog('FOTO_CARTEIRINHA_ATUALIZADA', st.ra || st.name, appState?.currentUser?.name || 'Sistema', s.name, `Foto atualizada para ${st.name} (${cls.name})`);
+    renderStudentCardsView();
+    notify(`Foto de ${st.name} salva na carteirinha e no banco!`, 'success');
+  } catch (err) {
+    notify('Erro ao processar a foto do aluno.', 'error');
+  }
 }
 
-function printStudentCardsA4() {
-  const s = getSchool();
-  const yearLabel = (document.getElementById('cardAcademicYear')?.value || String(new Date().getFullYear())).trim();
-  const items = getFilteredStudentsForCards();
-  if (!items.length) {
-    notify('Nenhuma carteirinha exibida para impressão.', 'warning');
+async function deleteSingleStudentCardPhoto(classId, studentId) {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  if (!s || !s.id) return;
+
+  const cls = (s.classes || []).find(c => c.id === classId);
+  const st = (cls?.students || []).find(item => item.id === studentId);
+  if (!st) return;
+
+  if (!confirm(`Deseja excluir a foto da carteirinha de "${st.name}"?`)) return;
+
+  st.photoDataUrl = '';
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
+    await sbUpsert('students', [{
+      id: st.id,
+      school_id: s.id,
+      class_id: cls.id,
+      name: st.name,
+      ra: st.ra || '',
+      photo_data_url: ''
+    }]);
+  }
+
+  appendAuditLog('FOTO_CARTEIRINHA_EXCLUIDA', st.ra || st.name, appState?.currentUser?.name || 'Sistema', s.name, `Foto removida de ${st.name} (${cls.name})`);
+  renderStudentCardsView();
+  notify(`Foto de ${st.name} excluída com sucesso!`, 'success');
+}
+
+async function bulkDeleteStudentCardPhotos(scope = 'class') {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  if (!s || !s.id) return;
+
+  const selectedClassId = document.getElementById('cardsClassFilter')?.value || '';
+  let targetClasses = [];
+
+  if (scope === 'class') {
+    if (!selectedClassId) {
+      notify('Selecione uma turma primeiro para excluir as fotos em lote.', 'warning');
+      return;
+    }
+    const cls = (s.classes || []).find(c => c.id === selectedClassId);
+    if (cls) targetClasses = [cls];
+  } else {
+    targetClasses = s.classes || [];
+  }
+
+  const affectedStudents = [];
+  for (const cls of targetClasses) {
+    for (const st of (cls.students || [])) {
+      if (st.photoDataUrl && st.photoDataUrl.trim()) {
+        affectedStudents.push({ student: st, classId: cls.id });
+      }
+    }
+  }
+
+  if (!affectedStudents.length) {
+    notify('Nenhuma foto encontrada no escopo selecionado para excluir.', 'info');
     return;
   }
-  openCardsPrintWindow(s, items, yearLabel);
+
+  const scopeDesc = scope === 'class'
+    ? `da turma "${targetClasses[0].name}"`
+    : `de TODAS as turmas da escola "${s.name}"`;
+
+  if (!confirm(`Tem certeza que deseja excluir ${affectedStudents.length} foto(s) ${scopeDesc}? Esta ação atualizará diretamente o banco de dados.`)) {
+    return;
+  }
+
+  const sbRows = [];
+  for (const item of affectedStudents) {
+    item.student.photoDataUrl = '';
+    sbRows.push({
+      id: item.student.id,
+      school_id: s.id,
+      class_id: item.classId,
+      name: item.student.name,
+      ra: item.student.ra || '',
+      photo_data_url: ''
+    });
+  }
+
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
+    await sbUpsert('students', sbRows);
+  }
+
+  appendAuditLog('EXCLUSAO_LOTE_FOTOS', `${affectedStudents.length} fotos`, appState?.currentUser?.name || 'Sistema', s.name, `Exclusão em lote de fotos ${scopeDesc}`);
+  renderStudentCardsView();
+  notify(`✅ ${affectedStudents.length} foto(s) excluída(s) com sucesso do banco!`, 'success');
 }
 
-function openCardsPrintWindow(school, items, yearLabel) {
-  const pairsHtml = items.map(({ cls, st }) => buildFrontAndBackCardPairHtml(school, cls, st, yearLabel, true)).join('');
-  const win = window.open('', '_blank', 'width=1050,height=780');
+function printSelectedStudentCards() {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const selectedClassId = document.getElementById('cardsClassFilter')?.value || '';
+  const includeLogo = !!document.getElementById('cardsIncludeSchoolLogoChk')?.checked;
+  if (!s || !selectedClassId) {
+    notify('Selecione uma turma para imprimir as carteirinhas.', 'warning');
+    return;
+  }
+
+  const cls = (s.classes || []).find(c => c.id === selectedClassId);
+  const students = cls?.students || [];
+  if (!students.length) {
+    notify('Esta turma não possui alunos cadastrados.', 'warning');
+    return;
+  }
+
+  const win = window.open('', '_blank');
   if (!win) {
-    notify('Permita pop-ups no navegador para imprimir as carteirinhas.', 'warning');
+    notify('Permita pop-ups no navegador para gerar a impressão.', 'warning');
     return;
   }
 
-  win.document.open();
-  win.document.write(`<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="UTF-8"/>
-<title>Carteirinhas Estudantis - ${escapeHtml(school.name)}</title>
-<style>
-  @page { size: A4 portrait; margin: 8mm; }
-  * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
-  body { margin: 0; background: #fff; }
-  .sid-pair-row {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 6mm;
-    margin-bottom: 6mm; page-break-inside: avoid; break-inside: avoid;
-  }
-  .sid-card-box {
-    border: 1.5px solid #0b3b6e; border-radius: 10px; overflow: hidden;
-    background: #fff; display: flex; flex-direction: column; justify-content: space-between;
-    height: 56mm;
-  }
-  .sid-card-header {
-    background: #0b3b6e; color: #fff; padding: 6px 10px;
-    display: flex; justify-content: space-between; align-items: center;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact;
-  }
-  .sid-school-title { color: #fbbf24; font-weight: 800; font-size: 10px; text-transform: uppercase; }
-  .sid-school-sub { color: #e2e8f0; font-size: 7.5px; }
-  .sid-back-title, .sid-back-year { color: #fff; font-weight: 800; font-size: 10px; }
-  .sid-card-body { padding: 7px 10px; display: flex; align-items: center; gap: 9px; flex: 1; }
-  .sid-photo-img { width: 54px; height: 68px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd5e1; }
-  .sid-photo-empty {
-    width: 54px; height: 68px; border: 1px dashed #94a3b8; border-radius: 6px;
-    display: flex; align-items: center; justify-content: center; font-size: 7px; color: #64748b; text-align: center;
-  }
-  .sid-info-col { flex: 1; min-width: 0; }
-  .sid-student-name { font-size: 11px; font-weight: 800; color: #0b3b6e; margin-bottom: 4px; text-transform: uppercase; }
-  .sid-student-meta { font-size: 8.5px; color: #1e293b; margin-bottom: 2px; }
-  .sid-card-back-body { padding: 6px 12px; flex: 1; display: flex; align-items: center; }
-  .sid-card-back-body ul { margin: 0; padding-left: 14px; font-size: 8px; line-height: 1.38; color: #1e293b; }
-  .sid-card-back-body li { margin-bottom: 2px; }
-  .sid-card-footer {
-    border-top: 1px solid #e2e8f0; padding: 3px 10px; background: #f8fafc;
-    display: flex; justify-content: space-between; align-items: center;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact;
-  }
-</style>
-</head>
-<body>
-  ${pairsHtml}
-  <script>window.onload = function(){ window.print(); };<\/script>
-</body>
-</html>`);
+  const cardsHtml = students.map((st, idx) => {
+    const qrText = encodeURIComponent(st.ra || st.id || st.name);
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${qrText}`;
+    return `
+      <div class="card-item">
+        <div class="card-top">
+          ${includeLogo && s.logoDataUrl ? `<img src="${s.logoDataUrl}" class="logo" />` : ''}
+          <div>
+            <div class="school-name">${escapeHtml(s.name)}</div>
+            <div class="school-sub">CIE: ${escapeHtml(s.cie || '-')} • Carteirinha de Acesso Tecnológico</div>
+          </div>
+        </div>
+        <div class="card-mid">
+          ${st.photoDataUrl ? `<img src="${st.photoDataUrl}" class="photo" />` : `<div class="photo-empty">FOTO</div>`}
+          <div class="info">
+            <div class="st-name">${escapeHtml(st.name)}</div>
+            <div>Turma: <strong>${escapeHtml(cls.name)}</strong> (${escapeHtml(cls.period || '-')})</div>
+            <div>Nº Chamada: <strong>${idx + 1}</strong></div>
+            <div class="ra">RA: ${escapeHtml(st.ra || '-')}</div>
+          </div>
+          <img src="${qrUrl}" class="qr" />
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  win.document.write(`
+    <!DOCTYPE html>
+    <html lang="pt-BR">
+    <head>
+      <meta charset="UTF-8" />
+      <title>Carteirinhas - ${escapeHtml(cls.name)}</title>
+      <style>
+        body { font-family: Arial, sans-serif; margin: 12mm; color: #111; }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8mm; }
+        .card-item { border: 1.5px solid #092544; border-radius: 8px; padding: 8px; page-break-inside: avoid; height: 52mm; display: flex; flex-direction: column; justify-content: space-between; }
+        .card-top { display: flex; align-items: center; gap: 6px; border-bottom: 2px solid #f59e0b; padding-bottom: 4px; }
+        .logo { width: 24px; height: 24px; object-fit: contain; }
+        .school-name { font-size: 10px; font-weight: bold; color: #092544; }
+        .school-sub { font-size: 8.5px; color: #555; }
+        .card-mid { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
+        .photo, .photo-empty { width: 46px; height: 58px; border: 1px solid #ccc; border-radius: 4px; object-fit: cover; display: flex; align-items: center; justify-content: center; font-size: 9px; color: #999; }
+        .info { flex: 1; font-size: 9.5px; line-height: 1.3; }
+        .st-name { font-size: 10.5px; font-weight: bold; margin-bottom: 2px; }
+        .ra { font-weight: bold; color: #092544; margin-top: 2px; }
+        .qr { width: 58px; height: 58px; }
+      </style>
+    </head>
+    <body>
+      <div class="grid">${cardsHtml}</div>
+      <script>window.onload = function() { setTimeout(function(){ window.print(); }, 400); };<\/script>
+    </body>
+    </html>
+  `);
   win.document.close();
 }
