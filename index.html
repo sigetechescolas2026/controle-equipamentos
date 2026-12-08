@@ -264,6 +264,70 @@
     .eq-tile.disponivel { border-color: #10b981; background: #ecfdf5; }
     .eq-tile.emprestado { border-color: #f59e0b; background: #fffbeb; }
     .eq-tile.manutencao { border-color: #ef4444; background: #fef2f2; }
+    .eq-tile.custodia { border-color: #6366f1; background: #eef2ff; }
+    .b-purple { background: #e0e7ff; color: #3730a3; border: 1px solid #c7d2fe; }
+
+    /* CARTEIRINHAS ESTUDANTIS */
+    .cards-preview-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 16px;
+    }
+    .student-id-card {
+      border: 1.5px solid var(--primary);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .sid-header {
+      background: linear-gradient(90deg, var(--primary-dark), var(--primary));
+      color: #fff;
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 3px solid #f59e0b;
+    }
+    .sid-school-info { flex: 1; min-width: 0; }
+    .sid-school-name { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sid-school-sub { font-size: 0.66rem; color: #cbd5e1; }
+    .sid-badge {
+      background: #f59e0b;
+      color: #0f172a;
+      font-size: 0.62rem;
+      font-weight: 800;
+      padding: 3px 6px;
+      border-radius: 5px;
+      text-align: center;
+      line-height: 1.15;
+    }
+    .sid-body {
+      padding: 10px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .sid-details { flex: 1; min-width: 0; }
+    .sid-label { font-size: 0.62rem; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .sid-name { font-size: 0.9rem; font-weight: 800; color: var(--text); margin-bottom: 6px; line-height: 1.2; }
+    .sid-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 0.74rem; color: #1e293b; margin-bottom: 3px; }
+    .sid-qr-box { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .sid-footer {
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      padding: 5px 11px;
+      font-size: 0.66rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
     .eq-num { font-size: 1.1rem; font-weight: 800; color: var(--primary); }
     .eq-brand { font-size: 0.78rem; font-weight: 700; color: #334155; margin: 2px 0; }
     .eq-status { font-size: 0.74rem; font-weight: 600; }
@@ -363,6 +427,48 @@
     .toast.success { border-left-color: var(--success); }
     .toast.error { border-left-color: var(--danger); }
     .toast.warning { border-left-color: var(--warning); }
+
+    .sid-pair-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
+    .sid-card-box {
+      border: 2px solid var(--primary); border-radius: 12px; overflow: hidden;
+      background: #fff; box-shadow: var(--shadow); display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .sid-card-header {
+      background: var(--primary-dark); color: #fff; padding: 10px 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .sid-school-title { color: #fbbf24; font-weight: 800; font-size: 0.85rem; text-transform: uppercase; }
+    .sid-school-sub { color: #e2e8f0; font-size: 0.72rem; }
+    .sid-back-title, .sid-back-year { font-weight: 800; font-size: 0.85rem; color: #fff; }
+    .sid-top-actions { display: flex; gap: 6px; }
+    .sid-mini-btn { border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; padding: 4px 8px; font-size: 0.74rem; font-weight: 700; color: #fff; cursor: pointer; }
+    .sid-mini-btn.dark { background: #1e293b; }
+    .sid-mini-btn.green { background: #16a34a; }
+    .sid-card-body { padding: 14px; display: flex; align-items: center; gap: 12px; flex: 1; }
+    .sid-photo-img { width: 74px; height: 92px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+    .sid-photo-empty {
+      width: 74px; height: 92px; border: 1.5px dashed #94a3b8; border-radius: 8px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 0.7rem; color: var(--muted); cursor: pointer; text-align: center;
+    }
+    .sid-info-col { flex: 1; min-width: 0; }
+    .sid-student-name { font-size: 0.96rem; font-weight: 800; color: var(--primary); margin-bottom: 6px; text-transform: uppercase; }
+    .sid-student-meta { font-size: 0.8rem; color: #1e293b; margin-bottom: 3px; }
+    .sid-card-back-body { padding: 12px 16px; flex: 1; }
+    .sid-card-back-body ul { padding-left: 16px; font-size: 0.78rem; line-height: 1.48; color: #1e293b; }
+    .sid-card-back-body li { margin-bottom: 4px; }
+    .sid-card-footer {
+      border-top: 1px solid #e2e8f0; background: #f8fafc; padding: 6px 14px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .equip-label-card { border: 1.5px solid var(--primary); border-radius: 10px; overflow: hidden; background: #fff; }
+    .el-top { background: var(--primary); color: #fff; padding: 5px 9px; display: flex; justify-content: space-between; font-size: 0.72rem; font-weight: 700; }
+    .el-num { background: #f59e0b; color: #0f172a; padding: 1px 6px; border-radius: 4px; font-weight: 800; }
+    .el-body { padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .el-cat { font-size: 0.68rem; font-weight: 800; color: var(--accent); }
+    .el-brand { font-size: 0.84rem; font-weight: 800; color: var(--text); }
+    .el-meta { font-size: 0.72rem; color: var(--muted); }
+    .el-foot { background: #f1f5f9; border-top: 1px solid var(--border); padding: 4px 10px; font-size: 0.68rem; color: var(--muted); display: flex; justify-content: space-between; }
   </style>
 </head>
 <body>
@@ -434,7 +540,6 @@
           <label for="regRole">Função na Unidade Escolar</label>
           <select id="regRole">
             <option value="professor">Professor(a)</option>
-            <option value="proati">PROATI / Agente de Tecnologia</option>
             <option value="gestao">Apoio Escolar</option>
           </select>
         </div>
@@ -475,10 +580,13 @@
   </header>
 
   <nav class="navbar">
-    <button type="button" class="nav-btn active" data-view="loans" onclick="switchView('loans')">📋 Empréstimos &amp; Devoluções</button>
-    <button type="button" class="nav-btn" data-view="dashboard" onclick="switchView('dashboard')">📊 Painel Geral</button>
-    <button type="button" class="nav-btn" data-view="inventory" onclick="switchView('inventory')">💻 Equipamentos</button>
+    <button type="button" class="nav-btn active" data-view="loans" onclick="switchView('loans')">📋 Controle em Sala</button>
+    <button type="button" class="nav-btn" data-view="dashboard" onclick="switchView('dashboard')">📡 Posse Atual (Tempo Real)</button>
+    <button type="button" class="nav-btn" data-view="inventory" onclick="switchView('inventory')">📦 Inventário Geral</button>
+    <button type="button" class="nav-btn" data-view="custody" onclick="switchView('custody')">🛡️ Custódia</button>
     <button type="button" class="nav-btn" data-view="classes" onclick="switchView('classes')">🎓 Turmas &amp; Alunos</button>
+    <button type="button" class="nav-btn" data-view="labels" onclick="switchView('labels')">🏷️ Etiquetas &amp; QR Code</button>
+    <button type="button" class="nav-btn" data-view="cards" onclick="switchView('cards')">🪪 Carteirinhas</button>
     <button type="button" class="nav-btn" data-view="reports" onclick="switchView('reports')">📑 Relatórios</button>
     <button type="button" class="nav-btn" data-view="logs" onclick="switchView('logs')">🛡️ Auditoria &amp; Logs</button>
     <button type="button" id="navBtnAdmin" class="nav-btn" data-view="admin" onclick="switchView('admin')">⚙️ Administração</button>
@@ -581,8 +689,47 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 2: PAINEL GERAL ==================== -->
+    <!-- ==================== VIEW 2: POSSE ATUAL (TEMPO REAL) ==================== -->
     <section id="view-dashboard" class="view-section">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📡 Posse Atual de Equipamentos (Tempo Real)</div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <select id="dashBrandFilter" onchange="renderDashboard()">
+              <option value="ALL">Todas as Marcas / Modelos</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" onclick="syncFromSupabase(true)">🔄 Sincronizar</button>
+          </div>
+        </div>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div style="border:1px solid var(--border); border-radius:10px; padding:14px; background:#f8fafc;">
+            <div style="font-weight:700; color:var(--primary); margin-bottom:8px;">Professores em Sala Agora</div>
+            <div id="dashProfessorsNowBox"></div>
+          </div>
+          <div style="border:1px solid var(--border); border-radius:10px; padding:14px; background:#f8fafc;">
+            <div style="font-weight:700; color:var(--primary); margin-bottom:8px;">Saldo Livre (Equipamentos de Sala)</div>
+            <div id="dashFreeBalanceBox"></div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Marca / Modelo</th>
+                <th>Nº</th>
+                <th>Código</th>
+                <th>Professor</th>
+                <th>Turma</th>
+                <th>Aula</th>
+                <th>Data</th>
+                <th>Aluno</th>
+                <th>Situação</th>
+              </tr>
+            </thead>
+            <tbody id="dashRealtimeLoansTbody"></tbody>
+          </table>
+        </div>
+      </div>
       <div class="kpi-grid">
         <div class="kpi-box">
           <div id="kpiTotal" class="kpi-val">0</div>
@@ -596,6 +743,10 @@
           <div id="kpiEmp" class="kpi-val">0</div>
           <div class="kpi-lbl">Em Uso nas Salas</div>
         </div>
+        <div id="kpiCustCard" class="kpi-box" style="border-left-color:#6366f1;">
+          <div id="kpiCust" class="kpi-val">0</div>
+          <div class="kpi-lbl">Sob Custódia Docente</div>
+        </div>
         <div class="kpi-box red">
           <div id="kpiManut" class="kpi-val">0</div>
           <div class="kpi-lbl">Em Manutenção / Avaria</div>
@@ -605,7 +756,7 @@
       <div class="card">
         <div class="card-header">
           <div class="card-title">🗺️ Mapa Visual em Tempo Real dos Equipamentos</div>
-          <span style="font-size:0.78rem; color:var(--muted);">🟢 Disponível • 🟡 Em Uso • 🔴 Manutenção</span>
+          <span style="font-size:0.78rem; color:var(--muted);">🟢 Disponível • 🟡 Em Uso • 🟣 Sob Custódia • 🔴 Manutenção</span>
         </div>
         <div id="dashEquipGrid" class="equip-grid"></div>
       </div>
@@ -751,6 +902,185 @@
             <tbody id="classesTbody"></tbody>
           </table>
         </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW CUSTÓDIA DE EQUIPAMENTOS ==================== -->
+    <section id="view-custody" class="view-section">
+      <div id="custodyTeacherOnlyBanner" class="info-banner hidden">
+        🔒 <strong>Visão Restrita:</strong> Você visualiza exclusivamente os equipamentos vinculados à sua custódia pessoal. A relação completa de custódias da unidade escolar é acessível somente à Gestão Escolar, Master e PROATI.
+      </div>
+
+      <div id="custodyCreateCard" class="card admin-only-control">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🛡️ Emitir Termo de Custódia / Guarda de Equipamento</div>
+            <p style="font-size:0.78rem; color:var(--muted);">Equipamentos sob custódia ficam bloqueados como indisponíveis para empréstimos gerais e visíveis apenas à Gestão e ao titular.</p>
+          </div>
+        </div>
+        <form id="custodyForm" onsubmit="registerCustody(event)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="custodyHolderSelect">Professor(a) / Servidor(a) Detentor *</label>
+              <select id="custodyHolderSelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="custodyEquipSelect">Equipamento Disponível *</label>
+              <select id="custodyEquipSelect" required></select>
+            </div>
+            <div class="form-group">
+              <label for="custodyHolderDoc">RG / CPF do Detentor (Opcional)</label>
+              <input type="text" id="custodyHolderDoc" placeholder="Ex: RG 12.345.678-9" />
+            </div>
+            <div class="form-group">
+              <label for="custodyStartDate">Data de Entrega *</label>
+              <input type="date" id="custodyStartDate" required />
+            </div>
+            <div class="form-group">
+              <label for="custodyExpectedReturn">Previsão de Devolução (Opcional)</label>
+              <input type="date" id="custodyExpectedReturn" />
+            </div>
+            <div class="form-group">
+              <label for="custodyAccessories">Acessórios Entregues</label>
+              <input type="text" id="custodyAccessories" placeholder="Ex: Carregador original, cabo de força, capa" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="custodyNotes">Estado de Conservação / Observações do Termo</label>
+            <input type="text" id="custodyNotes" placeholder="Ex: Equipamento testado e em perfeito estado de funcionamento" />
+          </div>
+          <button type="submit" class="btn btn-primary">🛡️ Registrar Custódia e Gerar Termo</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">📋 Equipamentos Sob Custódia e Termos Emitidos</div>
+        </div>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="form-group">
+            <label for="custodyStatusFilter">Situação da Custódia</label>
+            <select id="custodyStatusFilter" onchange="renderCustodyView()">
+              <option value="ativa">🛡️ Custódias Ativas</option>
+              <option value="encerrada">✅ Encerradas / Devolvidas</option>
+              <option value="todos">Todos os Registros</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="custodySearchInput">Busca (Termo, Professor, Patrimônio, Série)</label>
+            <input type="text" id="custodySearchInput" oninput="renderCustodyView()" placeholder="Digite para filtrar..." />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Termo / Data</th>
+                <th>Detentor(a)</th>
+                <th>Equipamento</th>
+                <th>Acessórios</th>
+                <th>Prazo / Baixa</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="custodyTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4A: ETIQUETAS & QR CODE ==================== -->
+    <section id="view-labels" class="view-section">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🏷️ Etiquetas Patrimoniais &amp; QR Code dos Equipamentos</div>
+            <p style="font-size:0.78rem; color:var(--muted);">Gere e imprima etiquetas com identificação numérica, patrimônio e QR Code para colar nos aparelhos.</p>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <span id="labelsCountBadge" class="badge b-blue">0 etiqueta(s)</span>
+            <button type="button" class="btn btn-primary btn-sm" onclick="printEquipLabelsA4()">🖨️ Imprimir Etiquetas (A4)</button>
+          </div>
+        </div>
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="form-group">
+            <label for="labelBrandFilter">Marca / Modelo</label>
+            <select id="labelBrandFilter" onchange="renderLabelsView()"></select>
+          </div>
+          <div class="form-group">
+            <label for="labelSearchInput">Filtrar por Nº, Patrimônio ou Série</label>
+            <input type="text" id="labelSearchInput" oninput="renderLabelsView()" placeholder="Ex: #01, 001458..." />
+          </div>
+        </div>
+        <div id="labelsPreviewGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:12px;"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4B: CARTEIRINHA DOS ALUNOS ==================== -->
+    <section id="view-cards" class="view-section">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">🪪 Carteirinha de Estudante com QR Code</div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:16px;">
+          <label class="btn btn-accent" style="cursor:pointer;">
+            📁 Carregar Pasta de Fotos (por RA)
+            <input type="file" webkitdirectory directory multiple accept="image/*" class="hidden" onchange="handleBatchStudentPhotosFolder(event)" />
+          </label>
+          <button type="button" class="btn btn-primary" style="background:#0f172a;" onclick="triggerSingleStudentPhotoUpload('')">📷 Foto Individual (por RA)</button>
+          <input type="file" id="singleStudentPhotoInput" accept="image/*" class="hidden" onchange="handleSingleStudentPhotoSelected(event)" />
+          <button type="button" class="btn btn-outline" onclick="clearAllStudentPhotos()">🗑️ Limpar Fotos</button>
+          <span id="studentPhotosStatusLabel" style="font-size:0.8rem; color:var(--muted);">Nenhuma foto de aluno carregada</span>
+          <button type="button" class="btn btn-primary" onclick="printStudentCardsA4()">🖨️ Imprimir Carteirinhas</button>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="cardClassSelect">Turma</label>
+            <select id="cardClassSelect" onchange="renderStudentCardsPreview()"></select>
+          </div>
+          <div class="form-group">
+            <label for="cardSearchInput">Filtrar Aluno</label>
+            <input type="text" id="cardSearchInput" oninput="renderStudentCardsPreview()" placeholder="Nome ou RA..." />
+          </div>
+          <div class="form-group">
+            <label for="cardAcademicYear">Ano Letivo</label>
+            <input type="text" id="cardAcademicYear" value="2026" oninput="renderStudentCardsPreview()" />
+          </div>
+          <div class="form-group">
+            <label>Logo da Escola</label>
+            <input type="file" accept="image/*" onchange="handleSchoolLogoUpload(event)" />
+            <button type="button" class="btn btn-danger btn-sm" style="margin-top:4px; width:fit-content;" onclick="removeSchoolBrandLogo('school')">🗑️ Remover Logo</button>
+          </div>
+        </div>
+
+        <hr style="margin:12px 0; border:none; border-top:1px dashed var(--border);" />
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label>🏛️ Logo Secretaria da Educação (Rodapé)</label>
+            <input type="file" accept="image/*" onchange="handleSeducLogoUpload(event)" />
+            <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="removeSchoolBrandLogo('seduc')">🗑️ Remover SEDUC</button>
+              <span id="seducLogoStatusLabel" style="font-size:0.75rem; color:var(--muted);">Não carregado</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>🚀 Logo Sala do Futuro (Rodapé)</label>
+            <input type="file" accept="image/*" onchange="handleSalaFuturoLogoUpload(event)" />
+            <div style="display:flex; align-items:center; gap:8px; margin-top:4px;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="removeSchoolBrandLogo('salafuturo')">🗑️ Remover Sala do Futuro</button>
+              <span id="salaFuturoLogoStatusLabel" style="font-size:0.75rem; color:var(--muted);">Não carregado</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:0.82rem; color:var(--muted); margin-bottom:14px;" id="studentCardsCountBadge">0 carteirinha(s) (frente e verso) exibida(s)</div>
+        <div id="studentCardsPreviewGrid" style="display:flex; flex-direction:column; gap:18px;"></div>
       </div>
     </section>
 
@@ -917,7 +1247,7 @@
               <label for="usrRole">Perfil de Acesso</label>
               <select id="usrRole">
                 <option value="professor">Professor(a) (Turmas Vinculadas)</option>
-                <option value="proati">PROATI / Tecnologia</option>
+                <option value="proati">⭐ PROATI / Master Técnico (Acesso Total)</option>
                 <option value="gestao">Apoio Escolar</option>
                 <option value="coordenador">Coordenador(a) Pedagógico(a)</option>
                 <option value="vice">Vice-Diretor(a)</option>
@@ -1265,6 +1595,35 @@
   </div>
 </div>
 
+<!-- Modal Encerramento / Baixa de Custódia -->
+<div id="returnCustodyModal" class="modal-backdrop hidden">
+  <div class="modal-box">
+    <div class="modal-title">🛡️ Encerrar Termo de Custódia e Vistoriar Equipamento</div>
+    <div id="returnCustodyModalInfo" class="info-banner"></div>
+    <div class="form-group">
+      <label for="returnCustodyCondition">Condição Física na Devolução</label>
+      <select id="returnCustodyCondition">
+        <option value="ok">🟢 Perfeito Estado (Liberar equipamento)</option>
+        <option value="avaria">🔴 Com Avaria / Acessório Faltante (Enviar para Manutenção)</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label for="returnCustodyNotes">Observação da Vistoria / Conferência de Acessórios</label>
+      <textarea id="returnCustodyNotes" rows="3" placeholder="Ex: Carregador conferido, sem avarias..."></textarea>
+    </div>
+    <div class="form-group">
+      <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:600;">
+        <input type="checkbox" id="returnCustodyKeepExclusive" />
+        <span>Manter vínculo exclusivo com este(a) professor(a) no inventário após encerrar o termo</span>
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeModal('returnCustodyModal')">Cancelar</button>
+      <button type="button" class="btn btn-success" onclick="confirmReturnCustody()">✅ Confirmar Baixa da Custódia</button>
+    </div>
+  </div>
+</div>
+
 <div id="toastContainer" class="toast-container"></div>
 
 <!-- ==================== SCRIPTS MODULARES ==================== -->
@@ -1272,6 +1631,9 @@
 <script src="service-auth.js"></script>
 <script src="service-loans.js"></script>
 <script src="service-inventory.js"></script>
+<script src="service-custody.js"></script>
+<script src="service-cards.js"></script>
+<script src="service-labels.js"></script>
 <script src="service-reports.js"></script>
 <script>
   let deferredPwaPrompt = null;
