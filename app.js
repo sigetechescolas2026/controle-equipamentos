@@ -1,4 +1,4 @@
-// app.js — SIGE-Tech v51 (Segurança Reforçada, Exclusões Diretas no Banco, Brasão e Saneamento Admin)
+// app.js — SIGE-Tech v51 (Sem conflito de escopo global, Exclusões Diretas no Banco, Brasão e Saneamento Admin)
 
 function notify(message, type = 'info') {
   const container = document.getElementById('toastContainer');
@@ -136,7 +136,7 @@ function isSuperAdminUser() {
 })();
 
 // ==================== REGRA DE SEGURANÇA: EXCLUSÃO DE UNIDADE ESCOLAR ====================
-let pendingDeleteSchoolId = '';
+window.pendingDeleteSchoolId = window.pendingDeleteSchoolId || '';
 
 function alertUnauthorizedSchoolDeleteAttempt(actionLabel = 'excluir uma Unidade Escolar') {
   const actor = appState?.currentUser?.name || 'Usuário Desconhecido';
@@ -174,7 +174,7 @@ function openDeleteSchoolModal(schoolId) {
     return;
   }
 
-  pendingDeleteSchoolId = target.id;
+  window.pendingDeleteSchoolId = target.id;
   const descEl = document.getElementById('deleteSchoolModalDesc');
   if (descEl) {
     descEl.innerHTML = `
@@ -198,7 +198,7 @@ async function confirmDeleteSchool() {
     return;
   }
 
-  const target = (appState?.schools || []).find(sc => sc.id === pendingDeleteSchoolId);
+  const target = (appState?.schools || []).find(sc => sc.id === window.pendingDeleteSchoolId);
   if (!target) {
     notify('Unidade Escolar não encontrada.', 'error');
     return;
@@ -217,7 +217,6 @@ async function confirmDeleteSchool() {
     return;
   }
 
-  // Valida senha do Super Admin
   let pwdOk = false;
   const storedHash = appState?.superAdmin?.passwordHash || appState?.superAdmin?.password || '';
   if (typeof hashPasswordSha256 === 'function') {
@@ -239,7 +238,6 @@ async function confirmDeleteSchool() {
   }
 
   try {
-    // 1. Exclusão em cascata direta no Supabase
     if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbDelete === 'function') {
       const filter = `school_id=eq.${encodeURIComponent(target.id)}`;
       const childTables = [
@@ -262,7 +260,6 @@ async function confirmDeleteSchool() {
       await sbDelete('schools', `id=eq.${encodeURIComponent(target.id)}`);
     }
 
-    // 2. Remoção do estado local
     appState.schools = (appState.schools || []).filter(sc => sc.id !== target.id);
     if (appState.activeSchoolId === target.id) {
       appState.activeSchoolId = appState.schools[0]?.id || '';
