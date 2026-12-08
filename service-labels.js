@@ -1,153 +1,89 @@
-// service-labels.js — Etiquetas & QR Code (5 Formatos: Pimaco 21, 33, 14 + Térmica 50x30 e 40x25)
-let selectedLabelIds = new Set();
+// service-labels.js — Etiquetas Patrimoniais QR Code (SIGE-Tech v47)
+let selectedLabelEquipIds = new Set();
 
-function toggleSkipStartInput() {
-  const fmt = document.getElementById('lbl-format').value;
-  const skipBox = document.getElementById('lbl-skip-box');
-  if (fmt.startsWith('thermal')) {
-    skipBox.classList.add('opacity-40', 'pointer-events-none');
-  } else {
-    skipBox.classList.remove('opacity-40', 'pointer-events-none');
-  }
-}
+function renderLabelsView() {
+  const s = getSchool();
+  if (!s) return;
+  const filter = document.getElementById('labelsFilterSelect')?.value || 'ALL';
+  const checklist = document.getElementById('labelsEquipChecklist');
+  if (!checklist) return;
 
-function renderLabelsSelectionGrid() {
-  const db = getDB();
-  const filter = (document.getElementById('lbl-filter-text').value || '').toLowerCase();
-  const grid = document.getElementById('lbl-selection-grid');
+  const equips = (s.equipments || []).filter(eq => {
+    if (filter === 'disponivel') return eq.status === 'disponivel';
+    if (filter === 'sala') return (eq.usageMode || 'sala') === 'sala';
+    return true;
+  });
 
-  const items = db.equipments.filter(eq =>
-    eq.brand.toLowerCase().includes(filter) ||
-    eq.type.toLowerCase().includes(filter) ||
-    eq.patrimony.toLowerCase().includes(filter) ||
-    eq.sn.toLowerCase().includes(filter)
-  );
-
-  if (selectedLabelIds.size === 0 && items.length > 0 && !grid.dataset.initialized) {
-    items.forEach(i => selectedLabelIds.add(i.id));
-    grid.dataset.initialized = 'true';
+  if (selectedLabelEquipIds.size === 0 && equips.length > 0 && !checklist.dataset.init) {
+    equips.forEach(eq => selectedLabelEquipIds.add(eq.id));
+    checklist.dataset.init = '1';
   }
 
-  grid.innerHTML = items.map(eq => {
-    const checked = selectedLabelIds.has(eq.id) ? 'checked' : '';
-    return `
-      <label class="flex items-start gap-2.5 p-3 rounded-xl border ${checked ? 'border-blue-500 bg-blue-50/40' : 'border-slate-200 bg-white'} cursor-pointer transition">
-        <input type="checkbox" ${checked} onchange="toggleLabelItem('${eq.id}', this.checked)" class="mt-1 rounded text-blue-600" />
-        <div class="text-xs leading-tight">
-          <div class="font-bold text-slate-900">#${String(eq.num).padStart(2, '0')} • ${eq.patrimony}</div>
-          <div class="text-slate-600 font-medium">${eq.brand}</div>
-          <div class="text-[11px] text-slate-400 font-mono mt-0.5">S/N: ${eq.sn}</div>
-        </div>
-      </label>
-    `;
+  checklist.innerHTML = equips.map(eq => {
+    const checked = selectedLabelEquipIds.has(eq.id) ? 'checked' : '';
+    return `<label style="display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; font-size:0.8rem; cursor:pointer;">
+      <input type="checkbox" ${checked} onchange="toggleLabelEquip('${escapeHtml(eq.id)}', this.checked)" />
+      <strong>#${String(eq.num || 0).padStart(2, '0')}</strong> ${escapeHtml(eq.brand || eq.category || '')}
+    </label>`;
   }).join('');
+
+  renderLabelsPreview();
 }
 
-function toggleLabelItem(id, isChecked) {
-  if (isChecked) selectedLabelIds.add(id);
-  else selectedLabelIds.delete(id);
-  renderLabelsSelectionGrid();
+function toggleLabelEquip(id, checked) {
+  if (checked) selectedLabelEquipIds.add(id);
+  else selectedLabelEquipIds.delete(id);
+  renderLabelsPreview();
 }
 
-function selectAllLabels(state) {
-  const db = getDB();
-  selectedLabelIds.clear();
-  if (state) db.equipments.forEach(eq => selectedLabelIds.add(eq.id));
-  renderLabelsSelectionGrid();
+function selectAllEquipsForLabels(selectAll) {
+  const s = getSchool();
+  if (!s) return;
+  selectedLabelEquipIds.clear();
+  if (selectAll) (s.equipments || []).forEach(eq => selectedLabelEquipIds.add(eq.id));
+  renderLabelsView();
 }
 
-function printSelectedLabels() {
-  const db = getDB();
-  const selected = db.equipments.filter(eq => selectedLabelIds.has(eq.id));
-  if (!selected.length) {
-    alert('Selecione pelo menos uma etiqueta para imprimir.');
+function buildLabelCardHtml(school, eq, compact = false) {
+  const numStr = String(eq.num || 0).padStart(2, '0');
+  const qrPayload = `SIGE|${school?.cie || ''}|EQ:${numStr}|PAT:${eq.patrimonio || ''}|SN:${eq.serial || ''}`;
+  const qrSvg = typeof buildStudentQrSvg === 'function' ? buildStudentQrSvg(qrPayload, compact ? 54 : 68) : '';
+  return `<div style="border:1.5px solid #0a2540; border-radius:10px; padding:${compact ? '8px' : '11px'}; background:#fff; display:flex; align-items:center; justify-content:space-between; gap:10px; break-inside:avoid;">
+    <div style="min-width:0;">
+      <div style="font-size:0.68rem; font-weight:800; color:#0a2540; text-transform:uppercase;">${escapeHtml(school?.name || 'SIGE-Tech')}</div>
+      <div style="font-size:1.05rem; font-weight:900; color:#0a2540; margin:2px 0;">EQUIP. #${numStr}</div>
+      <div style="font-size:0.78rem; font-weight:700; color:#1e293b;">${escapeHtml(eq.category || '')} ${escapeHtml(eq.brand || '')}</div>
+      <div style="font-size:0.7rem; color:#475569; font-family:monospace; margin-top:2px;">PAT: ${escapeHtml(eq.patrimonio || '-')} | S/N: ${escapeHtml(eq.serial || '-')}</div>
+    </div>
+    <div style="flex-shrink:0;">${qrSvg}</div>
+  </div>`;
+}
+
+function renderLabelsPreview() {
+  const s = getSchool();
+  const grid = document.getElementById('labelsPreviewGrid');
+  if (!s || !grid) return;
+  const compact = document.getElementById('labelsSizeSelect')?.value === 'compacta';
+  const selected = (s.equipments || []).filter(eq => selectedLabelEquipIds.has(eq.id));
+  if (selected.length === 0) {
+    grid.innerHTML = '<div style="color:#64748b; font-size:0.85rem;">Selecione ao menos um equipamento acima para visualizar as etiquetas.</div>';
     return;
   }
+  grid.innerHTML = selected.map(eq => buildLabelCardHtml(s, eq, compact)).join('');
+}
 
-  const format = document.getElementById('lbl-format').value;
-  const skipStart = Math.max(1, parseInt(document.getElementById('lbl-skip-start').value || '1', 10));
-
-  let pageCss = '';
-  let gridCss = '';
-  let itemsHtml = '';
-
-  const buildLabelInner = (eq) => `
-    <div class="qr-box" id="qr-${eq.id}"></div>
-    <div class="info-box">
-      <div class="school-title">${db.school.name}</div>
-      <div class="pat-num">#${String(eq.num).padStart(2, '0')} • ${eq.patrimony}</div>
-      <div class="brand">${eq.brand}</div>
-      <div class="sn">S/N: ${eq.sn}</div>
-    </div>
-  `;
-
-  if (format === 'pimaco21' || format === 'pimaco33' || format === 'pimaco14') {
-    const configs = {
-      pimaco21: { cols: 3, rows: 7, w: '63.5mm', h: '38.1mm', mt: '15.1mm', ml: '7.2mm', gapX: '2.5mm', gapY: '0mm', qr: 54 },
-      pimaco33: { cols: 3, rows: 11, w: '63.5mm', h: '25.4mm', mt: '10.7mm', ml: '7.2mm', gapX: '2.5mm', gapY: '0mm', qr: 40 },
-      pimaco14: { cols: 2, rows: 7, w: '99.1mm', h: '38.1mm', mt: '15.1mm', ml: '4.6mm', gapX: '2.5mm', gapY: '0mm', qr: 58 }
-    };
-    const cfg = configs[format];
-    pageCss = `@page { size: A4 portrait; margin: ${cfg.mt} ${cfg.ml}; }`;
-    gridCss = `
-      .sheet { display: grid; grid-template-columns: repeat(${cfg.cols}, ${cfg.w}); column-gap: ${cfg.gapX}; row-gap: ${cfg.gapY}; }
-      .label-cell { width: ${cfg.w}; height: ${cfg.h}; box-sizing: border-box; padding: 2mm; display: flex; align-items: center; gap: 2.5mm; overflow: hidden; border: 0.1mm dashed #ddd; }
-      .label-cell.empty { border: none; }
-    `;
-
-    // Pular etiquetas já destacadas na folha
-    for (let i = 1; i < skipStart; i++) {
-      itemsHtml += `<div class="label-cell empty"></div>`;
-    }
-    selected.forEach(eq => {
-      itemsHtml += `<div class="label-cell">${buildLabelInner(eq)}</div>`;
-    });
-  } else {
-    // Térmica 50x30mm ou 40x25mm
-    const is50 = format === 'thermal50x30';
-    const w = is50 ? '50mm' : '40mm';
-    const h = is50 ? '30mm' : '25mm';
-    pageCss = `@page { size: ${w} ${h}; margin: 1mm; }`;
-    gridCss = `
-      .sheet { display: block; }
-      .label-cell { width: calc(${w} - 2mm); height: calc(${h} - 2mm); page-break-after: always; display: flex; align-items: center; gap: 2mm; box-sizing: border-box; overflow: hidden; color: #000; }
-    `;
-    selected.forEach(eq => {
-      itemsHtml += `<div class="label-cell">${buildLabelInner(eq)}</div>`;
-    });
+function printEquipmentLabelsBatch() {
+  const s = getSchool();
+  if (!s) return;
+  const compact = document.getElementById('labelsSizeSelect')?.value === 'compacta';
+  const selected = (s.equipments || []).filter(eq => selectedLabelEquipIds.has(eq.id));
+  if (selected.length === 0) {
+    notify('Marque ao menos um equipamento para imprimir.', 'warning');
+    return;
   }
-
-  const win = window.open('', '_blank', 'width=900,height=700');
-  win.document.write(`
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <title>Impressão de Etiquetas — SIGE-Tech v46</title>
-      <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
-      <style>
-        ${pageCss}
-        body { margin: 0; font-family: Arial, sans-serif; color: #000; }
-        ${gridCss}
-        .school-title { font-size: 6pt; font-weight: bold; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 36mm; }
-        .pat-num { font-size: 9pt; font-weight: 900; margin: 1px 0; }
-        .brand { font-size: 7pt; font-weight: 600; }
-        .sn { font-size: 6.5pt; font-family: monospace; }
-        @media print { .label-cell { border: none !important; } }
-      </style>
-    </head>
-    <body>
-      <div class="sheet">${itemsHtml}</div>
-      <script>
-        const eqs = ${JSON.stringify(selected.map(e => ({ id: e.id, text: `${e.patrimony}|${e.sn}` })))};
-        const qrSize = ${format === 'pimaco33' || format === 'thermal40x25' ? 40 : 52};
-        eqs.forEach(item => {
-          const el = document.getElementById('qr-' + item.id);
-          if (el) new QRCode(el, { text: item.text, width: qrSize, height: qrSize, correctLevel: QRCode.CorrectLevel.M });
-        });
-        setTimeout(() => { window.print(); }, 450);
-      <\/script>
-    </body>
-    </html>
-  `);
-  win.document.close();
+  const cols = compact ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)';
+  const html = `<div style="display:grid; grid-template-columns:${cols}; gap:10px;">
+    ${selected.map(eq => buildLabelCardHtml(s, eq, compact)).join('')}
+  </div>`;
+  openInstitutionalPrintWindow('Etiquetas Patrimoniais QR', html);
 }
