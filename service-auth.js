@@ -74,7 +74,7 @@ async function computeSha256Hex(text) {
   return String(text);
 }
 
-// 2. ESTADO GLOBAL E PERMISSÕES (DEFINIDOS ANTES DE QUALQUER MÓDULO)
+// 2. ESTADO GLOBAL E PERMISSÕES
 function hydrateStateFromLocalStorage() {
   if (typeof window.appState === 'undefined' || !window.appState.superAdmin) {
     try {
@@ -97,6 +97,11 @@ function hydrateStateFromLocalStorage() {
   if (!Array.isArray(window.appState.schools)) window.appState.schools = [];
   if (!window.appState.superAdmin) {
     window.appState.superAdmin = { username: 'admin', passwordHash: 'admin123' };
+  }
+  if (!window.appState.superAdmin.recoveryKey) {
+    window.appState.superAdmin.recoveryKey =
+      'SIGE-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' +
+      Math.random().toString(36).substring(2, 6).toUpperCase();
   }
 }
 
@@ -126,7 +131,7 @@ window.canUserAccessClass = function (classId) {
   return Array.isArray(user.allowedClassIds) && user.allowedClassIds.includes(String(classId));
 };
 
-// 3. ABAS E SELETOR DE UNIDADE ESCOLAR NA TELA DE LOGIN
+// 3. TELA DE LOGIN E SELETOR DE ESCOLAS
 window.switchAuthTab = function (tab) {
   const loginForm = document.getElementById('loginForm');
   const regForm = document.getElementById('registerForm');
@@ -189,11 +194,7 @@ window.populateLoginSchoolSelector = function () {
   onLoginSchoolChange();
 };
 
-document.addEventListener('DOMContentLoaded', () => {
-  setTimeout(populateLoginSchoolSelector, 100);
-});
-
-// 4. LOGIN PRINCIPAL (SUPER ADMIN + USUÁRIOS DA ESCOLA)
+// 4. AUTENTICAÇÃO (SUPER ADMIN + ESCOLAS)
 let pendingFirstAccessTarget = null;
 
 async function handleLoginSubmit(event) {
@@ -387,14 +388,8 @@ function enterAuthenticatedApp(session) {
   if (saSec) saSec.classList.toggle('hidden', !session.isSuperAdmin);
   if (saSchools) saSchools.classList.toggle('hidden', !session.isSuperAdmin);
 
-  populateSchoolSwitcher();
-  renderAdminSchoolsTable();
-  renderAdminUsersTable();
-  loadSchoolIdentityFields();
+  renderAdminAllSections();
 
-  if (typeof initAuthenticatedSession === 'function') {
-    try { initAuthenticatedSession(); } catch (e) { console.warn(e); }
-  }
   if (typeof refreshAllTablesAndViews === 'function') {
     try { refreshAllTablesAndViews(); } catch (e) { console.warn(e); }
   }
@@ -405,7 +400,7 @@ function enterAuthenticatedApp(session) {
   showToast(`Bem-vindo(a), ${session.name}!`, 'success');
 }
 
-// 5. AUTOCADASTRO, RECUPERAÇÃO DE SENHA E LOGOUT
+// 5. AUTOCADASTRO, RECUPERAÇÃO E LOGOUT
 async function handlePublicRegisterSubmit(event) {
   if (event) event.preventDefault();
   hideAuthFeedback();
@@ -469,6 +464,32 @@ function onResetModeChange() {
   if (sec) sec.classList.toggle('hidden', mode !== 'super_admin');
 }
 
+async function sendPasswordResetEmailSupabase() {
+  const email = (document.getElementById('resetEmailInput')?.value || '').trim();
+  if (!email) {
+    alert('Informe o e-mail institucional cadastrado.');
+    return;
+  }
+  const url = window.appState?.supabaseConfig?.url;
+  const key = window.appState?.supabaseConfig?.anonKey;
+  if (!url || !key) {
+    alert('O Supabase ainda não está configurado neste navegador. Utilize a Chave de Emergência Offline abaixo.');
+    return;
+  }
+  try {
+    const redirectTo = window.location.origin + window.location.pathname.replace(/index\.html$/, '') + 'nova-senha.html';
+    const res = await fetch(`${url.replace(/\/$/, '')}/auth/v1/recover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': key },
+      body: JSON.stringify({ email, redirect_to: redirectTo })
+    });
+    if (!res.ok) throw new Error('Falha ao solicitar e-mail no Supabase Auth.');
+    alert('Link de redefinição enviado para o seu e-mail! Verifique sua caixa de entrada.');
+  } catch (e) {
+    alert('Não foi possível enviar via Supabase Auth: ' + e.message);
+  }
+}
+
 async function applyOfflineRecoveryKeyReset() {
   const key = (document.getElementById('resetOfflineKeyInput')?.value || '').trim();
   const newPwd = document.getElementById('resetOfflineNewPwd')?.value || '';
@@ -504,7 +525,66 @@ function handleLogout() {
   populateLoginSchoolSelector();
 }
 
-// 6. GESTÃO ADMINISTRATIVA DE ESCOLAS, USUÁRIOS E IDENTIDADE
+// 6. GESTÃO ADMINISTRATIVA COMPLETA (ESCOLAS, USUÁRIOS, IDENTIDADE, DISCIPLINAS, NUVEM)
+let pendingDeleteSchoolId = '';
+
+window.renderAdminAllSections = function () {
+  populateSchoolSwitcher();
+  renderAdminSchoolsTable();
+  renderAdminUsersTable();
+  loadSchoolIdentityFields();
+  renderAdminSubjectsAndSlots();
+
+  const sa = window.appState?.superAdmin || {};
+  const emailEl = document.getElementById('cfgSuperAdminEmail');
+  const keyEl = document.getElementById('cfgSuperAdminRecoveryKey');
+  if (emailEl) emailEl.value = sa.email || '';
+  if (keyEl) keyEl.value = sa.recoveryKey || '';
+
+  const sb = window.appState?.supabaseConfig || {};
+  const sbUrlEl = document.getElementById('cfgSupabaseUrl');
+  const sbKeyEl = document.getElementById('cfgSupabaseKey');
+  if (sbUrlEl) sbUrlEl.value = sb.url || '';
+  if (sbKeyEl) sbKeyEl.value = sb.anonKey || '';
+};
+
+window.saveSuperAdminSecurityConfig = function () {
+  const email = (document.getElementById('cfgSuperAdminEmail')?.value || '').trim();
+  if (!window.appState.superAdmin) window.appState.superAdmin = { username: 'admin' };
+  window.appState.superAdmin.email = email;
+  if (typeof saveAppState === 'function') saveAppState();
+  showToast('E-mail de recuperação do Super Admin salvo!', 'success');
+};
+
+window.regenerateSuperAdminRecoveryKey = function () {
+  if (!window.appState.superAdmin) window.appState.superAdmin = { username: 'admin' };
+  window.appState.superAdmin.recoveryKey =
+    'SIGE-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' +
+    Math.random().toString(36).substring(2, 6).toUpperCase();
+  if (typeof saveAppState === 'function') saveAppState();
+  renderAdminAllSections();
+  showToast('Nova chave de emergência gerada!', 'warning');
+};
+
+window.changeSuperAdminPasswordFromAdmin = async function () {
+  const p1 = document.getElementById('cfgSuperAdminNewPwd')?.value || '';
+  const p2 = document.getElementById('cfgSuperAdminConfirmPwd')?.value || '';
+  if (!isStrongPassword(p1)) {
+    alert('A senha deve ser forte (mínimo 8 caracteres, maiúscula, minúscula, número e símbolo).');
+    return;
+  }
+  if (p1 !== p2) {
+    alert('A confirmação da senha não confere.');
+    return;
+  }
+  window.appState.superAdmin.passwordHash = await computeSha256Hex(p1);
+  delete window.appState.superAdmin.password;
+  if (typeof saveAppState === 'function') saveAppState();
+  document.getElementById('cfgSuperAdminNewPwd').value = '';
+  document.getElementById('cfgSuperAdminConfirmPwd').value = '';
+  showToast('Senha do Administrador Geral atualizada!', 'success');
+};
+
 window.renderAdminSchoolsTable = function () {
   const tbody = document.getElementById('schoolsAdminTableBody');
   if (!tbody) return;
@@ -522,9 +602,47 @@ window.renderAdminSchoolsTable = function () {
       <td>
         <button type="button" class="btn btn-outline btn-sm" onclick="handleSchoolSwitch('${sc.id}')">Selecionar</button>
         <button type="button" class="btn btn-secondary btn-sm" onclick="openEditSchoolModal('${sc.id}')">Editar</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="openDeleteSchoolModal('${sc.id}')">Excluir</button>
       </td>
     </tr>
   `).join('');
+};
+
+window.openDeleteSchoolModal = function (schoolId) {
+  const sc = (window.appState?.schools || []).find(s => String(s.id) === String(schoolId));
+  if (!sc) return;
+  pendingDeleteSchoolId = sc.id;
+  document.getElementById('deleteSchoolModalDesc').innerHTML =
+    `Você está prestes a excluir permanentemente a unidade <strong>${escapeHtml(sc.name)}</strong> (CIE: <code>${escapeHtml(sc.cie)}</code>). Digite o CIE abaixo para confirmar:`;
+  document.getElementById('deleteSchoolConfirmNameInput').value = '';
+  document.getElementById('deleteSchoolAdminPwdInput').value = '';
+  openModal('deleteSchoolConfirmModal');
+};
+
+window.confirmDeleteSchool = async function () {
+  const sc = (window.appState?.schools || []).find(s => String(s.id) === String(pendingDeleteSchoolId));
+  if (!sc) return;
+  const typedCie = (document.getElementById('deleteSchoolConfirmNameInput')?.value || '').trim();
+  const adminPwd = document.getElementById('deleteSchoolAdminPwdInput')?.value || '';
+  if (typedCie !== String(sc.cie || '').trim()) {
+    alert('O código CIE digitado não corresponde à escola selecionada.');
+    return;
+  }
+  const sa = window.appState.superAdmin || {};
+  const hash = await computeSha256Hex(adminPwd);
+  if (adminPwd !== sa.passwordHash && hash !== sa.passwordHash) {
+    alert('Senha do Administrador Geral incorreta.');
+    return;
+  }
+  window.appState.schools = window.appState.schools.filter(s => String(s.id) !== String(sc.id));
+  if (window.appState.activeSchoolId === sc.id) {
+    window.appState.activeSchoolId = window.appState.schools[0]?.id || '';
+  }
+  if (typeof saveAppState === 'function') saveAppState();
+  closeModal('deleteSchoolConfirmModal');
+  renderAdminAllSections();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  showToast('Unidade Escolar excluída.', 'warning');
 };
 
 window.openNewSchoolModal = function () {
@@ -622,9 +740,8 @@ window.saveNewSchool = async function () {
 
   if (typeof saveAppState === 'function') saveAppState();
   closeModal('newSchoolModal');
-  renderAdminSchoolsTable();
-  renderAdminUsersTable();
-  populateSchoolSwitcher();
+  renderAdminAllSections();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
   showToast('Unidade Escolar salva com sucesso!', 'success');
 };
 
@@ -643,12 +760,8 @@ window.handleSchoolSwitch = function (schoolId) {
   window.appState.activeSchoolId = schoolId;
   if (window.appState.currentSession) window.appState.currentSession.schoolId = schoolId;
   if (typeof saveAppState === 'function') saveAppState();
-  populateSchoolSwitcher();
-  renderAdminUsersTable();
-  loadSchoolIdentityFields();
-  if (typeof refreshAllTablesAndViews === 'function') {
-    try { refreshAllTablesAndViews(); } catch (e) {}
-  }
+  renderAdminAllSections();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
   showToast('Unidade Escolar ativa alternada.', 'info');
 };
 
@@ -773,6 +886,7 @@ window.saveUserAdmin = async function () {
   if (typeof saveAppState === 'function') saveAppState();
   closeModal('userModal');
   renderAdminUsersTable();
+  if (typeof populateRoomSelectors === 'function') populateRoomSelectors();
   showToast('Usuário salvo com sucesso!', 'success');
 };
 
@@ -844,6 +958,22 @@ window.loadSchoolIdentityFields = function () {
   setVal('cfgSchoolPhone', sc.phone);
   setVal('cfgSchoolEmail', sc.email);
   setVal('cfgSchoolAddress', sc.address);
+
+  const mapLogo = [
+    ['logoDataUrl', 'previewLogoSchool'],
+    ['seducLogoDataUrl', 'previewLogoSeduc'],
+    ['salaFuturoLogoDataUrl', 'previewLogoSalaFuturo']
+  ];
+  mapLogo.forEach(([field, imgId]) => {
+    const img = document.getElementById(imgId);
+    if (!img) return;
+    if (sc[field]) {
+      img.src = sc[field];
+      img.classList.remove('hidden');
+    } else {
+      img.classList.add('hidden');
+    }
+  });
 };
 
 window.saveSchoolIdentityConfig = function () {
@@ -858,5 +988,169 @@ window.saveSchoolIdentityConfig = function () {
   sc.address = document.getElementById('cfgSchoolAddress')?.value || sc.address;
   if (typeof saveAppState === 'function') saveAppState();
   populateSchoolSwitcher();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
   showToast('Dados da Unidade Escolar atualizados!', 'success');
+};
+
+window.handleSchoolImageUpload = function (event, fieldName) {
+  const sc = getSchool();
+  const file = event?.target?.files?.[0];
+  if (!sc || !file) return;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    const img = new Image();
+    img.onload = function () {
+      const canvas = document.createElement('canvas');
+      const maxW = 260;
+      const scale = Math.min(1, maxW / img.width);
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      sc[fieldName] = canvas.toDataURL('image/png', 0.85);
+      if (typeof saveAppState === 'function') saveAppState();
+      loadSchoolIdentityFields();
+      if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+      showToast('Imagem otimizada e salva!', 'success');
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+window.clearSchoolImage = function (fieldName) {
+  const sc = getSchool();
+  if (!sc) return;
+  delete sc[fieldName];
+  if (typeof saveAppState === 'function') saveAppState();
+  loadSchoolIdentityFields();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  showToast('Logotipo removido.', 'info');
+};
+
+// --- DISCIPLINAS, HORÁRIOS, BACKUP E SANEAMENTO ---
+window.renderAdminSubjectsAndSlots = function () {
+  const sc = getSchool();
+  const subBox = document.getElementById('subjectsTagsList');
+  if (subBox) {
+    const subs = sc?.subjects || [];
+    subBox.innerHTML = subs.length
+      ? subs.map((s, i) => `<span class="badge badge-info" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;">${escapeHtml(s)} <button type="button" style="border:none;background:none;color:#1e40af;font-weight:800;cursor:pointer;" onclick="removeSchoolSubject(${i})">×</button></span>`).join('')
+      : '<span class="muted-hint">Nenhuma disciplina cadastrada.</span>';
+  }
+
+  const slotBox = document.getElementById('scheduleSlotsList');
+  if (slotBox) {
+    const slots = sc?.scheduleSlots || [];
+    slotBox.innerHTML = slots.length
+      ? slots.map((sl, i) => `<span class="badge badge-neutral" style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;">[${escapeHtml(sl.period || 'Manhã')}] ${escapeHtml(sl.label)} <button type="button" style="border:none;background:none;color:#475569;font-weight:800;cursor:pointer;" onclick="removeScheduleSlot(${i})">×</button></span>`).join('')
+      : '<span class="muted-hint">Nenhum horário cadastrado.</span>';
+  }
+};
+
+window.addSchoolSubject = function () {
+  const sc = getSchool();
+  const inp = document.getElementById('newSubjectInput');
+  const val = (inp?.value || '').trim();
+  if (!sc || !val) return;
+  if (!Array.isArray(sc.subjects)) sc.subjects = [];
+  if (!sc.subjects.includes(val)) sc.subjects.push(val);
+  inp.value = '';
+  if (typeof saveAppState === 'function') saveAppState();
+  renderAdminSubjectsAndSlots();
+  showToast('Disciplina adicionada.', 'success');
+};
+
+window.removeSchoolSubject = function (idx) {
+  const sc = getSchool();
+  if (!sc || !Array.isArray(sc.subjects)) return;
+  sc.subjects.splice(idx, 1);
+  if (typeof saveAppState === 'function') saveAppState();
+  renderAdminSubjectsAndSlots();
+};
+
+window.addScheduleSlot = function () {
+  const sc = getSchool();
+  const lbl = (document.getElementById('newSlotLabelInput')?.value || '').trim();
+  const period = document.getElementById('newSlotPeriodSelect')?.value || 'Manhã';
+  if (!sc || !lbl) return;
+  if (!Array.isArray(sc.scheduleSlots)) sc.scheduleSlots = [];
+  sc.scheduleSlots.push({ id: 'slot_' + Date.now(), label: lbl, period });
+  document.getElementById('newSlotLabelInput').value = '';
+  if (typeof saveAppState === 'function') saveAppState();
+  renderAdminSubjectsAndSlots();
+  showToast('Horário adicionado.', 'success');
+};
+
+window.removeScheduleSlot = function (idx) {
+  const sc = getSchool();
+  if (!sc || !Array.isArray(sc.scheduleSlots)) return;
+  sc.scheduleSlots.splice(idx, 1);
+  if (typeof saveAppState === 'function') saveAppState();
+  renderAdminSubjectsAndSlots();
+};
+
+window.saveSupabaseConfig = function () {
+  const url = (document.getElementById('cfgSupabaseUrl')?.value || '').trim();
+  const anonKey = (document.getElementById('cfgSupabaseKey')?.value || '').trim();
+  window.appState.supabaseConfig = { url, anonKey };
+  if (typeof saveAppState === 'function') saveAppState();
+  if (typeof manualFullSync === 'function') manualFullSync();
+  showToast('Configuração Supabase salva!', 'success');
+};
+
+window.exportFullBackupJson = function () {
+  const blob = new Blob([JSON.stringify(window.appState, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `sige-tech-v52-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+};
+
+window.handleImportBackupJson = function (event) {
+  const file = event?.target?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function (e) {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed || !Array.isArray(parsed.schools)) throw new Error('Arquivo JSON inválido.');
+      const curSess = window.appState.currentSession;
+      window.appState = parsed;
+      window.appState.currentSession = curSess;
+      if (typeof saveAppState === 'function') saveAppState();
+      renderAdminAllSections();
+      if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+      showToast('Backup restaurado com sucesso!', 'success');
+    } catch (err) {
+      alert('Erro ao restaurar backup: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+};
+
+window.adminClearReturnedLoansHistoryDb = function () {
+  const sc = getSchool();
+  if (!sc || !confirm('Remover todos os registros de empréstimos já devolvidos desta escola?')) return;
+  sc.loans = (sc.loans || []).filter(l => l.status === 'ativo');
+  if (typeof saveAppState === 'function') saveAppState();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  showToast('Histórico de devolvidos limpo.', 'info');
+};
+
+window.adminClearCanceledBookingsDb = function () {
+  const sc = getSchool();
+  if (!sc || !confirm('Remover agendamentos já concluídos ou cancelados?')) return;
+  sc.bookings = (sc.bookings || []).filter(b => b.status === 'confirmada' || b.status === 'pendente');
+  if (typeof saveAppState === 'function') saveAppState();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  showToast('Agendamentos antigos removidos.', 'info');
+};
+
+window.adminClearAuditLogsDb = function () {
+  const sc = getSchool();
+  if (!sc || !confirm('Limpar toda a trilha de auditoria desta escola?')) return;
+  sc.logs = [];
+  if (typeof saveAppState === 'function') saveAppState();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  showToast('Logs de auditoria limpos.', 'info');
 };
