@@ -283,3 +283,46 @@ function renderCrossTeacherAllocationBoards() {
     clearAllAuthInputs();
   }
 });
+// ==================== BLINDAGEM DE INICIALIZAÇÃO DA TELA DE LOGIN (V52) ====================
+(function ensureLoginScreenPopulated() {
+  function initLoginFallback() {
+    const sel = document.getElementById('loginSchoolSelect');
+    if (!sel) return;
+
+    // Se a função oficial existir, tenta executá-la primeiro
+    if (typeof populateLoginSchoolSelector === 'function') {
+      try {
+        populateLoginSchoolSelector();
+      } catch (err) {
+        console.warn('Erro ao executar populateLoginSchoolSelector:', err);
+      }
+    }
+
+    // Se o select continuar vazio, popula diretamente a partir do estado ou fallback
+    if (sel.options.length === 0) {
+      const schools = (typeof appState !== 'undefined' && Array.isArray(appState.schools))
+        ? appState.schools
+        : [];
+
+      let opts = '<option value="__super_admin__">🛡️ Administração Geral do Sistema (Super Admin)</option>';
+      schools.forEach(sc => {
+        const label = sc.cie ? `${sc.name} (CIE: ${sc.cie})` : sc.name;
+        opts += `<option value="${sc.id}">🏫 ${label}</option>`;
+      });
+      sel.innerHTML = opts;
+
+      const noSchoolBanner = document.getElementById('loginNoSchoolBanner');
+      const superHint = document.getElementById('loginSuperAdminHint');
+      if (schools.length === 0) {
+        if (noSchoolBanner) noSchoolBanner.classList.remove('hidden');
+        if (superHint) superHint.classList.remove('hidden');
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(initLoginFallback, 80));
+  } else {
+    setTimeout(initLoginFallback, 80);
+  }
+})();
