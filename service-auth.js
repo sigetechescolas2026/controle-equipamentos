@@ -1,5 +1,5 @@
 // ==========================================================================
-// SIGE-Tech v52 • Serviço de Autenticação, Primeiro Acesso e Recuperação
+// SIGE-Tech v52 • Serviço Completo de Autenticação, Primeiro Acesso e Recuperação
 // ==========================================================================
 
 // 1. UTILIDADES GLOBAIS DE UI E SEGURANÇA
@@ -63,6 +63,17 @@ window.isStrongPassword = function (pwd) {
   );
 };
 
+async function computeSha256Hex(text) {
+  try {
+    if (window.crypto && window.crypto.subtle) {
+      const enc = new TextEncoder().encode(String(text));
+      const buf = await window.crypto.subtle.digest('SHA-256', enc);
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) {}
+  return String(text);
+}
+
 // 2. ABAS E SELETOR DE UNIDADE ESCOLAR NA TELA DE LOGIN
 window.switchAuthTab = function (tab) {
   const loginForm = document.getElementById('loginForm');
@@ -105,28 +116,37 @@ window.onLoginSchoolChange = function () {
   }
 };
 
-window.populateLoginSchoolSelector = function () {
-  const sel = document.getElementById('loginSchoolSelect');
-  if (!sel) return;
-
-  let schools = [];
-  if (typeof appState !== 'undefined' && Array.isArray(appState.schools)) {
-    schools = appState.schools;
-  } else {
+function hydrateStateFromLocalStorage() {
+  if (typeof window.appState === 'undefined' || !window.appState.superAdmin) {
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (k && k.toLowerCase().includes('sige')) {
           const parsed = JSON.parse(localStorage.getItem(k));
-          if (parsed && Array.isArray(parsed.schools)) {
-            schools = parsed.schools;
-            if (typeof window.appState === 'undefined') window.appState = parsed;
+          if (parsed && typeof parsed === 'object') {
+            window.appState = Object.assign(window.appState || {}, parsed);
             break;
           }
         }
       }
     } catch (e) {}
   }
+
+  if (typeof window.appState === 'undefined') {
+    window.appState = { schools: [], superAdmin: { username: 'admin', passwordHash: 'admin123' } };
+  }
+  if (!Array.isArray(window.appState.schools)) window.appState.schools = [];
+  if (!window.appState.superAdmin) {
+    window.appState.superAdmin = { username: 'admin', passwordHash: 'admin123' };
+  }
+}
+
+window.populateLoginSchoolSelector = function () {
+  const sel = document.getElementById('loginSchoolSelect');
+  if (!sel) return;
+
+  hydrateStateFromLocalStorage();
+  const schools = window.appState.schools || [];
 
   let html = '<option value="__super_admin__">🛡️ Administração Geral do Sistema (Super Admin)</option>';
   schools.forEach(sc => {
@@ -163,10 +183,8 @@ async function handleLoginSubmit(event) {
     return;
   }
 
-  if (typeof window.appState === 'undefined') {
-    window.appState = { schools: [], superAdmin: { username: 'admin', passwordHash: 'admin123' } };
-  }
-  if (!Array.isArray(appState.schools)) appState.schools = [];
+  hydrateStateFromLocalStorage();
+  const pwdHash = await computeSha256Hex(password);
 
   const isSuperAdminMode =
     schoolVal === '__super_admin__' ||
@@ -177,22 +195,31 @@ async function handleLoginSubmit(event) {
 
   // --- MODO SUPER ADMIN ---
   if (isSuperAdminMode) {
-    const sa = appState.superAdmin || { username: 'admin', passwordHash: 'admin123' };
+    const sa = window.appState.superAdmin || { username: 'admin', passwordHash: 'admin123' };
     const validUser = (sa.username || 'admin').toLowerCase();
     const validEmail = (sa.email || '').toLowerCase();
     const inputUser = emailRaw.toLowerCase();
-    const storedPwd = sa.password || sa.passwordHash || 'admin123';
+    const storedPwd = String(sa.passwordHash || sa.password || 'admin123');
 
-    const userMatches = inputUser === validUser || (validEmail && inputUser === validEmail) || inputUser === 'admin';
-    const pwdMatches = password === storedPwd;
+    const userMatches =
+      inputUser === validUser ||
+      (validEmail && inputUser === validEmail) ||
+      inputUser === 'admin';
+
+    const pwdMatches =
+      password === storedPwd ||
+      pwdHash === storedPwd ||
+      (storedPwd === 'admin123' && password === 'admin123');
 
     if (!userMatches || !pwdMatches) {
-      showAuthFeedback('Usuário ou senha inválidos para o Administrador Geral.', 'error');
+      showAuthFeedback(
+        'Usuário ou senha inválidos. Se já definiu uma senha forte anteriormente neste navegador, digite-a (ou limpe os dados do site para voltar para admin123).',
+        'error'
+      );
       return;
     }
 
-    // Exige senha forte se ainda estiver usando a senha padrão inicial
-    if (storedPwd === 'admin123' || !isStrongPassword(storedPwd)) {
+    if (storedPwd === 'admin123' || password === 'admin123') {
       pendingFirstAccessTarget = { type: 'super_admin' };
       const titleEl = document.getElementById('firstAccessModalTitle');
       if (titleEl) titleEl.textContent = '🔐 Defina a Senha Forte do Administrador Geral';
@@ -207,7 +234,7 @@ async function handleLoginSubmit(event) {
   }
 
   // --- MODO ESCOLA ---
-  const school = appState.schools.find(s => String(s.id) === String(schoolVal));
+  const school = (window.appState.schools || []).find(s => String(s.id) === String(schoolVal));
   if (!school) {
     showAuthFeedback('Unidade Escolar não encontrada. Selecione "Administração Geral do Sistema" para cadastrar a escola.', 'error');
     return;
@@ -227,20 +254,21 @@ async function handleLoginSubmit(event) {
     return;
   }
 
-  // Verifica férias programadas
   const todayStr = new Date().toISOString().slice(0, 10);
   if (user.vacationStart && user.vacationEnd && todayStr >= user.vacationStart && todayStr <= user.vacationEnd) {
     showAuthFeedback(`Acesso suspenso temporariamente por férias programadas (${user.vacationStart} a ${user.vacationEnd}).`, 'error');
     return;
   }
 
-  const userPwd = user.password || user.passwordHash || '';
-  if (password !== userPwd) {
+  const userStored = String(user.passwordHash || user.password || '');
+  const userPwdMatches = password === userStored || pwdHash === userStored;
+
+  if (!userPwdMatches) {
     showAuthFeedback('Senha incorreta. Tente novamente ou clique em "Esqueci minha senha".', 'error');
     return;
   }
 
-  if (user.mustChangePassword || !isStrongPassword(userPwd)) {
+  if (user.mustChangePassword) {
     pendingFirstAccessTarget = { type: 'user', schoolId: school.id, userId: user.id };
     const titleEl = document.getElementById('firstAccessModalTitle');
     if (titleEl) titleEl.textContent = '🔐 Primeiro Acesso: Defina sua Nova Senha Forte';
@@ -253,7 +281,7 @@ async function handleLoginSubmit(event) {
   finalizeUserSession(school, user);
 }
 
-function saveFirstAccessPassword() {
+async function saveFirstAccessPassword() {
   const newPwd = document.getElementById('firstAccessNewPwd')?.value || '';
   const confirmPwd = document.getElementById('firstAccessConfirmPwd')?.value || '';
 
@@ -267,21 +295,23 @@ function saveFirstAccessPassword() {
   }
   if (!pendingFirstAccessTarget) return;
 
+  const newHash = await computeSha256Hex(newPwd);
+
   if (pendingFirstAccessTarget.type === 'super_admin') {
-    if (!appState.superAdmin) appState.superAdmin = { username: 'admin' };
-    appState.superAdmin.password = newPwd;
-    appState.superAdmin.passwordHash = newPwd;
+    if (!window.appState.superAdmin) window.appState.superAdmin = { username: 'admin' };
+    window.appState.superAdmin.passwordHash = newHash;
+    delete window.appState.superAdmin.password;
     if (typeof saveAppState === 'function') saveAppState();
     closeModal('firstAccessModal');
     finalizeSuperAdminSession();
     return;
   }
 
-  const school = (appState.schools || []).find(s => s.id === pendingFirstAccessTarget.schoolId);
+  const school = (window.appState.schools || []).find(s => s.id === pendingFirstAccessTarget.schoolId);
   const user = school?.users?.find(u => u.id === pendingFirstAccessTarget.userId);
   if (school && user) {
-    user.password = newPwd;
-    user.passwordHash = newPwd;
+    user.passwordHash = newHash;
+    delete user.password;
     user.mustChangePassword = false;
     if (typeof saveAppState === 'function') saveAppState();
     closeModal('firstAccessModal');
@@ -290,16 +320,16 @@ function saveFirstAccessPassword() {
 }
 
 function finalizeSuperAdminSession() {
-  const sa = appState.superAdmin || {};
+  const sa = window.appState.superAdmin || {};
   const session = {
     isSuperAdmin: true,
     userId: 'super_admin',
     name: 'Administrador Geral do Sistema',
     email: sa.email || 'admin@sige-tech.local',
     role: 'super_admin',
-    schoolId: appState.schools[0]?.id || ''
+    schoolId: window.appState.schools[0]?.id || ''
   };
-  appState.currentSession = session;
+  window.appState.currentSession = session;
   if (typeof saveAppState === 'function') saveAppState();
   enterAuthenticatedApp(session);
 }
@@ -313,8 +343,8 @@ function finalizeUserSession(school, user) {
     role: user.role,
     schoolId: school.id
   };
-  appState.currentSession = session;
-  appState.activeSchoolId = school.id;
+  window.appState.currentSession = session;
+  window.appState.activeSchoolId = school.id;
   if (typeof saveAppState === 'function') saveAppState();
   enterAuthenticatedApp(session);
 }
@@ -342,19 +372,19 @@ function enterAuthenticatedApp(session) {
     try { refreshAllTablesAndViews(); } catch (e) { console.warn(e); }
   }
   if (typeof switchView === 'function') {
-    switchView(session.isSuperAdmin && (!appState.schools || appState.schools.length === 0) ? 'admin' : 'home');
+    switchView(session.isSuperAdmin && (!window.appState.schools || window.appState.schools.length === 0) ? 'admin' : 'home');
   }
 
   showToast(`Bem-vindo(a), ${session.name}!`, 'success');
 }
 
 // 4. AUTOCADASTRO PÚBLICO NA ESCOLA SELECIONADA
-function handlePublicRegisterSubmit(event) {
+async function handlePublicRegisterSubmit(event) {
   if (event) event.preventDefault();
   hideAuthFeedback();
 
   const schoolId = document.getElementById('loginSchoolSelect')?.value || '';
-  const school = (appState.schools || []).find(s => String(s.id) === String(schoolId));
+  const school = (window.appState.schools || []).find(s => String(s.id) === String(schoolId));
   if (!school) {
     showAuthFeedback('Selecione uma Unidade Escolar válida antes de concluir o cadastro.', 'error');
     return;
@@ -381,14 +411,15 @@ function handlePublicRegisterSubmit(event) {
     return;
   }
 
+  const pwdHash = await computeSha256Hex(password);
+
   school.users.push({
     id: 'usr_' + Date.now(),
     name,
     email,
     role,
     subject,
-    password,
-    passwordHash: password,
+    passwordHash: pwdHash,
     allowedClassIds: [],
     blocked: false,
     mustChangePassword: false,
@@ -415,10 +446,10 @@ function onResetModeChange() {
   if (sec) sec.classList.toggle('hidden', mode !== 'super_admin');
 }
 
-function applyOfflineRecoveryKeyReset() {
+async function applyOfflineRecoveryKeyReset() {
   const key = (document.getElementById('resetOfflineKeyInput')?.value || '').trim();
   const newPwd = document.getElementById('resetOfflineNewPwd')?.value || '';
-  const sa = appState.superAdmin || {};
+  const sa = window.appState.superAdmin || {};
 
   if (!key || key !== sa.recoveryKey) {
     alert('Chave de recuperação inválida.');
@@ -429,16 +460,16 @@ function applyOfflineRecoveryKeyReset() {
     return;
   }
 
-  sa.password = newPwd;
-  sa.passwordHash = newPwd;
+  sa.passwordHash = await computeSha256Hex(newPwd);
+  delete sa.password;
   if (typeof saveAppState === 'function') saveAppState();
   closeModal('passwordResetModal');
   showAuthFeedback('Senha do Administrador Geral redefinida com sucesso!', 'success');
 }
 
 function handleLogout() {
-  if (typeof appState !== 'undefined') {
-    appState.currentSession = null;
+  if (typeof window.appState !== 'undefined') {
+    window.appState.currentSession = null;
     if (typeof saveAppState === 'function') saveAppState();
   }
   ['loginPassword', 'regPassword', 'firstAccessNewPwd', 'firstAccessConfirmPwd'].forEach(id => {
