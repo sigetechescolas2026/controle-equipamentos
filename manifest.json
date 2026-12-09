@@ -1,21 +1,15 @@
 {
-  "name": "SIGE-Tech | Gestão de Equipamentos Escolares",
-  "short_name": "SIGE-Tech",
-  "description": "Sistema de Gestão de Equipamentos Tecnológicos da Rede Escolar - Controle de Empréstimos, Devoluções, Inventário e Auditoria.",
+  "name": "SIGE-Tech v52 — Gestão Inteligente de Equipamentos Escolares",
+  "short_name": "SIGE-Tech v52",
   "start_url": "./index.html",
-  "scope": "./",
   "display": "standalone",
-  "orientation": "any",
-  "background_color": "#0b1f3a",
-  "theme_color": "#0b3b6e",
-  "lang": "pt-BR",
-  "categories": ["education", "productivity", "utilities"],
+  "background_color": "#092544",
+  "theme_color": "#092544",
   "icons": [
     {
       "src": "./icon-app.svg",
       "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/svg+xml"
     }
   ]
 }
