@@ -133,7 +133,6 @@
       </div>
       <div class="modal-body">
         <div id="resetModalFeedback" class="auth-feedback hidden" style="margin-bottom:12px;"></div>
-
         <div class="form-group">
           <label for="resetTargetMode">Tipo de Conta *</label>
           <select id="resetTargetMode" onchange="onResetModeChange()">
@@ -141,17 +140,14 @@
             <option value="user">Professor(a) / Gestor(a) / PROATI da Escola</option>
           </select>
         </div>
-
         <div class="form-group">
           <label for="resetEmailInput">E-mail Institucional Cadastrado *</label>
           <input type="email" id="resetEmailInput" placeholder="seu.email@educacao.sp.gov.br" autocomplete="off" />
           <small id="resetEmailHint" class="muted-hint">O link oficial será enviado pelo Supabase Auth.</small>
         </div>
-
         <button type="button" id="btnSendResetEmail" class="btn btn-primary btn-block" onclick="sendPasswordResetEmailSupabase()">
           📧 Enviar Link de Redefinição por E-mail (Supabase Auth)
         </button>
-
         <div id="resetOfflineKeySection" style="margin-top:18px;padding-top:14px;border-top:1px dashed #cbd5e1;">
           <h4 style="font-size:13px;color:#092544;margin-bottom:6px;">🛡️ Recuperação de Emergência Offline (Chave Mestra)</h4>
           <p class="muted-hint" style="margin-bottom:10px;">
@@ -187,7 +183,7 @@
       </div>
       <div class="modal-body">
         <p class="muted-hint" style="margin-bottom:12px;">
-          Seu e-mail foi validado com sucesso pelo Supabase Auth. Cadastre sua nova <strong>senha forte</strong> (mínimo 8 caracteres, maiúscula, minúscula, número e símbolo):
+          Seu e-mail foi validado com sucesso pelo Supabase Auth. Cadastre sua nova <strong>senha forte</strong>:
         </p>
         <div class="form-group">
           <label for="sbTokenNewPwd">Nova Senha Forte *</label>
@@ -205,7 +201,7 @@
     </div>
   </div>
 
-  <!-- APLICAÇÃO PRINCIPAL -->
+  <!-- APLICAÇÃO PRINCIPAL (SIDEBAR AZUL-MARINHO + ATALHOS FLUTUANTES COMPACTOS) -->
   <div id="appWrapper" class="hidden">
     <header class="topbar">
       <div class="topbar-left">
@@ -239,12 +235,16 @@
       </div>
     </header>
 
-    <nav class="main-nav">
+    <!-- SIDEBAR LATERAL INSTITUCIONAL -->
+    <nav class="main-nav" id="mainSidebarNav">
+      <div class="sidebar-search-box">
+        <input type="text" id="sidebarModuleSearch" placeholder="🔍 Buscar módulo..." oninput="filterSidebarModules(this.value)" />
+      </div>
       <button type="button" class="nav-btn active" data-view="loans" onclick="switchView('loans')">📋 Controle em Sala</button>
       <button type="button" class="nav-btn" data-view="activeposse" onclick="switchView('activeposse')">📍 Posse Atual (Tempo Real)</button>
       <button type="button" class="nav-btn" data-view="bookings" onclick="switchView('bookings')">📅 Agendamentos</button>
       <button type="button" class="nav-btn" data-view="custody" onclick="switchView('custody')">🔑 Termo de Posse</button>
-      <button type="button" class="nav-btn" data-view="dashboard" onclick="switchView('dashboard')">📊 Painel</button>
+      <button type="button" class="nav-btn" data-view="dashboard" onclick="switchView('dashboard')">📊 Painel Geral</button>
       <button type="button" class="nav-btn" data-view="inventory" onclick="switchView('inventory')">📦 Inventário Geral</button>
       <button type="button" class="nav-btn" data-view="classes" onclick="switchView('classes')">🎓 Turmas &amp; Alunos</button>
       <button type="button" class="nav-btn" data-view="cards" onclick="switchView('cards')">🪪 Carteirinhas</button>
@@ -255,22 +255,69 @@
     </nav>
 
     <main class="container">
-      <!-- ==================== VIEW 1: CONTROLE EM SALA (MULTI-AULAS V20 RESTAURADO) ==================== -->
+      <!-- GRADE COMPACTA DE ATALHOS FLUTUANTES (ESTILO SALA DO FUTURO) -->
+      <div class="quick-launcher-strip" id="quickLauncherStrip">
+        <button type="button" class="launcher-tile active" data-view="loans" onclick="switchView('loans')">
+          <span class="tile-icon">📋</span>
+          <span class="tile-title">Controle em Sala</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="activeposse" onclick="switchView('activeposse')">
+          <span class="tile-icon">📍</span>
+          <span class="tile-title">Posse Atual</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="bookings" onclick="switchView('bookings')">
+          <span class="tile-icon">📅</span>
+          <span class="tile-title">Agendamentos</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="custody" onclick="switchView('custody')">
+          <span class="tile-icon">🔑</span>
+          <span class="tile-title">Termo de Posse</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="inventory" onclick="switchView('inventory')">
+          <span class="tile-icon">📦</span>
+          <span class="tile-title">Inventário Geral</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="classes" onclick="switchView('classes')">
+          <span class="tile-icon">🎓</span>
+          <span class="tile-title">Turmas &amp; Alunos</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="cards" onclick="switchView('cards')">
+          <span class="tile-icon">🪪</span>
+          <span class="tile-title">Carteirinhas</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="labels" onclick="switchView('labels')">
+          <span class="tile-icon">🏷️</span>
+          <span class="tile-title">Etiquetas QR</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="reports" onclick="switchView('reports')">
+          <span class="tile-icon">📑</span>
+          <span class="tile-title">Relatórios &amp; PDF</span>
+        </button>
+        <button type="button" class="launcher-tile" data-view="admin" onclick="switchView('admin')">
+          <span class="tile-icon">⚙️</span>
+          <span class="tile-title">Administração</span>
+        </button>
+      </div>
+
+      <!-- ==================== VIEW 1: CONTROLE EM SALA ==================== -->
       <section id="view-loans" class="view-section active">
         <div id="teacherClassRestrictionBanner" class="info-banner hidden">
-          ℹ️ <strong>Modo Docente / Eventual:</strong> Você visualiza apenas as turmas autorizadas para o seu perfil (ou todas as turmas no caso de Professor Eventual), mantendo o isolamento seguro da sua Unidade Escolar.
+          ℹ️ <strong>Modo Docente / Eventual:</strong> Seus registros são vinculados às suas turmas autorizadas, e você pode consultar acima e na aba <strong>Posse Atual</strong> quais equipamentos já estão em uso por outros professores na escola.
         </div>
 
         <div class="room-status-strip">
           <div class="room-status-pills">
-            <strong style="font-size:13px;color:#092544;margin-right:4px;">Status dos Equipamentos (Sala):</strong>
+            <strong style="font-size:13px;color:#092544;margin-right:4px;">Parque Tecnológico da Escola (Tempo Real):</strong>
             <span class="status-dot-pill pill-avail"><span class="dot"></span> Disponíveis: <span id="roomStatusAvail">0</span></span>
-            <span class="status-dot-pill pill-inuse"><span class="dot"></span> Em Uso: <span id="roomStatusInUse">0</span></span>
+            <span class="status-dot-pill pill-inuse"><span class="dot"></span> Em Uso nas Salas: <span id="roomStatusInUse">0</span></span>
             <span class="status-dot-pill pill-maint"><span class="dot"></span> Manutenção: <span id="roomStatusMaint">0</span></span>
             <span class="status-dot-pill pill-damaged"><span class="dot"></span> Danificados: <span id="roomStatusDamaged">0</span></span>
             <span class="status-dot-pill pill-missing"><span class="dot"></span> Desaparecidos: <span id="roomStatusMissing">0</span></span>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="switchView('inventory')">🔍 Ver Detalhes</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('activeposse')">📍 Ver Onde Estão em Uso</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="switchView('inventory')">🔍 Inventário</button>
+          </div>
         </div>
 
         <div class="card">
@@ -377,20 +424,37 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 1A: POSSE ATUAL (TEMPO REAL) ==================== -->
+      <!-- ==================== VIEW 1A: POSSE ATUAL (VISÃO GLOBAL POR TURMA, AULA E PROFESSOR) ==================== -->
       <section id="view-activeposse" class="view-section">
         <div class="card">
           <div class="card-header">
-            <h2>📍 Equipamentos em Uso nas Salas em Tempo Real (<span id="activeLoansCountBadge">0</span>)</h2>
+            <h2>📍 Mapa de Alocação do Parque em Tempo Real (<span id="activeLoansCountBadge">0</span> em uso)</h2>
             <div class="header-actions">
               <button type="button" class="btn btn-warning btn-sm" onclick="bulkReturnSelectedLoans()">↩️ Devolver Selecionados</button>
             </div>
           </div>
 
+          <div class="info-banner" style="margin-bottom:12px;">
+            🔭 <strong>Visão Integrada da Sala de Informática &amp; Docentes:</strong> Acompanhe em tempo real quais equipamentos estão ocupados por <strong>Turma</strong>, <strong>Aula</strong> e <strong>Professor(a)</strong> em toda a unidade escolar. Dados individuais de alunos de outras turmas são protegidos automaticamente para perfis docentes.
+          </div>
+
           <div class="toolbar-row">
-            <input type="text" id="activeLoansSearch" placeholder="Buscar por aluno, RA, patrimônio, turma ou professor..." oninput="renderActiveLoans()" />
+            <input type="text" id="activeLoansSearch" placeholder="Buscar por patrimônio, modelo, turma, professor ou aluno..." oninput="renderActiveLoans()" />
             <select id="activeLoansClassFilter" onchange="renderActiveLoans()">
               <option value="">Todas as Turmas</option>
+            </select>
+            <select id="activeLoansTeacherFilter" onchange="renderActiveLoans()">
+              <option value="">Todos os Professores</option>
+            </select>
+            <select id="activeLoansLessonFilter" onchange="renderActiveLoans()">
+              <option value="">Todas as Aulas</option>
+              <option value="1ª Aula">1ª Aula</option>
+              <option value="2ª Aula">2ª Aula</option>
+              <option value="3ª Aula">3ª Aula</option>
+              <option value="4ª Aula">4ª Aula</option>
+              <option value="5ª Aula">5ª Aula</option>
+              <option value="6ª Aula">6ª Aula</option>
+              <option value="7ª Aula">7ª Aula</option>
             </select>
           </div>
 
@@ -399,10 +463,11 @@
               <thead>
                 <tr>
                   <th style="width:32px;"><input type="checkbox" id="selectAllActiveLoansChk" onchange="toggleSelectAllActiveLoans(this.checked)" /></th>
-                  <th>Equipamento</th>
-                  <th>Aluno / RA</th>
-                  <th>Turma / Aula</th>
-                  <th>Retirada / Docente</th>
+                  <th>Equipamento / Patrimônio</th>
+                  <th>Turma Alocada</th>
+                  <th>Aulas / Horário</th>
+                  <th>Professor(a) Responsável</th>
+                  <th>Estudante / Vínculo</th>
                   <th>Ações</th>
                 </tr>
               </thead>
