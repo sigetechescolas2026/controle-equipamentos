@@ -194,6 +194,91 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const restored = typeof restoreSession === 'function' ? restoreSession() : false;
+  // ==================== EXTENSÕES V52: SIDEBAR BUSCA, HOME ATALHOS E VISÃO CRUZADA DE PARQUE ====================
+function filterSidebarModules(query) {
+  const q = String(query || '').trim().toLowerCase();
+  document.querySelectorAll('.main-nav .nav-btn').forEach(btn => {
+    const txt = (btn.textContent || '').toLowerCase();
+    btn.style.display = (!q || txt.includes(q)) ? '' : 'none';
+  });
+}
+
+function renderCrossTeacherAllocationBoards() {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const equips = s ? (s.equipments || []) : [];
+  const activeLoans = (s?.loans || []).filter(l => l.status === 'ativo');
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+  setTxt('homeKpiTotal', equips.length);
+  setTxt('homeKpiInUse', equips.filter(e => e.status === 'emprestado' || e.status === 'posse').length);
+  setTxt('homeKpiAvail', equips.filter(e => e.status === 'disponivel').length);
+  setTxt('homeKpiMaint', equips.filter(e => ['manutencao', 'danificado', 'baixado'].includes(e.status)).length);
+
+  const groups = {};
+  activeLoans.forEach(l => {
+    const teacher = l.teacherName || 'Professor não informado';
+    const cls = l.className || 'Turma não informada';
+    const lessons = Array.isArray(l.lessons) && l.lessons.length ? l.lessons.join(', ') : (l.lesson || 'Aula em curso');
+    const key = `${teacher}__${cls}__${lessons}`;
+    if (!groups[key]) {
+      groups[key] = { teacher, cls, lessons, items: [] };
+    }
+    groups[key].items.push(l.patrimony || l.equipmentName || l.equipmentId);
+  });
+
+  const groupList = Object.values(groups);
+  const html = !groupList.length
+    ? '<p class="muted-hint" style="padding:8px 0;">Nenhum equipamento alocado em sala neste momento. Todo o parque disponível está livre.</p>'
+    : groupList.map(g => `
+        <div class="alloc-card">
+          <div class="alloc-card-header">
+            <strong>👩‍🏫 ${escapeHtml(g.teacher)}</strong>
+            <span class="badge badge-info">${g.items.length} equip.</span>
+          </div>
+          <div class="alloc-card-meta">
+            🎓 <strong>Turma:</strong> ${escapeHtml(g.cls)}<br/>
+            ⏰ <strong>Aulas:</strong> ${escapeHtml(g.lessons)}
+          </div>
+          <div class="alloc-equip-tags">
+            ${g.items.map(p => `<span class="alloc-equip-pill">${escapeHtml(p)}</span>`).join('')}
+          </div>
+        </div>
+      `).join('');
+
+  ['homeActiveSummaryBoxes', 'crossTeacherLiveBoard', 'activePosseGroupedCards'].forEach(boxId => {
+    const box = document.getElementById(boxId);
+    if (box) box.innerHTML = html;
+  });
+
+  const teacherSel = document.getElementById('activeLoansTeacherFilter');
+  if (teacherSel) {
+    const cur = teacherSel.value;
+    const uniqueTeachers = [...new Set(activeLoans.map(l => l.teacherName).filter(Boolean))].sort();
+    teacherSel.innerHTML = '<option value="">Todos os Professores</option>' +
+      uniqueTeachers.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+    teacherSel.value = cur;
+  }
+}
+
+(function hookV52Views() {
+  const origRefresh = typeof window.refreshAllTablesAndViews === 'function' ? window.refreshAllTablesAndViews : null;
+  window.refreshAllTablesAndViews = function () {
+    if (origRefresh) origRefresh();
+    renderCrossTeacherAllocationBoards();
+  };
+
+  const origSwitch = typeof window.switchView === 'function' ? window.switchView : null;
+  window.switchView = function (viewName) {
+    if (origSwitch) origSwitch(viewName);
+    if (viewName === 'home' || viewName === 'loans' || viewName === 'activeposse') {
+      renderCrossTeacherAllocationBoards();
+    }
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    setTimeout(renderCrossTeacherAllocationBoards, 150);
+  });
+})();
   if (!restored && typeof clearAllAuthInputs === 'function') {
     clearAllAuthInputs();
   }
