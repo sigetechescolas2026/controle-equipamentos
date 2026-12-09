@@ -1,3 +1,92 @@
+// ==================== UTILIDADES GLOBAIS DE AUTENTICAÇÃO E UI (BLINDAGEM V52) ====================
+window.escapeHtml = window.escapeHtml || function (str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+};
+
+window.showAuthFeedback = window.showAuthFeedback || function (message, type = 'error') {
+  const box = document.getElementById('authFeedbackBox');
+  if (!box) {
+    alert(message);
+    return;
+  }
+  box.textContent = message;
+  box.className = 'auth-feedback ' + (type === 'success' ? 'success' : type === 'info' ? '' : 'error');
+  box.classList.remove('hidden');
+};
+
+window.hideAuthFeedback = window.hideAuthFeedback || function () {
+  const box = document.getElementById('authFeedbackBox');
+  if (box) box.classList.add('hidden');
+};
+
+window.showToast = window.showToast || function (message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type || 'info');
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transition = 'opacity 0.25s ease';
+    setTimeout(() => el.remove(), 260);
+  }, 3400);
+};
+
+window.openModal = window.openModal || function (id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.remove('hidden');
+};
+
+window.closeModal = window.closeModal || function (id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.add('hidden');
+};
+
+window.switchAuthTab = window.switchAuthTab || function (tab) {
+  const loginForm = document.getElementById('loginForm');
+  const regForm = document.getElementById('registerForm');
+  const tabLogin = document.getElementById('tabAuthLogin');
+  const tabReg = document.getElementById('tabAuthRegister');
+  hideAuthFeedback();
+  if (tab === 'register') {
+    if (loginForm) loginForm.classList.add('hidden');
+    if (regForm) regForm.classList.remove('hidden');
+    if (tabLogin) tabLogin.classList.remove('active');
+    if (tabReg) tabReg.classList.add('active');
+  } else {
+    if (regForm) regForm.classList.add('hidden');
+    if (loginForm) loginForm.classList.remove('hidden');
+    if (tabReg) tabReg.classList.remove('active');
+    if (tabLogin) tabLogin.classList.add('active');
+  }
+};
+
+window.onLoginSchoolChange = window.onLoginSchoolChange || function () {
+  const sel = document.getElementById('loginSchoolSelect');
+  const badge = document.getElementById('loginSchoolBadge');
+  const hint = document.getElementById('loginSuperAdminHint');
+  const tabReg = document.getElementById('tabAuthRegister');
+  if (!sel) return;
+
+  const val = sel.value;
+  if (val === '__super_admin__') {
+    if (badge) badge.textContent = 'ACESSO CENTRAL • ADMINISTRAÇÃO';
+    if (hint) hint.classList.remove('hidden');
+    if (tabReg) tabReg.classList.add('hidden');
+    switchAuthTab('login');
+  } else {
+    const label = sel.options[sel.selectedIndex]?.text || 'UNIDADE ESCOLAR';
+    if (badge) badge.textContent = label.toUpperCase();
+    if (hint) hint.classList.add('hidden');
+    if (tabReg) tabReg.classList.remove('hidden');
+  }
+};
 async function handleLoginSubmit(event) {
   if (event) event.preventDefault();
   showAuthFeedback('');
