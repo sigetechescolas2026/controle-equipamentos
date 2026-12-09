@@ -1,200 +1,7 @@
-// app.js — SIGE-Tech v51 (Orquestrador Principal + Blindagem Automática de switchView e Atalhos Flutuantes)
+// ==========================================================================
+// SIGE-Tech v52 • Orquestrador Principal de Views, Dashboard e Parque Ao Vivo
+// ==========================================================================
 
-window.pendingDeleteSchoolId = null;
-
-function notify(message, type = 'info') {
-  const container = document.getElementById('toastContainer');
-  if (!container) {
-    console.log(`[${type.toUpperCase()}] ${message}`);
-    return;
-  }
-  const toast = document.createElement('div');
-  toast.className = `toast toast-${type}`;
-  toast.textContent = message;
-  container.appendChild(toast);
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(8px)';
-    setTimeout(() => toast.remove(), 260);
-  }, 3400);
-}
-
-function escapeHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function formatDateTimeBr(isoStr) {
-  if (!isoStr) return '-';
-  try {
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return String(isoStr);
-    return d.toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  } catch (e) {
-    return String(isoStr);
-  }
-}
-
-function openModal(modalId) {
-  const el = document.getElementById(modalId);
-  if (el) el.classList.remove('hidden');
-}
-
-function closeModal(modalId) {
-  const el = document.getElementById(modalId);
-  if (el) el.classList.add('hidden');
-}
-
-// ==================== GARANTIA AUTOMÁTICA DO switchView (SIDEBAR + CARTÕES FLUTUANTES) ====================
-(function enforceSyncedSwitchView() {
-  const originalSwitchView = typeof window.switchView === 'function' ? window.switchView : null;
-
-  window.switchView = function syncedSwitchView(viewName) {
-    if (typeof originalSwitchView === 'function') {
-      originalSwitchView(viewName);
-    } else {
-      document.querySelectorAll('.view-section').forEach(sec => {
-        sec.classList.toggle('active', sec.id === `view-${viewName}`);
-      });
-    }
-
-    // Garante automaticamente o destaque âmbar (.active) tanto no menu lateral quanto nos cartões flutuantes
-    const activeSection = document.querySelector('.view-section.active');
-    const resolvedView = activeSection ? activeSection.id.replace(/^view-/, '') : viewName;
-
-    document.querySelectorAll('.nav-btn, .launcher-tile').forEach(el => {
-      el.classList.toggle('active', el.dataset.view === resolvedView);
-    });
-  };
-})();
-
-// ==================== ATUALIZAÇÃO GERAL DE TELAS ====================
-function refreshAllTablesAndViews() {
-  if (typeof updateTopbarContext === 'function') updateTopbarContext();
-  if (typeof applyRolePermissions === 'function') applyRolePermissions();
-  if (typeof renderLoansSelectors === 'function') renderLoansSelectors();
-  if (typeof renderRoomSessionView === 'function') renderRoomSessionView();
-  if (typeof renderActiveLoans === 'function') renderActiveLoans();
-  if (typeof renderBookingsView === 'function') renderBookingsView();
-  if (typeof renderCustodyView === 'function') renderCustodyView();
-  if (typeof renderDashboard === 'function') renderDashboard();
-  if (typeof renderInventory === 'function') renderInventory();
-  if (typeof renderClasses === 'function') renderClasses();
-  if (typeof renderStudentCardsView === 'function') renderStudentCardsView();
-  if (typeof renderLabelsView === 'function') renderLabelsView();
-  if (typeof renderReports === 'function') renderReports();
-  if (typeof renderLogs === 'function') renderLogs();
-  if (typeof renderAdminView === 'function') renderAdminView();
-}
-
-// ==================== AUDITORIA ====================
-function appendAuditLog(action, patrimony, userName, schoolName, details) {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const entry = {
-    id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-    timestamp: new Date().toISOString(),
-    action: action || 'EVENTO',
-    patrimony: patrimony || '-',
-    userName: userName || appState?.currentUser?.name || 'Sistema',
-    schoolName: schoolName || s?.name || 'Central',
-    details: details || ''
-  };
-
-  if (s) {
-    if (!Array.isArray(s.logs)) s.logs = [];
-    s.logs.unshift(entry);
-    if (s.logs.length > 2000) s.logs.length = 2000;
-  } else if (appState) {
-    if (!Array.isArray(appState.globalLogs)) appState.globalLogs = [];
-    appState.globalLogs.unshift(entry);
-  }
-
-  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
-}
-
-function renderLogs() {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const tbody = document.getElementById('logsTableBody');
-  if (!tbody) return;
-
-  const logs = s ? (s.logs || []) : (appState?.globalLogs || []);
-  const q = (document.getElementById('logsSearchInput')?.value || '').trim().toLowerCase();
-
-  const filtered = q
-    ? logs.filter(l => `${l.action} ${l.patrimony} ${l.userName} ${l.details}`.toLowerCase().includes(q))
-    : logs;
-
-  if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">Nenhum registro de auditoria encontrado.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = filtered.slice(0, 300).map(l => `
-    <tr>
-      <td>${escapeHtml(formatDateTimeBr(l.timestamp))}</td>
-      <td><span class="badge badge-info">${escapeHtml(l.action)}</span></td>
-      <td><strong>${escapeHtml(l.patrimony || '-')}</strong></td>
-      <td>${escapeHtml(l.userName || '-')}</td>
-      <td>${escapeHtml(l.details || '-')}</td>
-    </tr>
-  `).join('');
-}
-
-function exportLogsCsv() {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const logs = s ? (s.logs || []) : (appState?.globalLogs || []);
-  if (!logs.length) {
-    notify('Não há logs para exportar.', 'warning');
-    return;
-  }
-  const rows = [['Data/Hora', 'Ação', 'Patrimônio', 'Usuário', 'Detalhes']];
-  logs.forEach(l => rows.push([formatDateTimeBr(l.timestamp), l.action, l.patrimony, l.userName, l.details]));
-  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `auditoria_sigetech_${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-}
-
-// ==================== BOOT DA APLICAÇÃO ====================
-document.addEventListener('DOMContentLoaded', async () => {
-  if (typeof safeLoadLocalState === 'function') {
-    safeLoadLocalState();
-  }
-
-  if (typeof clearAllAuthInputs === 'function') {
-    clearAllAuthInputs();
-  }
-
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
-
-  if (typeof hasSupabase === 'function' && hasSupabase() && typeof syncFromSupabase === 'function') {
-    try {
-      await syncFromSupabase(false);
-    } catch (e) {
-      console.warn('Sincronização inicial em modo offline:', e);
-    }
-  }
-
-  if (typeof populateLoginSchoolSelect === 'function') {
-    populateLoginSchoolSelect();
-  }
-
-  const restored = typeof restoreSession === 'function' ? restoreSession() : false;
-  // ==================== EXTENSÕES V52: SIDEBAR BUSCA, HOME ATALHOS E VISÃO CRUZADA DE PARQUE ====================
 function filterSidebarModules(query) {
   const q = String(query || '').trim().toLowerCase();
   document.querySelectorAll('.main-nav .nav-btn').forEach(btn => {
@@ -203,10 +10,120 @@ function filterSidebarModules(query) {
   });
 }
 
+function updateHeaderAndPermissionsUI() {
+  const sess = window.appState?.currentSession;
+  const sc = typeof getSchool === 'function' ? getSchool() : null;
+  const isAdmin = typeof isCurrentUserAdmin === 'function' ? isCurrentUserAdmin() : false;
+
+  const nameEl = document.getElementById('headerSchoolName');
+  const metaEl = document.getElementById('headerSchoolMeta');
+  const logoImg = document.getElementById('headerSchoolLogo');
+  const logoPh = document.getElementById('headerSchoolLogoPlaceholder');
+
+  if (sc) {
+    if (nameEl) nameEl.textContent = sc.name || 'SIGE-Tech v52';
+    if (metaEl) metaEl.textContent = `CIE: ${sc.cie || '-'} • ${sc.de || 'Diretoria de Ensino'}`;
+    if (sc.logoDataUrl && logoImg) {
+      logoImg.src = sc.logoDataUrl;
+      logoImg.classList.remove('hidden');
+      if (logoPh) logoPh.classList.add('hidden');
+    } else {
+      if (logoImg) logoImg.classList.add('hidden');
+      if (logoPh) logoPh.classList.remove('hidden');
+    }
+  } else {
+    if (nameEl) nameEl.textContent = 'SIGE-Tech v52';
+    if (metaEl) metaEl.textContent = 'Administração Central • Multi-Escola';
+  }
+
+  // Controles exclusivos de administradores
+  document.querySelectorAll('.admin-only-control').forEach(el => {
+    el.classList.toggle('hidden', !isAdmin);
+  });
+
+  const navAdmin = document.getElementById('navBtnAdmin');
+  const tileAdmin = document.getElementById('tileBtnAdmin');
+  if (navAdmin) navAdmin.classList.toggle('hidden', !isAdmin);
+  if (tileAdmin) tileAdmin.classList.toggle('hidden', !isAdmin);
+
+  const teacherBanner = document.getElementById('teacherClassRestrictionBanner');
+  if (teacherBanner) teacherBanner.classList.toggle('hidden', isAdmin);
+
+  const masterNotice = document.getElementById('masterOnlySchoolsNotice');
+  if (masterNotice) masterNotice.classList.toggle('hidden', !!sess?.isSuperAdmin);
+}
+
+function renderDashboard() {
+  const sc = typeof getSchool === 'function' ? getSchool() : null;
+  const equips = sc?.equipments || [];
+  const loans = sc?.loans || [];
+
+  const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+  setTxt('kpiTotalEquip', equips.length);
+  setTxt('kpiAvailEquip', equips.filter(e => e.status === 'disponivel').length);
+  setTxt('kpiLoanedEquip', equips.filter(e => e.status === 'emprestado').length);
+  setTxt('kpiCustodyEquip', equips.filter(e => e.status === 'posse').length);
+  setTxt('kpiMaintEquip', equips.filter(e => ['manutencao', 'danificado', 'baixado'].includes(e.status)).length);
+
+  // Distribuição por Categoria
+  const catBox = document.getElementById('dashboardCategoryBars');
+  if (catBox) {
+    if (!equips.length) {
+      catBox.innerHTML = '<p class="muted-hint">Nenhum equipamento cadastrado no inventário.</p>';
+    } else {
+      const counts = {};
+      equips.forEach(e => {
+        const cat = e.category || 'Outro';
+        counts[cat] = (counts[cat] || 0) + 1;
+      });
+      const maxVal = Math.max(...Object.values(counts), 1);
+      catBox.innerHTML = Object.entries(counts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([cat, qty]) => {
+          const pct = Math.round((qty / maxVal) * 100);
+          return `
+            <div style="margin-bottom:10px;">
+              <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;">
+                <strong>${escapeHtml(cat)}</strong>
+                <span>${qty} un. (${Math.round((qty / equips.length) * 100)}%)</span>
+              </div>
+              <div style="background:#e2e8f0;border-radius:999px;height:8px;overflow:hidden;">
+                <div style="background:#092544;width:${pct}%;height:100%;border-radius:999px;"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+    }
+  }
+
+  // Ranking de Turmas
+  const rankBox = document.getElementById('dashboardTopClassesList');
+  if (rankBox) {
+    if (!loans.length) {
+      rankBox.innerHTML = '<p class="muted-hint">Nenhum empréstimo registrado ainda.</p>';
+    } else {
+      const classCounts = {};
+      loans.forEach(l => {
+        const cls = l.className || 'Turma não informada';
+        classCounts[cls] = (classCounts[cls] || 0) + 1;
+      });
+      rankBox.innerHTML = Object.entries(classCounts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8)
+        .map(([cls, qty], idx) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid #f1f5f9;">
+            <span><strong>#${idx + 1}</strong> ${escapeHtml(cls)}</span>
+            <span class="badge badge-info">${qty} usos</span>
+          </div>
+        `).join('');
+    }
+  }
+}
+
 function renderCrossTeacherAllocationBoards() {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const equips = s ? (s.equipments || []) : [];
-  const activeLoans = (s?.loans || []).filter(l => l.status === 'ativo');
+  const sc = typeof getSchool === 'function' ? getSchool() : null;
+  const equips = sc?.equipments || [];
+  const activeLoans = (sc?.loans || []).filter(l => l.status === 'ativo');
 
   const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
   setTxt('homeKpiTotal', equips.length);
@@ -218,7 +135,9 @@ function renderCrossTeacherAllocationBoards() {
   activeLoans.forEach(l => {
     const teacher = l.teacherName || 'Professor não informado';
     const cls = l.className || 'Turma não informada';
-    const lessons = Array.isArray(l.lessons) && l.lessons.length ? l.lessons.join(', ') : (l.lesson || 'Aula em curso');
+    const lessons = Array.isArray(l.lessons) && l.lessons.length
+      ? l.lessons.join(', ')
+      : (l.lesson || 'Aula em curso');
     const key = `${teacher}__${cls}__${lessons}`;
     if (!groups[key]) {
       groups[key] = { teacher, cls, lessons, items: [] };
@@ -260,69 +179,82 @@ function renderCrossTeacherAllocationBoards() {
   }
 }
 
-(function hookV52Views() {
-  const origRefresh = typeof window.refreshAllTablesAndViews === 'function' ? window.refreshAllTablesAndViews : null;
-  window.refreshAllTablesAndViews = function () {
-    if (origRefresh) origRefresh();
-    renderCrossTeacherAllocationBoards();
-  };
+window.refreshAllTablesAndViews = function () {
+  updateHeaderAndPermissionsUI();
+  renderCrossTeacherAllocationBoards();
+  renderDashboard();
 
-  const origSwitch = typeof window.switchView === 'function' ? window.switchView : null;
-  window.switchView = function (viewName) {
-    if (origSwitch) origSwitch(viewName);
-    if (viewName === 'home' || viewName === 'loans' || viewName === 'activeposse') {
-      renderCrossTeacherAllocationBoards();
+  const safeCall = (fnName) => {
+    if (typeof window[fnName] === 'function') {
+      try { window[fnName](); } catch (e) { console.warn(`Aviso em ${fnName}:`, e); }
     }
   };
 
-  window.addEventListener('DOMContentLoaded', () => {
-    setTimeout(renderCrossTeacherAllocationBoards, 150);
+  safeCall('populateRoomSelectors');
+  safeCall('renderRoomSessionTable');
+  safeCall('renderActiveLoans');
+  safeCall('populateBookingSelectors');
+  safeCall('renderBookingsView');
+  safeCall('populateCustodyEquipmentSelect');
+  safeCall('renderCustodyView');
+  safeCall('renderInventory');
+  safeCall('renderClassesGrid');
+  safeCall('populateCardsClassFilter');
+  safeCall('renderStudentCardsView');
+  safeCall('renderLabelsView');
+  safeCall('populateReportFilters');
+  safeCall('renderReports');
+  safeCall('renderLogs');
+  safeCall('renderAdminSchoolsTable');
+  safeCall('renderAdminUsersTable');
+  safeCall('renderAdminSubjectsAndSlots');
+  safeCall('loadSchoolIdentityFields');
+};
+
+window.switchView = function (viewName) {
+  document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
+  document.querySelectorAll('.main-nav .nav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.view === viewName);
   });
-})();
-  if (!restored && typeof clearAllAuthInputs === 'function') {
-    clearAllAuthInputs();
+
+  const target = document.getElementById('view-' + viewName);
+  if (target) target.classList.add('active');
+
+  if (viewName === 'home' || viewName === 'loans' || viewName === 'activeposse') {
+    renderCrossTeacherAllocationBoards();
+  }
+  if (viewName === 'dashboard') renderDashboard();
+  if (viewName === 'admin' && typeof renderAdminAllSections === 'function') {
+    renderAdminAllSections();
+  }
+};
+
+window.initAuthenticatedSession = function () {
+  updateHeaderAndPermissionsUI();
+  if (typeof populateSchoolSwitcher === 'function') populateSchoolSwitcher();
+  if (typeof renderAdminAllSections === 'function') renderAdminAllSections();
+  refreshAllTablesAndViews();
+};
+
+// Boot inicial leve e resiliente
+window.addEventListener('DOMContentLoaded', () => {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  if (typeof hydrateStateFromLocalStorage === 'function') {
+    hydrateStateFromLocalStorage();
+  }
+
+  if (typeof populateLoginSchoolSelector === 'function') {
+    populateLoginSchoolSelector();
+  }
+
+  // Restaura sessão ativa se existir e não estiver bloqueada
+  const sess = window.appState?.currentSession;
+  if (sess && (sess.isSuperAdmin || sess.userId)) {
+    if (typeof enterAuthenticatedApp === 'function') {
+      enterAuthenticatedApp(sess);
+    }
   }
 });
-// ==================== BLINDAGEM DE INICIALIZAÇÃO DA TELA DE LOGIN (V52) ====================
-(function ensureLoginScreenPopulated() {
-  function initLoginFallback() {
-    const sel = document.getElementById('loginSchoolSelect');
-    if (!sel) return;
-
-    // Se a função oficial existir, tenta executá-la primeiro
-    if (typeof populateLoginSchoolSelector === 'function') {
-      try {
-        populateLoginSchoolSelector();
-      } catch (err) {
-        console.warn('Erro ao executar populateLoginSchoolSelector:', err);
-      }
-    }
-
-    // Se o select continuar vazio, popula diretamente a partir do estado ou fallback
-    if (sel.options.length === 0) {
-      const schools = (typeof appState !== 'undefined' && Array.isArray(appState.schools))
-        ? appState.schools
-        : [];
-
-      let opts = '<option value="__super_admin__">🛡️ Administração Geral do Sistema (Super Admin)</option>';
-      schools.forEach(sc => {
-        const label = sc.cie ? `${sc.name} (CIE: ${sc.cie})` : sc.name;
-        opts += `<option value="${sc.id}">🏫 ${label}</option>`;
-      });
-      sel.innerHTML = opts;
-
-      const noSchoolBanner = document.getElementById('loginNoSchoolBanner');
-      const superHint = document.getElementById('loginSuperAdminHint');
-      if (schools.length === 0) {
-        if (noSchoolBanner) noSchoolBanner.classList.remove('hidden');
-        if (superHint) superHint.classList.remove('hidden');
-      }
-    }
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => setTimeout(initLoginFallback, 80));
-  } else {
-    setTimeout(initLoginFallback, 80);
-  }
-})();
