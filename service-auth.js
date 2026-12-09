@@ -1,5 +1,5 @@
 // ==========================================================================
-// SIGE-Tech v52 • Serviço Completo de Autenticação, Primeiro Acesso e Recuperação
+// SIGE-Tech v52 • Serviço Completo de Autenticação, Permissões e Administração
 // ==========================================================================
 
 // 1. UTILIDADES GLOBAIS DE UI E SEGURANÇA
@@ -74,7 +74,59 @@ async function computeSha256Hex(text) {
   return String(text);
 }
 
-// 2. ABAS E SELETOR DE UNIDADE ESCOLAR NA TELA DE LOGIN
+// 2. ESTADO GLOBAL E PERMISSÕES (DEFINIDOS ANTES DE QUALQUER MÓDULO)
+function hydrateStateFromLocalStorage() {
+  if (typeof window.appState === 'undefined' || !window.appState.superAdmin) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.toLowerCase().includes('sige')) {
+          const parsed = JSON.parse(localStorage.getItem(k));
+          if (parsed && typeof parsed === 'object') {
+            window.appState = Object.assign(window.appState || {}, parsed);
+            break;
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (typeof window.appState === 'undefined') {
+    window.appState = { schools: [], superAdmin: { username: 'admin', passwordHash: 'admin123' } };
+  }
+  if (!Array.isArray(window.appState.schools)) window.appState.schools = [];
+  if (!window.appState.superAdmin) {
+    window.appState.superAdmin = { username: 'admin', passwordHash: 'admin123' };
+  }
+}
+
+window.getSchool = function () {
+  hydrateStateFromLocalStorage();
+  const s = window.appState || {};
+  const id = s.currentSession?.schoolId || s.activeSchoolId || s.schools?.[0]?.id;
+  return (s.schools || []).find(sc => String(sc.id) === String(id)) || s.schools?.[0] || null;
+};
+
+window.isCurrentUserAdmin = function () {
+  const sess = window.appState?.currentSession;
+  if (!sess) return false;
+  if (sess.isSuperAdmin) return true;
+  const adminRoles = ['super_admin', 'master', 'proati', 'diretor', 'vice', 'coordenador', 'gestao'];
+  return adminRoles.includes(String(sess.role || '').toLowerCase());
+};
+
+window.canUserAccessClass = function (classId) {
+  if (window.isCurrentUserAdmin()) return true;
+  const sess = window.appState?.currentSession;
+  if (!sess) return false;
+  if (sess.role === 'professor_eventual') return true;
+  const school = window.getSchool();
+  const user = school?.users?.find(u => String(u.id) === String(sess.userId));
+  if (!user) return false;
+  return Array.isArray(user.allowedClassIds) && user.allowedClassIds.includes(String(classId));
+};
+
+// 3. ABAS E SELETOR DE UNIDADE ESCOLAR NA TELA DE LOGIN
 window.switchAuthTab = function (tab) {
   const loginForm = document.getElementById('loginForm');
   const regForm = document.getElementById('registerForm');
@@ -116,31 +168,6 @@ window.onLoginSchoolChange = function () {
   }
 };
 
-function hydrateStateFromLocalStorage() {
-  if (typeof window.appState === 'undefined' || !window.appState.superAdmin) {
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.toLowerCase().includes('sige')) {
-          const parsed = JSON.parse(localStorage.getItem(k));
-          if (parsed && typeof parsed === 'object') {
-            window.appState = Object.assign(window.appState || {}, parsed);
-            break;
-          }
-        }
-      }
-    } catch (e) {}
-  }
-
-  if (typeof window.appState === 'undefined') {
-    window.appState = { schools: [], superAdmin: { username: 'admin', passwordHash: 'admin123' } };
-  }
-  if (!Array.isArray(window.appState.schools)) window.appState.schools = [];
-  if (!window.appState.superAdmin) {
-    window.appState.superAdmin = { username: 'admin', passwordHash: 'admin123' };
-  }
-}
-
 window.populateLoginSchoolSelector = function () {
   const sel = document.getElementById('loginSchoolSelect');
   if (!sel) return;
@@ -166,7 +193,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setTimeout(populateLoginSchoolSelector, 100);
 });
 
-// 3. LOGIN PRINCIPAL (SUPER ADMIN + USUÁRIOS DA ESCOLA)
+// 4. LOGIN PRINCIPAL (SUPER ADMIN + USUÁRIOS DA ESCOLA)
 let pendingFirstAccessTarget = null;
 
 async function handleLoginSubmit(event) {
@@ -193,7 +220,6 @@ async function handleLoginSubmit(event) {
     schoolVal === '' ||
     emailRaw.toLowerCase() === 'admin';
 
-  // --- MODO SUPER ADMIN ---
   if (isSuperAdminMode) {
     const sa = window.appState.superAdmin || { username: 'admin', passwordHash: 'admin123' };
     const validUser = (sa.username || 'admin').toLowerCase();
@@ -212,10 +238,7 @@ async function handleLoginSubmit(event) {
       (storedPwd === 'admin123' && password === 'admin123');
 
     if (!userMatches || !pwdMatches) {
-      showAuthFeedback(
-        'Usuário ou senha inválidos. Se já definiu uma senha forte anteriormente neste navegador, digite-a (ou limpe os dados do site para voltar para admin123).',
-        'error'
-      );
+      showAuthFeedback('Usuário ou senha inválidos para o Administrador Geral.', 'error');
       return;
     }
 
@@ -233,10 +256,9 @@ async function handleLoginSubmit(event) {
     return;
   }
 
-  // --- MODO ESCOLA ---
   const school = (window.appState.schools || []).find(s => String(s.id) === String(schoolVal));
   if (!school) {
-    showAuthFeedback('Unidade Escolar não encontrada. Selecione "Administração Geral do Sistema" para cadastrar a escola.', 'error');
+    showAuthFeedback('Unidade Escolar não encontrada.', 'error');
     return;
   }
 
@@ -286,7 +308,7 @@ async function saveFirstAccessPassword() {
   const confirmPwd = document.getElementById('firstAccessConfirmPwd')?.value || '';
 
   if (!isStrongPassword(newPwd)) {
-    alert('A nova senha deve ter no mínimo 8 caracteres, incluindo letra maiúscula, letra minúscula, número e símbolo (ex: Escola@2026).');
+    alert('A nova senha deve ter no mínimo 8 caracteres, incluindo letra maiúscula, letra minúscula, número e símbolo.');
     return;
   }
   if (newPwd !== confirmPwd) {
@@ -365,6 +387,11 @@ function enterAuthenticatedApp(session) {
   if (saSec) saSec.classList.toggle('hidden', !session.isSuperAdmin);
   if (saSchools) saSchools.classList.toggle('hidden', !session.isSuperAdmin);
 
+  populateSchoolSwitcher();
+  renderAdminSchoolsTable();
+  renderAdminUsersTable();
+  loadSchoolIdentityFields();
+
   if (typeof initAuthenticatedSession === 'function') {
     try { initAuthenticatedSession(); } catch (e) { console.warn(e); }
   }
@@ -378,7 +405,7 @@ function enterAuthenticatedApp(session) {
   showToast(`Bem-vindo(a), ${session.name}!`, 'success');
 }
 
-// 4. AUTOCADASTRO PÚBLICO NA ESCOLA SELECIONADA
+// 5. AUTOCADASTRO, RECUPERAÇÃO DE SENHA E LOGOUT
 async function handlePublicRegisterSubmit(event) {
   if (event) event.preventDefault();
   hideAuthFeedback();
@@ -415,10 +442,7 @@ async function handlePublicRegisterSubmit(event) {
 
   school.users.push({
     id: 'usr_' + Date.now(),
-    name,
-    email,
-    role,
-    subject,
+    name, email, role, subject,
     passwordHash: pwdHash,
     allowedClassIds: [],
     blocked: false,
@@ -433,7 +457,6 @@ async function handlePublicRegisterSubmit(event) {
   showAuthFeedback('Cadastro realizado com sucesso! Entre com seu e-mail e senha.', 'success');
 }
 
-// 5. RECUPERAÇÃO DE SENHA E LOGOUT SEGURO
 function openPasswordResetModal() {
   const fb = document.getElementById('resetModalFeedback');
   if (fb) fb.classList.add('hidden');
@@ -476,37 +499,12 @@ function handleLogout() {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
-  // ==========================================================================
-// 6. PERMISSÕES GLOBAIS E GESTÃO ADMINISTRATIVA (ESCOLAS, USUÁRIOS, IDENTIDADE)
-// ==========================================================================
+  document.getElementById('appWrapper')?.classList.add('hidden');
+  document.getElementById('loginScreen')?.classList.remove('hidden');
+  populateLoginSchoolSelector();
+}
 
-window.getSchool = window.getSchool || function () {
-  hydrateStateFromLocalStorage();
-  const s = window.appState || {};
-  const id = s.currentSession?.schoolId || s.activeSchoolId || s.schools?.[0]?.id;
-  return (s.schools || []).find(sc => String(sc.id) === String(id)) || s.schools?.[0] || null;
-};
-
-window.isCurrentUserAdmin = window.isCurrentUserAdmin || function () {
-  const sess = window.appState?.currentSession;
-  if (!sess) return false;
-  if (sess.isSuperAdmin) return true;
-  const adminRoles = ['super_admin', 'master', 'proati', 'diretor', 'vice', 'coordenador', 'gestao'];
-  return adminRoles.includes(String(sess.role || '').toLowerCase());
-};
-
-window.canUserAccessClass = window.canUserAccessClass || function (classId) {
-  if (isCurrentUserAdmin()) return true;
-  const sess = window.appState?.currentSession;
-  if (!sess) return false;
-  if (sess.role === 'professor_eventual') return true;
-  const school = getSchool();
-  const user = school?.users?.find(u => String(u.id) === String(sess.userId));
-  if (!user) return false;
-  return Array.isArray(user.allowedClassIds) && user.allowedClassIds.includes(String(classId));
-};
-
-// --- GESTÃO DE UNIDADES ESCOLARES (SUPER ADMIN) ---
+// 6. GESTÃO ADMINISTRATIVA DE ESCOLAS, USUÁRIOS E IDENTIDADE
 window.renderAdminSchoolsTable = function () {
   const tbody = document.getElementById('schoolsAdminTableBody');
   if (!tbody) return;
@@ -529,7 +527,7 @@ window.renderAdminSchoolsTable = function () {
   `).join('');
 };
 
-window.openNewSchoolModal = window.openNewSchoolModal || function () {
+window.openNewSchoolModal = function () {
   document.getElementById('editSchoolIdInput').value = '';
   document.getElementById('newSchoolModalTitle').textContent = '🏫 Cadastrar Nova Unidade Escolar';
   ['newSchoolName', 'newSchoolCie', 'newSchoolDe', 'newSchoolCity', 'newSchoolPhone', 'newSchoolEmail', 'newSchoolAddress', 'newSchoolMasterName', 'newSchoolMasterEmail', 'newSchoolMasterPwd'].forEach(id => {
@@ -541,7 +539,7 @@ window.openNewSchoolModal = window.openNewSchoolModal || function () {
   openModal('newSchoolModal');
 };
 
-window.openEditSchoolModal = window.openEditSchoolModal || function (schoolId) {
+window.openEditSchoolModal = function (schoolId) {
   const sc = (window.appState?.schools || []).find(s => String(s.id) === String(schoolId));
   if (!sc) return;
   document.getElementById('editSchoolIdInput').value = sc.id;
@@ -558,7 +556,7 @@ window.openEditSchoolModal = window.openEditSchoolModal || function (schoolId) {
   openModal('newSchoolModal');
 };
 
-window.saveNewSchool = window.saveNewSchool || async function () {
+window.saveNewSchool = async function () {
   const editId = document.getElementById('editSchoolIdInput')?.value || '';
   const name = (document.getElementById('newSchoolName')?.value || '').trim();
   const cie = (document.getElementById('newSchoolCie')?.value || '').trim();
@@ -575,9 +573,7 @@ window.saveNewSchool = window.saveNewSchool || async function () {
 
   if (editId) {
     const sc = (window.appState.schools || []).find(s => String(s.id) === String(editId));
-    if (sc) {
-      Object.assign(sc, { name, cie, de, city, phone, email, address });
-    }
+    if (sc) Object.assign(sc, { name, cie, de, city, phone, email, address });
   } else {
     const mName = (document.getElementById('newSchoolMasterName')?.value || '').trim();
     const mEmail = (document.getElementById('newSchoolMasterEmail')?.value || '').trim().toLowerCase();
@@ -632,7 +628,7 @@ window.saveNewSchool = window.saveNewSchool || async function () {
   showToast('Unidade Escolar salva com sucesso!', 'success');
 };
 
-window.populateSchoolSwitcher = window.populateSchoolSwitcher || function () {
+window.populateSchoolSwitcher = function () {
   const sel = document.getElementById('schoolSelector');
   if (!sel) return;
   const schools = window.appState?.schools || [];
@@ -642,7 +638,7 @@ window.populateSchoolSwitcher = window.populateSchoolSwitcher || function () {
     : '<option value="">Nenhuma escola cadastrada</option>';
 };
 
-window.handleSchoolSwitch = window.handleSchoolSwitch || function (schoolId) {
+window.handleSchoolSwitch = function (schoolId) {
   if (!schoolId) return;
   window.appState.activeSchoolId = schoolId;
   if (window.appState.currentSession) window.appState.currentSession.schoolId = schoolId;
@@ -656,8 +652,7 @@ window.handleSchoolSwitch = window.handleSchoolSwitch || function (schoolId) {
   showToast('Unidade Escolar ativa alternada.', 'info');
 };
 
-// --- GESTÃO DE USUÁRIOS DA ESCOLA (MODAL + TABELA) ---
-window.onUserRoleModalChange = window.onUserRoleModalChange || function () {
+window.onUserRoleModalChange = function () {
   const role = document.getElementById('userRoleSelect')?.value || 'professor';
   const box = document.getElementById('userAllowedClassesBox');
   if (box) {
@@ -666,7 +661,7 @@ window.onUserRoleModalChange = window.onUserRoleModalChange || function () {
   }
 };
 
-window.openUserModal = window.openUserModal || function (userId = '') {
+window.openUserModal = function (userId = '') {
   const school = getSchool();
   if (!school) {
     alert('Cadastre ou selecione uma Unidade Escolar antes de adicionar usuários.');
@@ -716,7 +711,7 @@ window.openUserModal = window.openUserModal || function (userId = '') {
   openModal('userModal');
 };
 
-window.saveUserAdmin = window.saveUserAdmin || async function () {
+window.saveUserAdmin = async function () {
   const school = getSchool();
   if (!school) return;
   if (!Array.isArray(school.users)) school.users = [];
@@ -781,7 +776,7 @@ window.saveUserAdmin = window.saveUserAdmin || async function () {
   showToast('Usuário salvo com sucesso!', 'success');
 };
 
-window.deleteUserAdmin = window.deleteUserAdmin || function (userId) {
+window.deleteUserAdmin = function (userId) {
   const school = getSchool();
   if (!school) return;
   if (!confirm('Deseja realmente excluir este usuário da Unidade Escolar?')) return;
@@ -791,7 +786,7 @@ window.deleteUserAdmin = window.deleteUserAdmin || function (userId) {
   showToast('Usuário removido.', 'warning');
 };
 
-window.renderAdminUsersTable = window.renderAdminUsersTable || function () {
+window.renderAdminUsersTable = function () {
   const tbody = document.getElementById('usersAdminTableBody');
   if (!tbody) return;
   const school = getSchool();
@@ -838,8 +833,7 @@ window.renderAdminUsersTable = window.renderAdminUsersTable || function () {
   }).join('');
 };
 
-// --- IDENTIDADE DA ESCOLA, DISCIPLINAS E HORÁRIOS ---
-window.loadSchoolIdentityFields = window.loadSchoolIdentityFields || function () {
+window.loadSchoolIdentityFields = function () {
   const sc = getSchool();
   if (!sc) return;
   const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
@@ -852,7 +846,7 @@ window.loadSchoolIdentityFields = window.loadSchoolIdentityFields || function ()
   setVal('cfgSchoolAddress', sc.address);
 };
 
-window.saveSchoolIdentityConfig = window.saveSchoolIdentityConfig || function () {
+window.saveSchoolIdentityConfig = function () {
   const sc = getSchool();
   if (!sc) return;
   sc.name = document.getElementById('cfgSchoolName')?.value || sc.name;
@@ -866,19 +860,3 @@ window.saveSchoolIdentityConfig = window.saveSchoolIdentityConfig || function ()
   populateSchoolSwitcher();
   showToast('Dados da Unidade Escolar atualizados!', 'success');
 };
-
-// Gancho automático ao entrar no sistema
-(function hookAdminRenderers() {
-  const origEnter = window.enterAuthenticatedApp;
-  window.enterAuthenticatedApp = function (session) {
-    origEnter(session);
-    populateSchoolSwitcher();
-    renderAdminSchoolsTable();
-    renderAdminUsersTable();
-    loadSchoolIdentityFields();
-  };
-})();
-  document.getElementById('appWrapper')?.classList.add('hidden');
-  document.getElementById('loginScreen')?.classList.remove('hidden');
-  populateLoginSchoolSelector();
-}
