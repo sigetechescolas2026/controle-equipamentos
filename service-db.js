@@ -1,131 +1,235 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Definir Nova Senha - SIGE-Tech v53</title>
-  <link rel="stylesheet" href="./style.css" />
-</head>
-<body>
-  <div class="auth-overlay">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <img src="./icon-app.svg" alt="SIGE-Tech" class="auth-logo" />
-        <div>
-          <h1>Nova Senha</h1>
-          <p>SIGE-Tech v53 • Redefinição Segura</p>
-        </div>
-      </div>
+// ==========================================================================
+// service-db.js — SIGE-Tech v53 (Estado Global, Persistência Local & Supabase)
+// ==========================================================================
 
-      <form id="form-nova-senha">
-        <div class="form-group">
-          <label for="nova-senha">Nova senha (mínimo 8 caracteres)</label>
-          <input type="password" id="nova-senha" placeholder="Ex: Sige@2026" required minlength="8" />
-        </div>
-        <div class="form-group">
-          <label for="confirmar-senha">Confirmar nova senha</label>
-          <input type="password" id="confirmar-senha" placeholder="Repita a nova senha" required minlength="8" />
-        </div>
-        <button type="submit" id="btn-salvar" class="btn btn-primary btn-block">Salvar Nova Senha</button>
-      </form>
+window.STORAGE_KEY_SIGE = 'sigetech_state_v53';
 
-      <div class="auth-footer-links">
-        <a href="./index.html" class="btn-link">Voltar para o login</a>
-      </div>
+function getDefaultAppState() {
+  return {
+    version: 'v53',
+    activeSchoolId: null,
+    currentSession: null,
+    currentUser: null,
+    superAdmin: {
+      username: 'admin',
+      email: 'admin@sige-tech.educacao.local',
+      passwordHash: 'admin123',
+      mustChangePassword: true,
+      recoveryKey: 'SIGE-2026-MASTER-9901'
+    },
+    supabase: { url: '', anonKey: '' },
+    schools: []
+  };
+}
 
-      <div id="mensagem" class="auth-feedback hidden" style="margin-top:14px;"></div>
-    </div>
-  </div>
-
-  <script src="./service-db.js"></script>
-  <script>
-    loadState();
-    const form = document.getElementById('form-nova-senha');
-    const btn = document.getElementById('btn-salvar');
-    const msg = document.getElementById('mensagem');
-
-    function exibirMensagem(texto, isSuccess = false) {
-      msg.textContent = texto;
-      msg.classList.remove('hidden');
-      msg.style.background = isSuccess ? '#ecfdf5' : '#fef2f2';
-      msg.style.color = isSuccess ? '#065f46' : '#991b1b';
-      msg.style.borderColor = isSuccess ? '#a7f3d0' : '#fecaca';
-    }
-
-    const hashParams = new URLSearchParams(window.location.hash.substring(1));
-    const queryParams = new URLSearchParams(window.location.search);
-    const urlError = hashParams.get('error_description') || queryParams.get('error_description');
-    const accessToken = hashParams.get('access_token') || queryParams.get('access_token');
-
-    if (urlError) {
-      exibirMensagem('Link inválido ou expirado: ' + decodeURIComponent(urlError).replace(/\+/g, ' '), false);
-      btn.disabled = true;
-    } else if (!accessToken) {
-      exibirMensagem('Token de recuperação não encontrado na URL. Solicite um novo e-mail na tela de login.', false);
-      btn.disabled = true;
-    }
-
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const newPwd = document.getElementById('nova-senha').value.trim();
-      const confPwd = document.getElementById('confirmar-senha').value.trim();
-
-      if (newPwd !== confPwd) {
-        exibirMensagem('As senhas não coincidem.', false);
-        return;
-      }
-
-      if (!appState?.supabase?.url || !appState?.supabase?.anonKey) {
-        exibirMensagem('Supabase não configurado neste navegador.', false);
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = 'Salvando...';
-
-      try {
-        const baseUrl = String(appState.supabase.url).replace(/\/+$/, '');
-        const res = await fetch(`${baseUrl}/auth/v1/user`, {
-          method: 'PUT',
-          headers: {
-            'apikey': appState.supabase.anonKey,
-            'Authorization': `Bearer ${accessToken}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ password: newPwd })
-        });
-        const updated = await res.json();
-        if (!res.ok) throw new Error(updated?.msg || updated?.message || 'Falha ao atualizar no Supabase Auth');
-
-        const recoveredEmail = String(updated?.email || updated?.user?.email || '').trim().toLowerCase();
-        const hashed = await hashPasswordSha256(newPwd);
-
-        await syncFromSupabase(false);
-        const sa = appState.superAdmin || {};
-        if (recoveredEmail && recoveredEmail === String(sa.email || '').toLowerCase()) {
-          sa.passwordHash = hashed;
-          sa.mustChangePassword = false;
-          appState.superAdmin = sa;
-          saveStateLocalOnly();
-        } else if (recoveredEmail) {
-          for (const s of (appState.schools || [])) {
-            const u = (s.users || []).find(x => String(x.email || '').trim().toLowerCase() === recoveredEmail);
-            if (u) {
-              u.passwordHash = hashed;
-              u.mustChangePassword = false;
-              saveStateLocalOnly();
-            }
-          }
+function loadInitialAppState() {
+  const base = getDefaultAppState();
+  try {
+    const keysToTry = [window.STORAGE_KEY_SIGE, 'sigetech_state_v52', 'sigetech_state_v51', 'sige_tech_state'];
+    for (const k of keysToTry) {
+      const raw = localStorage.getItem(k);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          return Object.assign(base, parsed, {
+            superAdmin: Object.assign(base.superAdmin, parsed.superAdmin || {}),
+            supabase: Object.assign(base.supabase, parsed.supabase || {}),
+            schools: Array.isArray(parsed.schools) ? parsed.schools : []
+          });
         }
-
-        exibirMensagem('Senha alterada com sucesso! Redirecionando para o login...', true);
-        setTimeout(() => { window.location.href = './index.html'; }, 2000);
-      } catch (err) {
-        exibirMensagem('Erro ao atualizar senha: ' + err.message, false);
-        btn.disabled = false;
-        btn.textContent = 'Salvar Nova Senha';
       }
-    });
-  </script>
-</body>
-</html>
+    }
+  } catch (e) {}
+  return base;
+}
+
+window.appState = window.appState || loadInitialAppState();
+
+window.saveStateLocalOnly = function () {
+  try {
+    localStorage.setItem(window.STORAGE_KEY_SIGE, JSON.stringify(window.appState));
+  } catch (e) {}
+};
+
+window.saveAppState = function () {
+  window.saveStateLocalOnly();
+  if (typeof window.hasSupabase === 'function' && window.hasSupabase()) {
+    window.pushStateToSupabase().catch(() => {});
+  }
+};
+
+window.getSchool = function () {
+  const s = window.appState || loadInitialAppState();
+  const id = s.currentSession?.schoolId || s.activeSchoolId || s.schools?.[0]?.id;
+  return (s.schools || []).find(sc => String(sc.id) === String(id)) || s.schools?.[0] || null;
+};
+
+window.isSuperAdminUser = function () {
+  const sess = window.appState?.currentSession || window.appState?.currentUser;
+  return !!(sess && (sess.isSuperAdmin || sess.role === 'super_admin'));
+};
+
+window.isCurrentUserAdmin = function () {
+  if (window.isSuperAdminUser()) return true;
+  const sess = window.appState?.currentSession || window.appState?.currentUser;
+  if (!sess) return false;
+  return ['super_admin', 'master', 'proati', 'diretor', 'vice', 'coordenador', 'gestao'].includes(String(sess.role || '').toLowerCase());
+};
+
+window.getAllowedClassesForCurrentUser = function () {
+  const sc = window.getSchool();
+  if (!sc) return [];
+  const all = Array.isArray(sc.classes) ? sc.classes : [];
+  if (window.isCurrentUserAdmin()) return all;
+  const sess = window.appState?.currentSession || window.appState?.currentUser;
+  if (!sess) return [];
+  if (sess.role === 'professor_eventual') return all;
+  const user = (sc.users || []).find(u => String(u.id) === String(sess.userId || sess.id));
+  if (!user || !Array.isArray(user.allowedClassIds)) return [];
+  return all.filter(c => user.allowedClassIds.includes(String(c.id)));
+};
+
+window.canUserAccessClass = function (classId) {
+  if (window.isCurrentUserAdmin()) return true;
+  return window.getAllowedClassesForCurrentUser().some(c => String(c.id) === String(classId));
+};
+
+window.escapeHtml = window.escapeHtml || function (str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+};
+
+window.notify = window.notify || function (message, type = 'info') {
+  const container = document.getElementById('toastContainer');
+  if (!container) return;
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type || 'info');
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 260); }, 3400);
+};
+window.showToast = window.notify;
+
+window.openModal = window.openModal || function (id) { document.getElementById(id)?.classList.remove('hidden'); };
+window.closeModal = window.closeModal || function (id) { document.getElementById(id)?.classList.add('hidden'); };
+
+window.todayIsoDate = function () {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+window.formatDateBr = function (isoStr) {
+  if (!isoStr) return '-';
+  const p = String(isoStr).slice(0, 10).split('-');
+  return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : isoStr;
+};
+
+window.formatDateTimeBr = function (isoStr) {
+  if (!isoStr) return '-';
+  const dt = new Date(isoStr);
+  return isNaN(dt.getTime()) ? String(isoStr) : dt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+};
+
+window.hashPasswordSha256 = async function (text) {
+  try {
+    if (window.crypto && window.crypto.subtle) {
+      const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) {}
+  return String(text);
+};
+
+window.formatEquipBadge = function (eq) {
+  if (!eq) return '-';
+  const num = eq.num != null ? `#${String(eq.num).padStart(2, '0')} ` : '';
+  const pat = eq.patrimony || eq.patrimonio || '';
+  const brandModel = [eq.brand, eq.model].filter(Boolean).join(' ');
+  return `${num}${pat ? `[${pat}] ` : ''}${brandModel || eq.category || 'Equipamento'}`.trim();
+};
+
+window.getActiveCustodyForEquip = function (school, equipId) {
+  const sc = school || window.getSchool();
+  if (!sc || !Array.isArray(sc.custodies)) return null;
+  return sc.custodies.find(c => String(c.equipId) === String(equipId) && c.status === 'ativo') || null;
+};
+
+window.isEquipInActiveCustody = function (school, equipId) {
+  return !!window.getActiveCustodyForEquip(school, equipId);
+};
+
+window.appendAuditLog = function (action, patrimonio, responsible, target, details) {
+  const sc = window.getSchool();
+  if (!sc) return;
+  if (!Array.isArray(sc.logs)) sc.logs = [];
+  sc.logs.unshift({
+    id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    timestamp: new Date().toISOString(),
+    action: action || 'REGISTRO',
+    patrimonio: patrimonio || '-',
+    responsible: responsible || window.appState?.currentUser?.name || 'Sistema',
+    target: target || sc.name || '-',
+    details: details || ''
+  });
+  window.saveStateLocalOnly();
+};
+
+window.hasSupabase = function () {
+  const sb = window.appState?.supabase;
+  return !!(sb && sb.url && sb.anonKey && sb.url.startsWith('http'));
+};
+
+window.sbRequest = async function (path, options = {}) {
+  if (!window.hasSupabase()) throw new Error('Supabase não configurado.');
+  const baseUrl = String(window.appState.supabase.url).replace(/\/+$/, '');
+  const anonKey = window.appState.supabase.anonKey;
+  const headers = Object.assign({
+    'apikey': anonKey,
+    'Authorization': `Bearer ${anonKey}`,
+    'Content-Type': 'application/json',
+    'Prefer': 'return=representation'
+  }, options.headers || {});
+  const res = await fetch(`${baseUrl}/rest/v1/${path}`, Object.assign({}, options, { headers }));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+};
+
+window.pushStateToSupabase = async function () {
+  if (!window.hasSupabase()) return;
+  await window.sbRequest('app_backups?on_conflict=id', {
+    method: 'POST',
+    headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify([{ id: 'sigetech_master_state', payload: window.appState, updated_at: new Date().toISOString() }])
+  });
+};
+
+window.syncFromSupabase = async function () {
+  if (!window.hasSupabase()) return false;
+  try {
+    const rows = await window.sbRequest('app_backups?id=eq.sigetech_master_state&select=payload');
+    if (Array.isArray(rows) && rows[0]?.payload?.schools) {
+      window.appState.schools = rows[0].payload.schools;
+      if (remote.superAdmin) Object.assign(window.appState.superAdmin, rows[0].payload.superAdmin);
+      window.saveStateLocalOnly();
+      return true;
+    }
+  } catch (e) {}
+  return false;
+};
+
+window.manualFullSync = async function () {
+  if (!window.hasSupabase()) {
+    window.notify('Configure a URL e Chave do Supabase em Administração > Nuvem.', 'warning');
+    return;
+  }
+  try {
+    await window.pushStateToSupabase();
+    await window.syncFromSupabase();
+    if (typeof window.refreshAllTablesAndViews === 'function') window.refreshAllTablesAndViews();
+    window.notify('Sincronização com a nuvem concluída!', 'success');
+  } catch (e) {
+    window.notify('Falha na sincronização: ' + e.message, 'error');
+  }
+};
