@@ -1,45 +1,29 @@
-const CACHE_NAME = 'sige-tech-v53';
-const ASSETS = [
-  './',
-  './index.html',
-  './nova-senha.html',
-  './style.css',
-  './app.js',
-  './service-db.js',
-  './service-auth.js',
-  './service-inventory.js',
-  './service-loans.js',
-  './service-bookings.js',
-  './service-custody.js',
-  './service-cards.js',
-  './service-labels.js',
-  './service-reports.js',
-  './manifest.json',
-  './icon-app.svg'
-];
+// SIGE-Tech v53 Service Worker (Estratégia Network-First para evitar cache obsoleto)
+const CACHE_NAME = 'sigetech-v53-cache-r1';
 
-self.addEventListener('install', (e) => {
+self.addEventListener('install', (event) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS).catch(() => {})));
 });
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
 
-self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET') return;
-  e.respondWith(
-    fetch(e.request)
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    fetch(event.request)
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone)).catch(() => {});
+        if (res && res.status === 200 && res.type === 'basic') {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
         return res;
       })
-      .catch(() => caches.match(e.request))
+      .catch(() => caches.match(event.request))
   );
 });

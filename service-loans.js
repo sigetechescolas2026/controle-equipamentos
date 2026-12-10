@@ -1,484 +1,246 @@
-// service-loans.js — SIGE-Tech v51 (Visão Cruzada do Parque entre Professores + Controle da Sala de Informática)
+// ==========================================================================
+// service-loans.js — SIGE-Tech v53 (Controle em Sala & Posse Atual Tempo Real)
+// ==========================================================================
 
-function filterSidebarModules(query) {
-  const q = String(query || '').trim().toLowerCase();
-  document.querySelectorAll('#mainSidebarNav .nav-btn').forEach(btn => {
-    const txt = btn.textContent.toLowerCase();
-    btn.style.display = !q || txt.includes(q) ? '' : 'none';
-  });
-}
+window.renderLoansView = function () {
+  const s = getSchool();
+  if (!s) return;
+  if (!Array.isArray(s.loans)) s.loans = [];
+  if (!Array.isArray(s.classes)) s.classes = [];
+  if (!Array.isArray(s.equipments)) s.equipments = [];
 
-function isSchoolManagerOrProati() {
-  if (typeof isSuperAdminUser === 'function' && isSuperAdminUser()) return true;
-  if (typeof isCurrentUserSchoolAdmin === 'function' && isCurrentUserSchoolAdmin()) return true;
-  const r = String(appState?.currentUser?.role || '').toLowerCase();
-  return ['super_admin', 'master', 'proati', 'diretor', 'vice', 'coordenador', 'gestao'].includes(r);
-}
+  const dateEl = document.getElementById('roomDateInput');
+  if (dateEl && !dateEl.value) dateEl.value = todayIsoDate();
 
-function renderLoansSelectors() {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const profEl = document.getElementById('roomTeacherInput');
+  if (profEl && !profEl.value) {
+    profEl.value = appState.currentSession?.name || '';
+  }
+
+  // Popula turmas permitidas
   const classSel = document.getElementById('roomClassSelect');
-  const teacherSel = document.getElementById('roomTeacherSelect');
-  const dateInp = document.getElementById('roomDateInput');
-
-  if (dateInp && !dateInp.value) {
-    dateInp.value = new Date().toISOString().slice(0, 10);
-  }
-
-  if (!s) {
-    if (classSel) classSel.innerHTML = '<option value="">-- Nenhuma Unidade Escolar --</option>';
-    if (teacherSel) teacherSel.innerHTML = '<option value="">-- Nenhum Professor --</option>';
-    return;
-  }
-
-  const allowedClasses = typeof getAllowedClassesForCurrentUser === 'function'
-    ? getAllowedClassesForCurrentUser()
-    : (s.classes || []);
-
   if (classSel) {
     const prev = classSel.value;
-    classSel.innerHTML = '<option value="">-- Selecione a Turma --</option>' +
-      allowedClasses.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)} (${escapeHtml(c.period || '-')})</option>`).join('');
-    if (prev && allowedClasses.some(c => c.id === prev)) {
-      classSel.value = prev;
-    } else if (allowedClasses.length === 1) {
-      classSel.value = allowedClasses[0].id;
-    }
+    const allowed = getAllowedClassesForCurrentUser();
+    classSel.innerHTML = '<option value="">Selecione a turma...</option>' +
+      allowed.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    if (prev && allowed.some(c => String(c.id) === String(prev))) classSel.value = prev;
   }
 
-  if (teacherSel) {
-    const prevT = teacherSel.value;
-    const users = (s.users || []).filter(u => !u.blocked);
-    teacherSel.innerHTML = '<option value="">-- Selecione o Professor --</option>' +
-      users.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}${u.subject ? ` (${escapeHtml(u.subject)})` : ''}</option>`).join('');
-
-    if (prevT && users.some(u => u.id === prevT)) {
-      teacherSel.value = prevT;
-    } else if (appState?.currentUser && users.some(u => u.id === appState.currentUser.id)) {
-      teacherSel.value = appState.currentUser.id;
-    }
+  // Popula aulas
+  const slotSel = document.getElementById('roomSlotSelect');
+  if (slotSel && slotSel.options.length <= 1) {
+    const slots = s.scheduleSlots || [
+      { id: 'slot_1', label: '1ª Aula' },
+      { id: 'slot_2', label: '2ª Aula' },
+      { id: 'slot_3', label: '3ª Aula' },
+      { id: 'slot_4', label: '4ª Aula' },
+      { id: 'slot_5', label: '5ª Aula' }
+    ];
+    slotSel.innerHTML = slots.map(sl => `<option value="${escapeHtml(sl.label)}">${escapeHtml(sl.label)}</option>`).join('');
   }
-}
 
-function onRoomClassOrDateChange() {
-  renderRoomSessionView();
-}
+  renderRoomActiveLoansTable();
+  renderActivePosseView();
+};
 
-function getSelectedLessonsArray() {
-  return Array.from(document.querySelectorAll('.room-lesson-chk:checked')).map(c => c.value);
-}
+window.onRoomClassChange = function () {
+  const s = getSchool();
+  const classId = document.getElementById('roomClassSelect')?.value || '';
+  const stuSel = document.getElementById('roomStudentSelect');
+  if (!stuSel) return;
+  const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
+  const students = cls?.students || [];
+  stuSel.innerHTML = '<option value="">Ou selecione o aluno na lista...</option>' +
+    students.map(st => `<option value="${escapeHtml(st.ra)}">${escapeHtml(st.name)} (RA: ${escapeHtml(st.ra)})</option>`).join('');
+  renderRoomActiveLoansTable();
+};
 
-function updateRoomStatusStrip() {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const equips = s?.equipments || [];
-  const setTxt = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = String(v);
-  };
-
-  setTxt('roomStatusAvail', equips.filter(e => e.status === 'disponivel').length);
-  setTxt('roomStatusInUse', equips.filter(e => e.status === 'emprestado' || e.status === 'posse').length);
-  setTxt('roomStatusMaint', equips.filter(e => e.status === 'manutencao').length);
-  setTxt('roomStatusDamaged', equips.filter(e => e.status === 'danificado').length);
-  setTxt('roomStatusMissing', equips.filter(e => e.status === 'baixado').length);
-}
-
-function renderRoomSessionView() {
-  updateRoomStatusStrip();
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const tbody = document.getElementById('roomSessionTableBody');
-  if (!tbody) return;
-
-  if (!s) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px;">Selecione ou cadastre uma Unidade Escolar para iniciar.</td></tr>';
-    return;
-  }
+window.registerRoomLoanOrReturn = function (event) {
+  if (event) event.preventDefault();
+  const s = getSchool();
+  if (!s) { alert('Nenhuma Unidade Escolar selecionada.'); return; }
 
   const classId = document.getElementById('roomClassSelect')?.value || '';
-  const dateStr = document.getElementById('roomDateInput')?.value || new Date().toISOString().slice(0, 10);
-  const cls = (s.classes || []).find(c => c.id === classId);
-
-  const equips = s.equipments || [];
-  const unavailableCount = equips.filter(e => ['manutencao', 'danificado', 'baixado'].includes(e.status)).length;
-  const loans = (s.loans || []).filter(l => l.classId === classId && String(l.checkoutAt || '').startsWith(dateStr));
-
-  const setTxt = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = String(v);
-  };
-  setTxt('roomKpiStudents', cls ? (cls.students || []).length : 0);
-  setTxt('roomKpiInUse', loans.filter(l => l.status === 'ativo').length);
-  setTxt('roomKpiReturned', loans.filter(l => l.status === 'devolvido').length);
-  setTxt('roomKpiUnavailable', unavailableCount);
-
-  if (!classId) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px;">Selecione uma turma acima para registrar ou acompanhar os empréstimos da aula.</td></tr>';
-    return;
-  }
-
-  if (!loans.length) {
-    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:20px;">Nenhum equipamento registrado para esta turma na data selecionada.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = loans.map(l => {
-    const isReturned = l.status === 'devolvido';
-    const lessonsText = Array.isArray(l.lessons) && l.lessons.length ? l.lessons.join(', ') : (l.scheduleLabel || 'Aula');
-    return `
-      <tr>
-        <td><strong>${escapeHtml(l.patrimony)}</strong><br/><small class="muted-hint">${escapeHtml(l.equipModel || '')}</small></td>
-        <td><strong>${escapeHtml(l.studentName)}</strong><br/><small class="muted-hint">RA: ${escapeHtml(l.studentRa || '-')} ${l.callNumber ? `• Nº ${l.callNumber}` : ''}</small></td>
-        <td>${escapeHtml(l.className || '-')}</td>
-        <td><span class="badge badge-info">${escapeHtml(lessonsText)}</span></td>
-        <td>
-          ${isReturned
-            ? `<span class="badge badge-success">Devolvido</span><br/><small class="muted-hint">${typeof formatDateTimeBr === 'function' ? formatDateTimeBr(l.returnedAt) : l.returnedAt}</small>`
-            : `<span class="badge badge-warning">Em Uso</span><br/><small class="muted-hint">Retirada: ${typeof formatDateTimeBr === 'function' ? formatDateTimeBr(l.checkoutAt) : l.checkoutAt}</small>`}
-        </td>
-        <td>
-          ${!isReturned
-            ? `<button type="button" class="btn btn-success btn-xs" onclick="returnSingleLoan('${escapeHtml(l.id)}')">↩️ Devolver</button>`
-            : '<span class="muted-hint">Concluído</span>'}
-        </td>
-      </tr>
-    `;
-  }).join('');
-}
-
-async function handleRoomRegisterOrReturn() {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  if (!s || !s.id) return;
-
-  const classId = document.getElementById('roomClassSelect')?.value || '';
-  const teacherId = document.getElementById('roomTeacherSelect')?.value || '';
-  const dateStr = document.getElementById('roomDateInput')?.value || new Date().toISOString().slice(0, 10);
-  const equipCode = (document.getElementById('roomEquipCodeInput')?.value || '').trim().toLowerCase();
-  const studentCode = (document.getElementById('roomStudentCodeInput')?.value || '').trim().toLowerCase();
-  const notes = (document.getElementById('roomNotesInput')?.value || '').trim();
-  const lessons = getSelectedLessonsArray();
+  const date = document.getElementById('roomDateInput')?.value || todayIsoDate();
+  const teacher = (document.getElementById('roomTeacherInput')?.value || appState.currentSession?.name || '').trim();
+  const slot = document.getElementById('roomSlotSelect')?.value || '1ª Aula';
+  const equipCode = (document.getElementById('roomEquipCodeInput')?.value || '').trim();
+  const studentCode = (document.getElementById('roomStudentCodeInput')?.value || document.getElementById('roomStudentSelect')?.value || '').trim();
 
   if (!equipCode) {
-    notify('Bipe ou digite o código/patrimônio do equipamento.', 'warning');
-    document.getElementById('roomEquipCodeInput')?.focus();
+    alert('Bipe ou digite o Patrimônio / Número do Equipamento.');
     return;
   }
 
-  const equip = (s.equipments || []).find(e =>
-    String(e.patrimony || '').toLowerCase() === equipCode ||
-    String(e.serial || '').toLowerCase() === equipCode ||
-    String(e.id || '').toLowerCase() === equipCode
+  // Busca equipamento por patrimônio exato ou número (#01, 1, etc.)
+  const cleanNum = equipCode.replace(/^#/, '');
+  const eq = (s.equipments || []).find(e =>
+    String(e.patrimony || '').toLowerCase() === equipCode.toLowerCase() ||
+    String(e.num) === cleanNum
   );
 
-  if (!equip) {
-    notify(`Equipamento "${equipCode}" não encontrado no inventário desta escola.`, 'error');
+  if (!eq) {
+    alert(`Equipamento "${equipCode}" não encontrado no inventário desta escola.`);
     return;
   }
 
-  // Se o equipamento já está emprestado, verifica se é devolução ou conflito com outro professor
-  const activeLoan = (s.loans || []).find(l => l.equipId === equip.id && l.status === 'ativo');
+  // Se o equipamento JÁ está em uso em sala, realiza DEVOLUÇÃO automática!
+  const activeLoan = (s.loans || []).find(l => String(l.equipId) === String(eq.id) && l.status === 'ativo');
   if (activeLoan) {
-    const canReturn = isSchoolManagerOrProati() || !classId || activeLoan.classId === classId;
-    if (!canReturn) {
-      notify(
-        `⚠️ Equipamento "${equip.patrimony}" está em uso na turma "${activeLoan.className}" com ${activeLoan.teacherName} (${(activeLoan.lessons || []).join(', ')}).`,
-        'error'
-      );
-      return;
-    }
-    await returnSingleLoan(activeLoan.id);
+    activeLoan.status = 'devolvido';
+    activeLoan.returnedAt = new Date().toISOString();
+    eq.status = 'disponivel';
+    appendAuditLog('DEVOLUCAO_SALA', eq.patrimony, teacher, activeLoan.className, `Aluno: ${activeLoan.studentName}`);
+    saveAppState();
     document.getElementById('roomEquipCodeInput').value = '';
-    document.getElementById('roomStudentCodeInput').value = '';
-    document.getElementById('roomEquipCodeInput').focus();
+    if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+    notify(`Equipamento #${eq.num} devolvido com sucesso!`, 'success');
     return;
   }
 
-  if (equip.status !== 'disponivel') {
-    notify(`Equipamento "${equip.patrimony}" está indisponível (Status: ${equip.status}).`, 'error');
+  if (eq.status === 'manutencao' || eq.status === 'baixado') {
+    alert(`Equipamento #${eq.num} está marcado como "${eq.status}" e não pode ser emprestado.`);
     return;
   }
-
+  if (isEquipInActiveCustody(s, eq.id)) {
+    alert(`Equipamento #${eq.num} está vinculado a um Termo de Posse individual.`);
+    return;
+  }
   if (!classId) {
-    notify('Selecione a Turma antes de registrar a retirada.', 'warning');
-    return;
-  }
-  if (!lessons.length) {
-    notify('Marque pelo menos uma aula (1ª a 7ª Aula).', 'warning');
+    alert('Selecione a Turma antes de registrar a retirada.');
     return;
   }
 
-  const cls = (s.classes || []).find(c => c.id === classId);
-  if (!cls) return;
-
-  let student = null;
-  let callNumber = '';
-  if (studentCode) {
-    const studentsList = cls.students || [];
-    const byIndex = parseInt(studentCode, 10);
-    if (!isNaN(byIndex) && String(byIndex) === studentCode && studentsList[byIndex - 1]) {
-      student = studentsList[byIndex - 1];
-      callNumber = String(byIndex);
+  const cls = (s.classes || []).find(c => String(c.id) === String(classId));
+  let studentName = 'Uso Coletivo / Não informado';
+  let studentRa = studentCode || '-';
+  if (studentCode && cls?.students) {
+    const st = cls.students.find(x =>
+      String(x.ra).toLowerCase() === studentCode.toLowerCase() ||
+      String(x.name).toLowerCase().includes(studentCode.toLowerCase())
+    );
+    if (st) {
+      studentName = st.name;
+      studentRa = st.ra;
     } else {
-      const idx = studentsList.findIndex(st =>
-        String(st.ra || '').toLowerCase() === studentCode ||
-        String(st.id || '').toLowerCase() === studentCode ||
-        String(st.name || '').toLowerCase().includes(studentCode)
-      );
-      if (idx >= 0) {
-        student = studentsList[idx];
-        callNumber = String(idx + 1);
-      }
+      studentName = studentCode;
     }
   }
 
-  if (!student && studentCode) {
-    notify(`Aluno "${studentCode}" não localizado na turma ${cls.name}.`, 'error');
-    return;
-  }
-
-  const teacherObj = (s.users || []).find(u => u.id === teacherId) || appState?.currentUser;
-  const nowIso = `${dateStr}T${new Date().toTimeString().slice(0, 8)}`;
-
-  const newLoan = {
-    id: 'loan_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-    equipId: equip.id,
-    patrimony: equip.patrimony,
-    equipModel: `${equip.category || ''} ${equip.model || ''}`.trim(),
-    studentId: student ? student.id : '',
-    studentName: student ? student.name : 'Uso Coletivo / Sala',
-    studentRa: student ? (student.ra || '-') : '-',
-    callNumber,
+  if (!Array.isArray(s.loans)) s.loans = [];
+  s.loans.unshift({
+    id: 'loan_' + Date.now(),
+    equipId: eq.id,
+    equipNum: eq.num,
+    patrimony: eq.patrimony,
+    equipLabel: formatEquipBadge(eq),
     classId: cls.id,
     className: cls.name,
-    teacherId: teacherObj?.id || '',
-    teacherName: teacherObj?.name || 'Docente',
-    subject: teacherObj?.subject || '',
-    lessons,
-    notes,
-    checkoutAt: nowIso,
-    returnedAt: '',
-    status: 'ativo'
-  };
+    studentName,
+    studentRa,
+    teacher: teacher || 'Docente',
+    date,
+    slot,
+    status: 'ativo',
+    createdAt: new Date().toISOString()
+  });
 
-  equip.status = 'emprestado';
-  if (!Array.isArray(s.loans)) s.loans = [];
-  s.loans.unshift(newLoan);
-
-  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
-  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
-    await sbUpsert('equipments', [{
-      id: equip.id,
-      school_id: s.id,
-      patrimony: equip.patrimony,
-      serial: equip.serial || '',
-      category: equip.category || '',
-      brand: equip.brand || '',
-      model: equip.model || '',
-      location: equip.location || '',
-      status: 'emprestado'
-    }]);
-    await sbUpsert('loans', [{
-      id: newLoan.id,
-      school_id: s.id,
-      equip_id: newLoan.equipId,
-      patrimony: newLoan.patrimony,
-      student_name: newLoan.studentName,
-      student_ra: newLoan.studentRa,
-      class_id: newLoan.classId,
-      class_name: newLoan.className,
-      teacher_name: newLoan.teacherName,
-      lessons: newLoan.lessons.join(', '),
-      checkout_at: newLoan.checkoutAt,
-      status: 'ativo'
-    }]);
-  }
-
-  appendAuditLog('RETIRADA_SALA', equip.patrimony, newLoan.teacherName, s.name, `${newLoan.studentName} • ${cls.name} (${lessons.join(', ')})`);
+  eq.status = 'em_uso';
+  appendAuditLog('RETIRADA_SALA', eq.patrimony, teacher, cls.name, `Aluno: ${studentName} (${slot})`);
+  saveAppState();
 
   document.getElementById('roomEquipCodeInput').value = '';
   document.getElementById('roomStudentCodeInput').value = '';
-  document.getElementById('roomNotesInput').value = '';
-  document.getElementById('roomEquipCodeInput').focus();
-
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-  notify(`✅ ${equip.patrimony} alocado para ${newLoan.studentName} (${cls.name})!`, 'success');
-}
+  notify(`Equipamento #${eq.num} entregue para ${studentName}!`, 'success');
+};
 
-async function returnSingleLoan(loanId) {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  if (!s || !s.id) return;
-
-  const loan = (s.loans || []).find(l => l.id === loanId);
-  if (!loan || loan.status === 'devolvido') return;
-
+window.returnSingleLoan = function (loanId) {
+  const s = getSchool();
+  if (!s) return;
+  const loan = (s.loans || []).find(l => String(l.id) === String(loanId));
+  if (!loan || loan.status !== 'ativo') return;
   loan.status = 'devolvido';
   loan.returnedAt = new Date().toISOString();
-
-  const equip = (s.equipments || []).find(e => e.id === loan.equipId);
-  if (equip && equip.status === 'emprestado') {
-    equip.status = 'disponivel';
-  }
-
-  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
-  if (typeof hasSupabase === 'function' && hasSupabase() && typeof sbUpsert === 'function') {
-    await sbUpsert('loans', [{
-      id: loan.id,
-      school_id: s.id,
-      equip_id: loan.equipId,
-      patrimony: loan.patrimony,
-      student_name: loan.studentName,
-      student_ra: loan.studentRa,
-      class_id: loan.classId,
-      class_name: loan.className,
-      teacher_name: loan.teacherName,
-      checkout_at: loan.checkoutAt,
-      returned_at: loan.returnedAt,
-      status: 'devolvido'
-    }]);
-    if (equip) {
-      await sbUpsert('equipments', [{
-        id: equip.id,
-        school_id: s.id,
-        patrimony: equip.patrimony,
-        status: equip.status
-      }]);
-    }
-  }
-
-  appendAuditLog('DEVOLUCAO_SALA', loan.patrimony, appState?.currentUser?.name || 'Sistema', s.name, `Devolvido por ${loan.studentName} (${loan.className})`);
+  const eq = (s.equipments || []).find(e => String(e.id) === String(loan.equipId));
+  if (eq && eq.status === 'em_uso') eq.status = 'disponivel';
+  appendAuditLog('DEVOLUCAO_SALA', loan.patrimony, loan.teacher, loan.className, `Aluno: ${loan.studentName}`);
+  saveAppState();
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-  notify(`↩️ Equipamento ${loan.patrimony} devolvido com sucesso!`, 'success');
-}
+  notify('Devolução registrada!', 'success');
+};
 
-async function returnAllRoomLoans() {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const classId = document.getElementById('roomClassSelect')?.value || '';
-  const dateStr = document.getElementById('roomDateInput')?.value || new Date().toISOString().slice(0, 10);
-  if (!s || !classId) {
-    notify('Selecione a turma primeiro.', 'warning');
-    return;
-  }
+window.returnAllActiveLoans = function () {
+  const s = getSchool();
+  if (!s) return;
+  const active = (s.loans || []).filter(l => l.status === 'ativo');
+  if (!active.length) { notify('Não há equipamentos em uso no momento.', 'info'); return; }
+  if (!confirm(`Confirmar devolução em lote de ${active.length} equipamento(s) em uso?`)) return;
 
-  const active = (s.loans || []).filter(l => l.classId === classId && l.status === 'ativo' && String(l.checkoutAt || '').startsWith(dateStr));
-  if (!active.length) {
-    notify('Não há equipamentos pendentes de devolução nesta turma/data.', 'info');
-    return;
-  }
+  active.forEach(l => {
+    l.status = 'devolvido';
+    l.returnedAt = new Date().toISOString();
+    const eq = (s.equipments || []).find(e => String(e.id) === String(l.equipId));
+    if (eq && eq.status === 'em_uso') eq.status = 'disponivel';
+  });
+  appendAuditLog('DEVOLUCAO_LOTE', '-', appState.currentSession?.name || 'Admin', s.name, `${active.length} equipamentos devolvidos`);
+  saveAppState();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  notify(`${active.length} equipamento(s) devolvido(s)!`, 'success');
+};
 
-  if (!confirm(`Confirmar devolução em lote de ${active.length} equipamento(s) desta turma?`)) return;
-
-  for (const l of active) {
-    await returnSingleLoan(l.id);
-  }
-}
-
-// ==================== POSSE ATUAL (VISÃO GLOBAL DO PARQUE POR TURMA, AULA E PROFESSOR) ====================
-function renderActiveLoans() {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const tbody = document.getElementById('activeLoansTableBody');
-  const badge = document.getElementById('activeLoansCountBadge');
+window.renderRoomActiveLoansTable = function () {
+  const s = getSchool();
+  const tbody = document.getElementById('roomLoansTableBody');
   if (!tbody) return;
-
-  if (!s) {
-    if (badge) badge.textContent = '0';
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">Nenhuma Unidade Escolar selecionada.</td></tr>';
+  const active = (s?.loans || []).filter(l => l.status === 'ativo');
+  if (!active.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="muted-hint" style="text-align:center;padding:14px;">Nenhum equipamento em uso nas salas no momento.</td></tr>';
     return;
   }
+  tbody.innerHTML = active.map(l => `
+    <tr>
+      <td><strong>#${String(l.equipNum || 0).padStart(2, '0')}</strong> <small>(${escapeHtml(l.patrimony)})</small></td>
+      <td>${escapeHtml(l.studentName)}<br/><small class="muted-hint">RA: ${escapeHtml(l.studentRa)}</small></td>
+      <td>${escapeHtml(l.className)}</td>
+      <td>${escapeHtml(l.slot)}</td>
+      <td>${escapeHtml(l.teacher)}</td>
+      <td><button type="button" class="btn btn-success btn-sm" onclick="returnSingleLoan('${l.id}')">↩️ Devolver</button></td>
+    </tr>
+  `).join('');
+};
 
-  const allActive = (s.loans || []).filter(l => l.status === 'ativo');
-  if (badge) badge.textContent = String(allActive.length);
+window.renderActivePosseView = function () {
+  const s = getSchool();
+  const tbody = document.getElementById('activePosseTableBody');
+  const homeSummary = document.getElementById('homeActivePosseContainer');
+  const active = (s?.loans || []).filter(l => l.status === 'ativo');
 
-  // Preenche filtros dinâmicos de Turma e Professor
-  const classFilter = document.getElementById('activeLoansClassFilter');
-  const teacherFilter = document.getElementById('activeLoansTeacherFilter');
-  if (classFilter) {
-    const prevC = classFilter.value;
-    const uniqueClasses = [...new Set(allActive.map(l => l.className).filter(Boolean))];
-    classFilter.innerHTML = '<option value="">Todas as Turmas</option>' +
-      uniqueClasses.map(cn => `<option value="${escapeHtml(cn)}">${escapeHtml(cn)}</option>`).join('');
-    if (prevC && uniqueClasses.includes(prevC)) classFilter.value = prevC;
-  }
-  if (teacherFilter) {
-    const prevT = teacherFilter.value;
-    const uniqueTeachers = [...new Set(allActive.map(l => l.teacherName).filter(Boolean))];
-    teacherFilter.innerHTML = '<option value="">Todos os Professores</option>' +
-      uniqueTeachers.map(tn => `<option value="${escapeHtml(tn)}">${escapeHtml(tn)}</option>`).join('');
-    if (prevT && uniqueTeachers.includes(prevT)) teacherFilter.value = prevT;
-  }
-
-  const q = (document.getElementById('activeLoansSearch')?.value || '').trim().toLowerCase();
-  const fClass = classFilter?.value || '';
-  const fTeacher = teacherFilter?.value || '';
-  const fLesson = document.getElementById('activeLoansLessonFilter')?.value || '';
-
-  const isManager = isSchoolManagerOrProati();
-  const myAllowedClassIds = new Set(
-    typeof getAllowedClassesForCurrentUser === 'function'
-      ? getAllowedClassesForCurrentUser().map(c => c.id)
-      : []
-  );
-
-  let filtered = allActive.filter(l => {
-    const lessonsStr = Array.isArray(l.lessons) ? l.lessons.join(', ') : (l.scheduleLabel || '');
-    if (fClass && l.className !== fClass) return false;
-    if (fTeacher && l.teacherName !== fTeacher) return false;
-    if (fLesson && !lessonsStr.includes(fLesson)) return false;
-    if (q) {
-      const hay = `${l.patrimony} ${l.equipModel} ${l.className} ${l.teacherName} ${lessonsStr} ${isManager || myAllowedClassIds.has(l.classId) ? l.studentName : ''}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+  if (tbody) {
+    if (!active.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="muted-hint" style="text-align:center;padding:14px;">Todo o parque disponível está livre na base.</td></tr>';
+    } else {
+      tbody.innerHTML = active.map(l => `
+        <tr>
+          <td><strong>${escapeHtml(l.equipLabel)}</strong></td>
+          <td>${escapeHtml(l.studentName)} (${escapeHtml(l.studentRa)})</td>
+          <td>${escapeHtml(l.className)}</td>
+          <td>${escapeHtml(l.teacher)}</td>
+          <td>${escapeHtml(l.slot)} • ${formatDateBr(l.date)}</td>
+          <td><button type="button" class="btn btn-success btn-sm" onclick="returnSingleLoan('${l.id}')">Devolver</button></td>
+        </tr>
+      `).join('');
     }
-    return true;
-  });
-
-  if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:20px;">Nenhum equipamento em uso encontrado com os filtros atuais.</td></tr>';
-    return;
   }
 
-  tbody.innerHTML = filtered.map(l => {
-    const canManageThisLoan = isManager || myAllowedClassIds.has(l.classId);
-    const lessonsStr = Array.isArray(l.lessons) && l.lessons.length ? l.lessons.join(', ') : (l.scheduleLabel || 'Em aula');
-
-    // Proteção LGPD: se for professor de outra turma, mostra apenas a alocação institucional sem expor dados do aluno alheio
-    const studentColumnHtml = canManageThisLoan
-      ? `<strong>${escapeHtml(l.studentName)}</strong><br/><small class="muted-hint">RA: ${escapeHtml(l.studentRa || '-')}</small>`
-      : `<span class="badge badge-warning">🔒 Alocado em outra sala</span>`;
-
-    const actionColumnHtml = canManageThisLoan
-      ? `<button type="button" class="btn btn-success btn-xs" onclick="returnSingleLoan('${escapeHtml(l.id)}')">↩️ Devolver</button>`
-      : `<span class="muted-hint" title="Apenas o docente da turma ou a Gestão/PROATI pode dar baixa">Em uso</span>`;
-
-    return `
-      <tr>
-        <td>${canManageThisLoan ? `<input type="checkbox" class="active-loan-chk" value="${escapeHtml(l.id)}" />` : ''}</td>
-        <td><strong>${escapeHtml(l.patrimony)}</strong><br/><small class="muted-hint">${escapeHtml(l.equipModel || '')}</small></td>
-        <td><strong>${escapeHtml(l.className || '-')}</strong></td>
-        <td><span class="badge badge-info">${escapeHtml(lessonsStr)}</span><br/><small class="muted-hint">${typeof formatDateTimeBr === 'function' ? formatDateTimeBr(l.checkoutAt) : l.checkoutAt}</small></td>
-        <td><strong>${escapeHtml(l.teacherName || '-')}</strong>${l.subject ? `<br/><small class="muted-hint">${escapeHtml(l.subject)}</small>` : ''}</td>
-        <td>${studentColumnHtml}</td>
-        <td>${actionColumnHtml}</td>
-      </tr>
-    `;
-  }).join('');
-}
-
-function toggleSelectAllActiveLoans(checked) {
-  document.querySelectorAll('.active-loan-chk').forEach(chk => {
-    chk.checked = !!checked;
-  });
-}
-
-async function bulkReturnSelectedLoans() {
-  const ids = Array.from(document.querySelectorAll('.active-loan-chk:checked')).map(c => c.value);
-  if (!ids.length) {
-    notify('Selecione pelo menos um equipamento marcado na lista para devolver.', 'warning');
-    return;
+  if (homeSummary) {
+    if (!active.length) {
+      homeSummary.innerHTML = '<p class="muted-hint" style="margin:0;">Nenhum equipamento alocado em sala neste momento.<br/>Todo o parque disponível está livre.</p>';
+    } else {
+      homeSummary.innerHTML = `<p style="margin:0;"><strong>${active.length} equipamento(s) em uso agora:</strong> ` +
+        active.slice(0, 8).map(l => `<span class="badge badge-warning" style="margin-right:4px;">#${String(l.equipNum).padStart(2, '0')} (${escapeHtml(l.className)})</span>`).join('') +
+        `</p>`;
+    }
   }
-  if (!confirm(`Confirmar a devolução de ${ids.length} equipamento(s) selecionado(s)?`)) return;
-  for (const id of ids) {
-    await returnSingleLoan(id);
-  }
-}
-
-function printRoomControlSheet() {
-  window.print();
-}
+};

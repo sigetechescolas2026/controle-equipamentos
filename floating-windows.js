@@ -1,10 +1,10 @@
 // ==========================================================================
 // floating-windows.js — Opção 3: Janelas Flutuantes Modulares + Dock Inferior
-// Com Chave Instantânea de Downgrade para Layout Padrão (1 clique / localStorage)
+// Versão Blindada v2 (Detecta botão Sair dinamicamente + Downgrade 1 clique)
 // ==========================================================================
 
 (function () {
-  const MODE_STORAGE_KEY = 'sigetech_layout_mode_v53'; // 'floating' | 'classic'
+  const MODE_STORAGE_KEY = 'sigetech_layout_mode_v53';
 
   const VIEW_META = {
     home:        { title: 'Início (Acesso Rápido)', icon: '🏠' },
@@ -24,8 +24,8 @@
 
   window.sigeWindowManager = {
     mode: localStorage.getItem(MODE_STORAGE_KEY) || 'floating',
-    openWindows: [],      // ['loans', 'activeposse', ...]
-    minimizedWindows: [], // ['inventory', ...]
+    openWindows: [],
+    minimizedWindows: [],
     activeWindow: null,
     zCounter: 300
   };
@@ -34,22 +34,31 @@
     return window.sigeWindowManager.mode === 'floating';
   }
 
+  function findLogoutButton() {
+    return Array.from(document.querySelectorAll('button')).find(
+      b => b.id === 'btnLogout' || (b.textContent || '').trim() === 'Sair'
+    );
+  }
+
   function ensureDockAndToggleUI() {
-    // 1. Botão de alternância rápida (Downgrade / Upgrade) na Topbar
-    const topbarRight = document.querySelector('.topbar-right');
-    if (topbarRight && !document.getElementById('btnToggleLayoutMode')) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'btnToggleLayoutMode';
-      btn.className = 'btn btn-outline-light btn-sm';
-      btn.style.marginRight = '6px';
-      btn.title = 'Alternar entre Janelas Flutuantes (Opção 3) e Layout Clássico';
-      btn.onclick = window.toggleSigeLayoutMode;
-      topbarRight.insertBefore(btn, topbarRight.firstChild);
+    if (!document.getElementById('btnToggleLayoutMode')) {
+      const logoutBtn = findLogoutButton();
+      const container = logoutBtn?.parentElement || document.querySelector('.topbar-right');
+      if (container) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'btnToggleLayoutMode';
+        btn.style.cssText = 'margin-right:8px;padding:6px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.35);background:rgba(255,255,255,0.14);color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
+        btn.onclick = window.toggleSigeLayoutMode;
+        if (logoutBtn && logoutBtn.parentElement === container) {
+          container.insertBefore(btn, logoutBtn);
+        } else {
+          container.appendChild(btn);
+        }
+      }
     }
 
-    // 2. Barra Dock Inferior Translúcida
-    if (!document.getElementById('sigeFloatingDock')) {
+    if (!document.getElementById('sigeFloatingDock') && document.body) {
       const dock = document.createElement('div');
       dock.id = 'sigeFloatingDock';
       dock.className = 'sige-floating-dock hidden';
@@ -80,7 +89,7 @@
       <div class="sige-win-title">
         <span>${meta.icon}</span>
         <strong>${meta.title}</strong>
-        <span class="sige-win-badge">Módulo Ativo</span>
+        <span class="sige-win-badge">Janela Ativa</span>
       </div>
       <div class="sige-win-actions">
         <button type="button" class="sige-win-btn" title="Minimizar para a barra inferior" onclick="event.stopPropagation(); window.minimizeFloatingWindow('${viewName}')">—</button>
@@ -89,7 +98,6 @@
       </div>
     `;
 
-    // Suporte a arrastar janela pelo cabeçalho (desktop)
     let isDragging = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
     bar.addEventListener('mousedown', (e) => {
       if (!isFloatingActive() || section.classList.contains('sige-win-maximized')) return;
@@ -110,10 +118,8 @@
 
     document.addEventListener('mousemove', (e) => {
       if (!isDragging) return;
-      const dx = e.clientX - startX;
-      const dy = e.clientY - startY;
-      const newLeft = Math.max(10, Math.min(window.innerWidth - 220, origLeft + dx));
-      const newTop = Math.max(58, Math.min(window.innerHeight - 100, origTop + dy));
+      const newLeft = Math.max(10, Math.min(window.innerWidth - 220, origLeft + (e.clientX - startX)));
+      const newTop = Math.max(58, Math.min(window.innerHeight - 100, origTop + (e.clientY - startY)));
       section.style.left = newLeft + 'px';
       section.style.top = newTop + 'px';
     });
@@ -180,9 +186,7 @@
 
   window.minimizeFloatingWindow = function (viewName) {
     const wm = window.sigeWindowManager;
-    if (!wm.minimizedWindows.includes(viewName)) {
-      wm.minimizedWindows.push(viewName);
-    }
+    if (!wm.minimizedWindows.includes(viewName)) wm.minimizedWindows.push(viewName);
     const sec = document.getElementById('view-' + viewName);
     if (sec) sec.classList.add('hidden');
     if (wm.activeWindow === viewName) {
@@ -229,9 +233,9 @@
       sec.style.top = '';
       sec.style.zIndex = '';
     }
-    document.querySelector(`.nav-btn[data-view="${viewName}"]`)?.classList.remove('active');
+    document.querySelectorAll(`[data-view="${viewName}"]`).forEach(el => el.classList.remove('active'));
     if (wm.openWindows.length === 0) {
-      document.querySelector('.nav-btn[data-view="home"]')?.classList.add('active');
+      document.querySelectorAll('[data-view="home"]').forEach(el => el.classList.add('active'));
     }
     renderDock();
   };
@@ -240,13 +244,14 @@
     [...window.sigeWindowManager.openWindows].forEach(v => window.closeFloatingWindow(v));
   };
 
-  // Sobrescrita não-destrutiva do switchView original
   function wrapSwitchView() {
+    if (window.__sigeSwitchViewWrapped) return;
     const originalSwitchView = window.switchView;
+    window.__sigeSwitchViewWrapped = true;
+
     window.switchView = function (viewName) {
       ensureDockAndToggleUI();
 
-      // Se estiver no modo clássico (Downgrade ativo), executa comportamento 100% original
       if (!isFloatingActive()) {
         document.body.classList.remove('sige-mode-floating');
         document.querySelectorAll('.view-section').forEach(sec => {
@@ -256,16 +261,12 @@
           sec.style.top = '';
           sec.style.zIndex = '';
         });
-        if (typeof originalSwitchView === 'function') {
-          return originalSwitchView(viewName);
-        }
+        if (typeof originalSwitchView === 'function') return originalSwitchView(viewName);
         document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
         document.getElementById('view-' + viewName)?.classList.remove('hidden');
-        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === viewName));
         return;
       }
 
-      // MODO OPÇÃO 3: JANELAS FLUTUANTES
       document.body.classList.add('sige-mode-floating');
       const homeSec = document.getElementById('view-home');
       if (homeSec) {
@@ -273,10 +274,9 @@
         homeSec.classList.add('active');
       }
 
-      // Clicar em "Início" minimiza as janelas para mostrar o painel de botões flutuantes limpo
       if (viewName === 'home') {
         window.sigeWindowManager.openWindows.forEach(v => window.minimizeFloatingWindow(v));
-        document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === 'home'));
+        document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === 'home'));
         return;
       }
 
@@ -285,30 +285,26 @@
 
       const wm = window.sigeWindowManager;
       const isNew = !wm.openWindows.includes(viewName);
-      if (isNew) {
-        wm.openWindows.push(viewName);
-      }
+      if (isNew) wm.openWindows.push(viewName);
       wm.minimizedWindows = wm.minimizedWindows.filter(v => v !== viewName);
 
       injectWindowHeader(targetSec, viewName);
       targetSec.classList.remove('hidden');
       targetSec.classList.add('active', 'sige-floating-win');
 
-      // Posicionamento em cascata inteligente para não cobrir totalmente a janela anterior
       if (isNew && !targetSec.style.left) {
         const idx = wm.openWindows.length - 1;
-        const offsetLeft = Math.min(260 + idx * 42, window.innerWidth - 680);
+        const offsetLeft = Math.min(265 + idx * 42, Math.max(250, window.innerWidth - 720));
         const offsetTop = Math.min(115 + idx * 34, 240);
         targetSec.style.position = 'fixed';
-        targetSec.style.left = Math.max(245, offsetLeft) + 'px';
+        targetSec.style.left = offsetLeft + 'px';
         targetSec.style.top = offsetTop + 'px';
       }
 
-      document.querySelectorAll('.nav-btn').forEach(b => {
+      document.querySelectorAll('[data-view]').forEach(b => {
         b.classList.toggle('active', b.dataset.view === viewName || wm.openWindows.includes(b.dataset.view));
       });
 
-      // Atualiza dados do módulo sem esconder os demais
       if (typeof window.refreshAllTablesAndViews === 'function') {
         try { window.refreshAllTablesAndViews(); } catch (e) {}
       }
@@ -317,7 +313,6 @@
     };
   }
 
-  // Botão e Atalho de Downgrade / Upgrade Instantâneo
   window.toggleSigeLayoutMode = function () {
     const wm = window.sigeWindowManager;
     if (isFloatingActive()) {
@@ -329,25 +324,27 @@
       renderDock();
       updateLayoutToggleButton();
       window.switchView(lastView);
-      if (typeof window.showToast === 'function') {
-        window.showToast('Downgrade aplicado: Layout Clássico ativado.', 'info');
-      }
+      if (typeof window.showToast === 'function') window.showToast('Downgrade aplicado: Layout Clássico ativado.', 'info');
     } else {
       wm.mode = 'floating';
       localStorage.setItem(MODE_STORAGE_KEY, 'floating');
       updateLayoutToggleButton();
       window.switchView('home');
-      if (typeof window.showToast === 'function') {
-        window.showToast('Layout Janelas Flutuantes (Opção 3) ativado!', 'success');
-      }
+      if (typeof window.showToast === 'function') window.showToast('Layout Janelas Flutuantes (Opção 3) ativado!', 'success');
     }
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
+  function boot() {
     wrapSwitchView();
     ensureDockAndToggleUI();
-    if (isFloatingActive()) {
-      document.body.classList.add('sige-mode-floating');
-    }
-  });
+    if (isFloatingActive()) document.body.classList.add('sige-mode-floating');
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+  setTimeout(boot, 600);
+  setTimeout(boot, 1800);
 })();

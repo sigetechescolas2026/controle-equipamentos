@@ -13,13 +13,11 @@ window.renderCustodyView = function () {
   const isAdmin = isCurrentUserAdmin();
   const curUserId = appState.currentUser?.id || appState.currentSession?.userId || '';
 
-  // 1. Preenche data padrão de hoje no formulário
   const dateInput = document.getElementById('custodyStartDateInput');
   if (dateInput && !dateInput.value && typeof todayIsoDate === 'function') {
     dateInput.value = todayIsoDate();
   }
 
-  // 2. Popula seletor de equipamentos disponíveis (que não estão em manutenção ou já sob posse)
   const equipSel = document.getElementById('custodyEquipSelect');
   if (equipSel) {
     const prevVal = equipSel.value;
@@ -44,7 +42,6 @@ window.renderCustodyView = function () {
     }
   }
 
-  // 3. Popula seletor de servidores / responsáveis
   const userSel = document.getElementById('custodyUserSelect');
   if (userSel) {
     const prevUser = userSel.value;
@@ -62,7 +59,6 @@ window.renderCustodyView = function () {
     }
   }
 
-  // 4. Renderiza tabela de termos de posse ativos e histórico
   const tbody = document.getElementById('custodyTableBody');
   if (!tbody) return;
 

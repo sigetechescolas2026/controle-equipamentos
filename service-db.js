@@ -1,27 +1,22 @@
 // ==========================================================================
-// service-db.js — SIGE-Tech v53.1 (Estado Global, Persistência & Supabase)
+// service-db.js — SIGE-Tech v53 (Estado Global, Persistência Local & Supabase)
 // ==========================================================================
 
 window.STORAGE_KEY_SIGE = 'sigetech_state_v53';
-window.DEFAULT_SUPER_ADMIN_EMAIL = 'admin@sige-tech.educacao.local';
-
-window.createDefaultSuperAdmin = function () {
-  return {
-    username: 'admin',
-    email: window.DEFAULT_SUPER_ADMIN_EMAIL,
-    passwordHash: 'admin123',
-    mustChangePassword: true,
-    recoveryKey: 'SIGE-2026-MASTER-9901'
-  };
-};
 
 function getDefaultAppState() {
   return {
-    version: 'v53.1',
+    version: 'v53',
     activeSchoolId: null,
     currentSession: null,
     currentUser: null,
-    superAdmin: window.createDefaultSuperAdmin(),
+    superAdmin: {
+      username: 'admin',
+      email: 'admin@sige-tech.educacao.local',
+      passwordHash: 'admin123',
+      mustChangePassword: true,
+      recoveryKey: 'SIGE-2026-MASTER-9901'
+    },
     supabase: { url: '', anonKey: '' },
     schools: []
   };
@@ -49,10 +44,6 @@ function loadInitialAppState() {
 }
 
 window.appState = window.appState || loadInitialAppState();
-window.loadState = function () {
-  window.appState = loadInitialAppState();
-  return window.appState;
-};
 
 window.saveStateLocalOnly = function () {
   try {
@@ -84,7 +75,6 @@ window.isCurrentUserAdmin = function () {
   if (!sess) return false;
   return ['super_admin', 'master', 'proati', 'diretor', 'vice', 'coordenador', 'gestao'].includes(String(sess.role || '').toLowerCase());
 };
-window.isCurrentUserSchoolAdmin = window.isCurrentUserAdmin;
 
 window.getAllowedClassesForCurrentUser = function () {
   const sc = window.getSchool();
@@ -178,7 +168,7 @@ window.appendAuditLog = function (action, patrimonio, responsible, target, detai
     timestamp: new Date().toISOString(),
     action: action || 'REGISTRO',
     patrimonio: patrimonio || '-',
-    responsible: responsible || window.appState?.currentSession?.name || window.appState?.currentUser?.name || 'Sistema',
+    responsible: responsible || window.appState?.currentSession?.name || 'Sistema',
     target: target || sc.name || '-',
     details: details || ''
   });
@@ -206,33 +196,6 @@ window.sbRequest = async function (path, options = {}) {
   return text ? JSON.parse(text) : null;
 };
 
-window.sbUpsert = async function (table, rows) {
-  if (!window.hasSupabase()) return null;
-  return window.sbRequest(`${table}?on_conflict=id`, {
-    method: 'POST',
-    headers: { 'Prefer': 'resolution=merge-duplicates,return=representation' },
-    body: JSON.stringify(rows)
-  });
-};
-
-window.sbAuthRequest = async function (endpoint, method = 'POST', body = {}, bearerToken = '') {
-  if (!window.hasSupabase()) throw new Error('Configure a URL e Chave do Supabase primeiro.');
-  const baseUrl = String(window.appState.supabase.url).replace(/\/+$/, '');
-  const anonKey = window.appState.supabase.anonKey;
-  const res = await fetch(`${baseUrl}/auth/v1/${endpoint}`, {
-    method,
-    headers: {
-      'apikey': anonKey,
-      'Authorization': `Bearer ${bearerToken || anonKey}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(body)
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.msg || data.error_description || `Erro Auth HTTP ${res.status}`);
-  return data;
-};
-
 window.pushStateToSupabase = async function () {
   if (!window.hasSupabase()) return;
   await window.sbRequest('app_backups?on_conflict=id', {
@@ -241,7 +204,6 @@ window.pushStateToSupabase = async function () {
     body: JSON.stringify([{ id: 'sigetech_master_state', payload: window.appState, updated_at: new Date().toISOString() }])
   });
 };
-window.syncSuperAdminToSupabase = window.pushStateToSupabase;
 
 window.syncFromSupabase = async function () {
   if (!window.hasSupabase()) return false;
