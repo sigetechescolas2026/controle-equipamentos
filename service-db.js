@@ -211,7 +211,7 @@ window.syncFromSupabase = async function () {
     const rows = await window.sbRequest('app_backups?id=eq.sigetech_master_state&select=payload');
     if (Array.isArray(rows) && rows[0]?.payload?.schools) {
       window.appState.schools = rows[0].payload.schools;
-      if (remote.superAdmin) Object.assign(window.appState.superAdmin, rows[0].payload.superAdmin);
+      if (rows[0].payload.superAdmin) Object.assign(window.appState.superAdmin, rows[0].payload.superAdmin);
       window.saveStateLocalOnly();
       return true;
     }
