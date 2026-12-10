@@ -10,6 +10,19 @@ function normalizeHeaderKey(str) {
     .replace(/[^a-z0-9]/g, '');
 }
 
+// Normaliza qualquer variação de status (funcionando, disponivel, manutencao, extraviado, etc.)
+function normalizeEquipStatus(rawStatus) {
+  const key = normalizeHeaderKey(rawStatus);
+  if (!key || key === 'todos' || key === 'all') return 'todos';
+  if (['disponivel', 'funcionando', 'ok', 'ativo', 'operacional', 'bom'].includes(key)) return 'disponivel';
+  if (['manutencao', 'emmanutencao', 'defeito', 'quebrado', 'reparo', 'assistencia'].includes(key)) return 'manutencao';
+  if (['extraviado', 'perdido', 'roubado', 'furtado', 'desaparecido', 'sumido'].includes(key)) return 'extraviado';
+  if (['emuso', 'uso', 'emprestado', 'sala', 'aula'].includes(key)) return 'em_uso';
+  if (['posse', 'termodeposse', 'cautela', 'custodia'].includes(key)) return 'posse';
+  if (['baixado', 'inativo', 'descartado', 'sucata'].includes(key)) return 'baixado';
+  return key;
+}
+
 function detectCsvDelimiter(text) {
   const sample = text.split(/\r?\n/).slice(0, 10).join('\n');
   const semi = (sample.match(/;/g) || []).length;
@@ -89,7 +102,6 @@ function matrixToNormalizedObjects(matrix, expectedKeys) {
     }
   }
 
-  // Se não encontrou linha de cabeçalho conhecida, trata a partir da linha 0 usando col_0, col_1...
   const startRow = headerRowIdx >= 0 ? headerRowIdx + 1 : 0;
   const headers = headerRowIdx >= 0
     ? (matrix[headerRowIdx] || []).map((h, idx) => normalizeHeaderKey(h) || `col_${idx}`)
@@ -108,10 +120,52 @@ function matrixToNormalizedObjects(matrix, expectedKeys) {
   return result;
 }
 
+// Garante que os selects de filtro e modal tenham as opções corretas e eventos ligados
+function ensureInventoryFilterSetup() {
+  const statusSelect = document.getElementById('invStatusFilter') ||
+    document.querySelector('#view-inventory select, #view-inventario select');
+
+  if (statusSelect && !statusSelect.dataset.bound) {
+    statusSelect.dataset.bound = '1';
+    statusSelect.addEventListener('change', () => window.renderInventoryView());
+  }
+
+  const searchInput = document.getElementById('invSearchInput') ||
+    document.querySelector('#view-inventory input[type="search"], #view-inventory input[type="text"]');
+
+  if (searchInput && !searchInput.dataset.bound) {
+    searchInput.dataset.bound = '1';
+    searchInput.addEventListener('input', () => window.renderInventoryView());
+  }
+
+  // Garante que o select dentro do modal de equipamento tenha as opções Funcionando, Manutenção e Extraviado
+  const eqStatusSel = document.getElementById('eqStatusInput');
+  if (eqStatusSel && !eqStatusSel.dataset.optionsSynced) {
+    eqStatusSel.dataset.optionsSynced = '1';
+    const hasExtraviado = Array.from(eqStatusSel.options).some(o => normalizeEquipStatus(o.value) === 'extraviado');
+    if (!hasExtraviado) {
+      eqStatusSel.innerHTML = `
+        <option value="disponivel">✅ Funcionando (Disponível OK)</option>
+        <option value="em_uso">🏫 Em Uso (Sala de Aula)</option>
+        <option value="posse">📋 Termo de Posse / Cautela</option>
+        <option value="manutencao">🛠️ Em Manutenção</option>
+        <option value="extraviado">🚨 Extraviado</option>
+        <option value="baixado">📦 Baixado / Inativo</option>
+      `;
+    }
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  ensureInventoryFilterSetup();
+});
+
 // ==========================================================================
 // INVENTÁRIO DE EQUIPAMENTOS
 // ==========================================================================
 window.renderInventoryView = function () {
+  ensureInventoryFilterSetup();
+
   const s = getSchool();
   if (!s) return;
   if (!Array.isArray(s.equipments)) s.equipments = [];
@@ -119,13 +173,47 @@ window.renderInventoryView = function () {
   const tbody = document.getElementById('inventoryTableBody');
   if (!tbody) return;
 
-  const q = (document.getElementById('invSearchInput')?.value || '').trim().toLowerCase();
-  const stFilter = document.getElementById('invStatusFilter')?.value || 'todos';
+  const searchEl = document.getElementById('invSearchInput') ||
+    document.querySelector('#view-inventory input[type="search"], #view-inventory input[type="text"]');
+  const filterEl = document.getElementById('invStatusFilter') ||
+    document.querySelector('#view-inventory select, #view-inventario select');
+
+  const q = (searchEl?.value || '').trim().toLowerCase();
+  const rawFilter = filterEl?.value || 'todos';
+  const stFilter = normalizeEquipStatus(rawFilter);
   const isAdmin = isCurrentUserAdmin();
+
+  // Contadores por status (atualiza badges/KPIs se existirem no HTML)
+  const counts = {
+    total: s.equipments.length,
+    disponivel: 0,
+    manutencao: 0,
+    extraviado: 0,
+    em_uso: 0,
+    posse: 0,
+    baixado: 0
+  };
+
+  s.equipments.forEach(eq => {
+    const norm = normalizeEquipStatus(eq.status || 'disponivel');
+    if (counts[norm] !== undefined) counts[norm]++;
+    else counts.disponivel++;
+  });
+
+  const setStatText = (ids, val) => {
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    });
+  };
+  setStatText(['invCountTotal', 'kpiTotalEquipments'], counts.total);
+  setStatText(['invCountFuncionando', 'invCountDisponivel', 'kpiAvailableEquipments'], counts.disponivel);
+  setStatText(['invCountManutencao', 'kpiMaintenanceEquipments'], counts.manutencao);
+  setStatText(['invCountExtraviado', 'kpiLostEquipments'], counts.extraviado);
 
   let list = s.equipments.slice();
   if (stFilter !== 'todos') {
-    list = list.filter(e => (e.status || 'disponivel') === stFilter);
+    list = list.filter(e => normalizeEquipStatus(e.status || 'disponivel') === stFilter);
   }
   if (q) {
     list = list.filter(e =>
@@ -139,26 +227,40 @@ window.renderInventoryView = function () {
   }
 
   if (!list.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="muted-hint" style="text-align:center;padding:16px;">Nenhum equipamento encontrado no inventário.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="7" class="muted-hint" style="text-align:center;padding:16px;">Nenhum equipamento encontrado para o filtro selecionado (Funcionando: ${counts.disponivel} • Manutenção: ${counts.manutencao} • Extraviado: ${counts.extraviado}).</td></tr>`;
     return;
   }
 
   const statusMap = {
-    disponivel: '<span class="badge badge-success">Disponível OK</span>',
+    disponivel: '<span class="badge badge-success">Funcionando (Disponível)</span>',
     em_uso: '<span class="badge badge-warning">Em Uso (Sala)</span>',
     posse: '<span class="badge badge-info">Termo de Posse</span>',
-    manutencao: '<span class="badge badge-danger">Manutenção</span>',
+    manutencao: '<span class="badge badge-danger">Em Manutenção</span>',
+    extraviado: '<span class="badge badge-danger" style="background:#7f1d1d;color:#fff;">Extraviado</span>',
     baixado: '<span class="badge badge-secondary">Baixado</span>'
   };
 
-  tbody.innerHTML = list.map(eq => `
+  tbody.innerHTML = list.map(eq => {
+    const normStatus = normalizeEquipStatus(eq.status || 'disponivel');
+    return `
     <tr>
       <td><strong>#${String(eq.num || 0).padStart(2, '0')}</strong></td>
       <td><code>${escapeHtml(eq.patrimony || '-')}</code></td>
       <td>${escapeHtml(eq.category || 'Chromebook')}</td>
       <td>${escapeHtml([eq.brand, eq.model].filter(Boolean).join(' ') || '-')}</td>
       <td><small>${escapeHtml(eq.serial || '-')}</small></td>
-      <td>${statusMap[eq.status || 'disponivel'] || escapeHtml(eq.status)}</td>
+      <td>
+        ${isAdmin ? `
+          <select class="form-control form-control-sm" style="min-width:165px;padding:3px 6px;font-size:12px;" onchange="quickChangeEquipmentStatus('${eq.id}', this.value)">
+            <option value="disponivel" ${normStatus === 'disponivel' ? 'selected' : ''}>✅ Funcionando</option>
+            <option value="em_uso" ${normStatus === 'em_uso' ? 'selected' : ''}>🏫 Em Uso (Sala)</option>
+            <option value="posse" ${normStatus === 'posse' ? 'selected' : ''}>📋 Termo de Posse</option>
+            <option value="manutencao" ${normStatus === 'manutencao' ? 'selected' : ''}>🛠️ Em Manutenção</option>
+            <option value="extraviado" ${normStatus === 'extraviado' ? 'selected' : ''}>🚨 Extraviado</option>
+            <option value="baixado" ${normStatus === 'baixado' ? 'selected' : ''}>📦 Baixado</option>
+          </select>
+        ` : (statusMap[normStatus] || escapeHtml(eq.status))}
+      </td>
       <td>
         ${isAdmin ? `
           <button type="button" class="btn btn-secondary btn-sm" onclick="openEquipModal('${eq.id}')">Editar</button>
@@ -166,10 +268,27 @@ window.renderInventoryView = function () {
         ` : '<span class="muted-hint">Somente leitura</span>'}
       </td>
     </tr>
-  `).join('');
+  `;
+  }).join('');
+};
+
+window.quickChangeEquipmentStatus = function (equipId, newStatus) {
+  const s = getSchool();
+  if (!s) return;
+  const eq = (s.equipments || []).find(e => String(e.id) === String(equipId));
+  if (!eq) return;
+
+  eq.status = normalizeEquipStatus(newStatus);
+  if (typeof appendAuditLog === 'function') {
+    appendAuditLog('EQUIPAMENTO_STATUS', eq.patrimony, '', s.name, `Status alterado para ${eq.status}`);
+  }
+  if (typeof saveAppState === 'function') saveAppState();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  if (typeof notify === 'function') notify(`Status do equipamento #${eq.num} atualizado!`, 'success');
 };
 
 window.openEquipModal = function (equipId = '') {
+  ensureInventoryFilterSetup();
   const s = getSchool();
   if (!s) { alert('Cadastre ou selecione uma Unidade Escolar primeiro.'); return; }
   if (!Array.isArray(s.equipments)) s.equipments = [];
@@ -188,7 +307,7 @@ window.openEquipModal = function (equipId = '') {
       document.getElementById('eqBrandInput').value = eq.brand || '';
       document.getElementById('eqModelInput').value = eq.model || '';
       document.getElementById('eqSerialInput').value = eq.serial || '';
-      document.getElementById('eqStatusInput').value = eq.status || 'disponivel';
+      document.getElementById('eqStatusInput').value = normalizeEquipStatus(eq.status || 'disponivel');
       document.getElementById('eqNotesInput').value = eq.notes || '';
     }
   } else {
@@ -217,7 +336,7 @@ window.saveEquipment = function () {
   const brand = (document.getElementById('eqBrandInput')?.value || '').trim();
   const model = (document.getElementById('eqModelInput')?.value || '').trim();
   const serial = (document.getElementById('eqSerialInput')?.value || '').trim();
-  const status = document.getElementById('eqStatusInput')?.value || 'disponivel';
+  const status = normalizeEquipStatus(document.getElementById('eqStatusInput')?.value || 'disponivel');
   const notes = (document.getElementById('eqNotesInput')?.value || '').trim();
 
   if (!patrimony) {
@@ -281,7 +400,8 @@ window.importEquipmentsSpreadsheet = function (event) {
         'bem', 'nobem', 'numbem', 'ativo', 'tombo', 'tombamento', 'registro',
         'codigo', 'cod', 'qr', 'qrcode', 'id',
         'numero', 'num', 'n', 'categoria', 'tipo', 'equipamento',
-        'marca', 'fabricante', 'modelo', 'serie', 'serial', 'numeroserie', 'sn'
+        'marca', 'fabricante', 'modelo', 'serie', 'serial', 'numeroserie', 'sn',
+        'status', 'situacao', 'estado'
       ];
       const rows = matrixToNormalizedObjects(matrix, equipKeys);
 
@@ -309,7 +429,6 @@ window.importEquipmentsSpreadsheet = function (event) {
           if (serialVal) {
             pat = serialVal;
           } else if (nonEmptyCells.length >= 2 && /^\d+$/.test(nonEmptyCells[0]) && nonEmptyCells[0].length <= 3) {
-            // Se a 1ª coluna for apenas o nº sequencial (1, 2, 3...), pega a 2ª coluna como patrimônio
             pat = nonEmptyCells[1];
           } else {
             pat = nonEmptyCells[0];
@@ -323,6 +442,7 @@ window.importEquipmentsSpreadsheet = function (event) {
           return;
         }
 
+        const rawStatus = r.status || r.situacao || r.estado || 'disponivel';
         const parsedNum = Number(String(r.numero || r.num || r.n || r.item || '').replace(/\D/g, ''));
         s.equipments.push({
           id: 'eq_' + Date.now() + '_' + idx + '_' + added,
@@ -332,7 +452,7 @@ window.importEquipmentsSpreadsheet = function (event) {
           brand: (r.marca || r.fabricante || '').trim(),
           model: (r.modelo || '').trim(),
           serial: serialVal,
-          status: 'disponivel',
+          status: normalizeEquipStatus(rawStatus),
           notes: (r.observacao || r.observacoes || r.obs || r.local || r.sala || '').trim(),
           createdAt: new Date().toISOString()
         });
