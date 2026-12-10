@@ -1,255 +1,131 @@
-// app.js — SIGE-Tech v53 (Orquestrador Principal Unificado)
-
-window.pendingDeleteSchoolId = null;
-
-function formatDateTimeBr(isoStr) {
-  if (!isoStr) return '-';
-  try {
-    const d = new Date(isoStr);
-    if (isNaN(d.getTime())) return String(isoStr);
-    return d.toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  } catch (e) {
-    return String(isoStr);
-  }
-}
-window.formatDateTimeBr = formatDateTimeBr;
-
-function openModal(modalId) {
-  const el = document.getElementById(modalId);
-  if (el) el.classList.remove('hidden');
-}
-window.openModal = openModal;
-
-function closeModal(modalId) {
-  const el = document.getElementById(modalId);
-  if (el) el.classList.add('hidden');
-}
-window.closeModal = closeModal;
-
-// ==================== NAVEGAÇÃO UNIFICADA ====================
-window.switchView = function (viewName) {
-  document.querySelectorAll('.view-section').forEach(sec => {
-    sec.classList.toggle('active', sec.id === `view-${viewName}`);
-  });
-
-  const activeSection = document.querySelector('.view-section.active');
-  const resolvedView = activeSection ? activeSection.id.replace(/^view-/, '') : viewName;
-
-  document.querySelectorAll('.nav-btn, .launcher-tile').forEach(el => {
-    el.classList.toggle('active', el.dataset.view === resolvedView);
-  });
-
-  if (resolvedView === 'home' || resolvedView === 'loans' || resolvedView === 'activeposse') {
-    renderCrossTeacherAllocationBoards();
-  }
-  if (resolvedView === 'dashboard' && typeof renderDashboard === 'function') renderDashboard();
-  if (resolvedView === 'inventory' && typeof renderInventory === 'function') renderInventory();
-  if (resolvedView === 'classes' && typeof renderClasses === 'function') renderClasses();
-  if (resolvedView === 'cards' && typeof renderStudentCardsView === 'function') renderStudentCardsView();
-  if (resolvedView === 'labels' && typeof renderLabelsView === 'function') renderLabelsView();
-  if (resolvedView === 'reports' && typeof renderReports === 'function') renderReports();
-  if (resolvedView === 'logs' && typeof renderLogs === 'function') renderLogs();
-  if (resolvedView === 'admin' && typeof renderAdminView === 'function') renderAdminView();
-};
-
-window.filterSidebarModules = function (query) {
-  const q = String(query || '').trim().toLowerCase();
-  document.querySelectorAll('.main-nav .nav-btn').forEach(btn => {
-    const txt = (btn.textContent || '').toLowerCase();
-    btn.style.display = (!q || txt.includes(q)) ? '' : 'none';
-  });
-};
-
-// ==================== VISÃO CRUZADA DO PARQUE (HOME / SALA / POSSE) ====================
-window.renderCrossTeacherAllocationBoards = function () {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const equips = s ? (s.equipments || []) : [];
-  const activeLoans = (s?.loans || []).filter(l => l.status === 'ativo' || l.status === 'emprestado');
-
-  const setTxt = (id, v) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = String(v);
-  };
-  setTxt('homeKpiTotal', equips.length);
-  setTxt('homeKpiInUse', equips.filter(e => e.status === 'emprestado' || e.status === 'posse').length);
-  setTxt('homeKpiAvail', equips.filter(e => e.status === 'disponivel').length);
-  setTxt('homeKpiMaint', equips.filter(e => ['manutencao', 'danificado', 'baixado', 'desaparecido'].includes(e.status)).length);
-
-  const groups = {};
-  activeLoans.forEach(l => {
-    const teacher = l.teacherName || 'Professor não informado';
-    const cls = l.className || 'Turma não informada';
-    const lessons = Array.isArray(l.lessons) && l.lessons.length
-      ? l.lessons.join(', ')
-      : (Array.isArray(l.periods) && l.periods.length ? l.periods.join(', ') : (l.lesson || l.period || 'Aula em curso'));
-    const key = `${teacher}__${cls}__${lessons}`;
-    if (!groups[key]) {
-      groups[key] = { teacher, cls, lessons, items: [] };
-    }
-    const label = l.patrimony || (l.equipNum ? `#${String(l.equipNum).padStart(2, '0')} ${l.equipBrand || ''}`.trim() : l.equipmentName || l.equipmentId);
-    groups[key].items.push(label);
-  });
-
-  const groupList = Object.values(groups);
-  const html = !groupList.length
-    ? '<p class="muted-hint" style="padding:8px 0;">Nenhum equipamento alocado em sala neste momento. Todo o parque disponível está livre.</p>'
-    : groupList.map(g => `
-        <div class="alloc-card">
-          <div class="alloc-card-header">
-            <strong>👩‍🏫 ${escapeHtml(g.teacher)}</strong>
-            <span class="badge badge-info">${g.items.length} equip.</span>
-          </div>
-          <div class="alloc-card-meta">
-            🎓 <strong>Turma:</strong> ${escapeHtml(g.cls)}<br/>
-            ⏰ <strong>Aulas:</strong> ${escapeHtml(g.lessons)}
-          </div>
-          <div class="alloc-equip-tags">
-            ${g.items.map(p => `<span class="alloc-equip-pill">${escapeHtml(p)}</span>`).join('')}
-          </div>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Definir Nova Senha - SIGE-Tech v53</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="auth-overlay">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <img src="./icon-app.svg" alt="SIGE-Tech" class="auth-logo" />
+        <div>
+          <h1>Nova Senha</h1>
+          <p>SIGE-Tech v53 • Redefinição Segura</p>
         </div>
-      `).join('');
+      </div>
 
-  ['homeActiveSummaryBoxes', 'crossTeacherLiveBoard', 'activePosseGroupedCards'].forEach(boxId => {
-    const box = document.getElementById(boxId);
-    if (box) box.innerHTML = html;
-  });
+      <form id="form-nova-senha">
+        <div class="form-group">
+          <label for="nova-senha">Nova senha (mínimo 8 caracteres)</label>
+          <input type="password" id="nova-senha" placeholder="Ex: Sige@2026" required minlength="8" />
+        </div>
+        <div class="form-group">
+          <label for="confirmar-senha">Confirmar nova senha</label>
+          <input type="password" id="confirmar-senha" placeholder="Repita a nova senha" required minlength="8" />
+        </div>
+        <button type="submit" id="btn-salvar" class="btn btn-primary btn-block">Salvar Nova Senha</button>
+      </form>
 
-  const teacherSel = document.getElementById('activeLoansTeacherFilter');
-  if (teacherSel) {
-    const cur = teacherSel.value;
-    const uniqueTeachers = [...new Set(activeLoans.map(l => l.teacherName).filter(Boolean))].sort();
-    teacherSel.innerHTML = '<option value="">Todos os Professores</option>' +
-      uniqueTeachers.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
-    teacherSel.value = cur;
-  }
-};
+      <div class="auth-footer-links">
+        <a href="./index.html" class="btn-link">Voltar para o login</a>
+      </div>
 
-// ==================== ATUALIZAÇÃO GERAL DE TELAS ====================
-window.refreshAllTablesAndViews = function () {
-  if (typeof updateTopbarContext === 'function') updateTopbarContext();
-  if (typeof applyRolePermissions === 'function') applyRolePermissions();
-  if (typeof renderLoansSelectors === 'function') renderLoansSelectors();
-  if (typeof renderRoomSessionView === 'function') renderRoomSessionView();
-  if (typeof renderActiveLoans === 'function') renderActiveLoans();
-  if (typeof renderBookingsView === 'function') renderBookingsView();
-  if (typeof renderCustodyView === 'function') renderCustodyView();
-  if (typeof renderDashboard === 'function') renderDashboard();
-  if (typeof renderInventory === 'function') renderInventory();
-  if (typeof renderClasses === 'function') renderClasses();
-  if (typeof renderStudentCardsView === 'function') renderStudentCardsView();
-  if (typeof renderLabelsView === 'function') renderLabelsView();
-  if (typeof renderReports === 'function') renderReports();
-  if (typeof renderLogs === 'function') renderLogs();
-  if (typeof renderAdminView === 'function') renderAdminView();
-  renderCrossTeacherAllocationBoards();
-};
+      <div id="mensagem" class="auth-feedback hidden" style="margin-top:14px;"></div>
+    </div>
+  </div>
 
-// ==================== AUDITORIA ====================
-window.appendAuditLog = function (action, patrimony, userName, schoolName, details) {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const entry = {
-    id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
-    timestamp: new Date().toISOString(),
-    action: action || 'EVENTO',
-    patrimony: patrimony || '-',
-    userName: userName || appState?.currentUser?.name || 'Sistema',
-    schoolName: schoolName || s?.name || 'Central',
-    details: details || ''
-  };
+  <script src="./service-db.js"></script>
+  <script>
+    loadState();
+    const form = document.getElementById('form-nova-senha');
+    const btn = document.getElementById('btn-salvar');
+    const msg = document.getElementById('mensagem');
 
-  if (s) {
-    if (!Array.isArray(s.logs)) s.logs = [];
-    s.logs.unshift(entry);
-    if (s.logs.length > 2000) s.logs.length = 2000;
-  } else if (appState) {
-    if (!Array.isArray(appState.globalLogs)) appState.globalLogs = [];
-    appState.globalLogs.unshift(entry);
-  }
-
-  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
-};
-
-window.renderLogs = function () {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const tbody = document.getElementById('logsTableBody');
-  if (!tbody) return;
-
-  const logs = s ? (s.logs || []) : (appState?.globalLogs || []);
-  const q = (document.getElementById('logsSearchInput')?.value || '').trim().toLowerCase();
-
-  const filtered = q
-    ? logs.filter(l => `${l.action} ${l.patrimony || l.equip || ''} ${l.userName || l.user || ''} ${l.details || ''}`.toLowerCase().includes(q))
-    : logs;
-
-  if (!filtered.length) {
-    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">Nenhum registro de auditoria encontrado.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = filtered.slice(0, 300).map(l => `
-    <tr>
-      <td>${escapeHtml(formatDateTimeBr(l.timestamp))}</td>
-      <td><span class="badge badge-info">${escapeHtml(l.action)}</span></td>
-      <td><strong>${escapeHtml(l.patrimony || l.equip || '-')}</strong></td>
-      <td>${escapeHtml(l.userName || l.user || '-')}</td>
-      <td>${escapeHtml(l.details || '-')}</td>
-    </tr>
-  `).join('');
-};
-
-window.exportLogsCsv = function () {
-  const s = typeof getSchool === 'function' ? getSchool() : null;
-  const logs = s ? (s.logs || []) : (appState?.globalLogs || []);
-  if (!logs.length) {
-    notify('Não há logs para exportar.', 'warning');
-    return;
-  }
-  const rows = [['Data/Hora', 'Ação', 'Patrimônio', 'Usuário', 'Detalhes']];
-  logs.forEach(l => rows.push([
-    formatDateTimeBr(l.timestamp),
-    l.action,
-    l.patrimony || l.equip || '-',
-    l.userName || l.user || '-',
-    l.details || ''
-  ]));
-  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `auditoria_sigetech_${todayIsoDate()}.csv`;
-  a.click();
-};
-
-// ==================== BOOT DA APLICAÇÃO ====================
-document.addEventListener('DOMContentLoaded', async () => {
-  if (typeof safeLoadLocalState === 'function') safeLoadLocalState();
-  if (typeof clearAllAuthInputs === 'function') clearAllAuthInputs();
-
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
-
-  if (typeof hasSupabase === 'function' && hasSupabase() && typeof syncFromSupabase === 'function') {
-    try {
-      await syncFromSupabase(false);
-    } catch (e) {
-      console.warn('Sincronização inicial em modo offline:', e);
+    function exibirMensagem(texto, isSuccess = false) {
+      msg.textContent = texto;
+      msg.classList.remove('hidden');
+      msg.style.background = isSuccess ? '#ecfdf5' : '#fef2f2';
+      msg.style.color = isSuccess ? '#065f46' : '#991b1b';
+      msg.style.borderColor = isSuccess ? '#a7f3d0' : '#fecaca';
     }
-  }
 
-  if (typeof populateLoginSchoolSelector === 'function') {
-    populateLoginSchoolSelector();
-  }
+    const hashParams = new URLSearchParams(window.location.hash.substring(1));
+    const queryParams = new URLSearchParams(window.location.search);
+    const urlError = hashParams.get('error_description') || queryParams.get('error_description');
+    const accessToken = hashParams.get('access_token') || queryParams.get('access_token');
 
-  const restored = typeof restoreSession === 'function' ? restoreSession() : false;
-  if (!restored && typeof clearAllAuthInputs === 'function') {
-    clearAllAuthInputs();
-  }
-  renderCrossTeacherAllocationBoards();
-});
+    if (urlError) {
+      exibirMensagem('Link inválido ou expirado: ' + decodeURIComponent(urlError).replace(/\+/g, ' '), false);
+      btn.disabled = true;
+    } else if (!accessToken) {
+      exibirMensagem('Token de recuperação não encontrado na URL. Solicite um novo e-mail na tela de login.', false);
+      btn.disabled = true;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newPwd = document.getElementById('nova-senha').value.trim();
+      const confPwd = document.getElementById('confirmar-senha').value.trim();
+
+      if (newPwd !== confPwd) {
+        exibirMensagem('As senhas não coincidem.', false);
+        return;
+      }
+
+      if (!appState?.supabase?.url || !appState?.supabase?.anonKey) {
+        exibirMensagem('Supabase não configurado neste navegador.', false);
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+
+      try {
+        const baseUrl = String(appState.supabase.url).replace(/\/+$/, '');
+        const res = await fetch(`${baseUrl}/auth/v1/user`, {
+          method: 'PUT',
+          headers: {
+            'apikey': appState.supabase.anonKey,
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ password: newPwd })
+        });
+        const updated = await res.json();
+        if (!res.ok) throw new Error(updated?.msg || updated?.message || 'Falha ao atualizar no Supabase Auth');
+
+        const recoveredEmail = String(updated?.email || updated?.user?.email || '').trim().toLowerCase();
+        const hashed = await hashPasswordSha256(newPwd);
+
+        await syncFromSupabase(false);
+        const sa = appState.superAdmin || {};
+        if (recoveredEmail && recoveredEmail === String(sa.email || '').toLowerCase()) {
+          sa.passwordHash = hashed;
+          sa.mustChangePassword = false;
+          appState.superAdmin = sa;
+          saveStateLocalOnly();
+        } else if (recoveredEmail) {
+          for (const s of (appState.schools || [])) {
+            const u = (s.users || []).find(x => String(x.email || '').trim().toLowerCase() === recoveredEmail);
+            if (u) {
+              u.passwordHash = hashed;
+              u.mustChangePassword = false;
+              saveStateLocalOnly();
+            }
+          }
+        }
+
+        exibirMensagem('Senha alterada com sucesso! Redirecionando para o login...', true);
+        setTimeout(() => { window.location.href = './index.html'; }, 2000);
+      } catch (err) {
+        exibirMensagem('Erro ao atualizar senha: ' + err.message, false);
+        btn.disabled = false;
+        btn.textContent = 'Salvar Nova Senha';
+      }
+    });
+  </script>
+</body>
+</html>
