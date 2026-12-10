@@ -8,6 +8,11 @@ function generateCustodyTermNumber(school) {
 
 function renderCustodyView() {
   const s = getSchool();
+  function renderCustodyView() {
+  const s = getSchool();
+  if (!s) return;
+  const isAdmin = isCurrentUserAdmin();
+  const curUserId = appState.currentUser?.id || '';
   const isAdmin = isCurrentUserAdmin();
   const curUserId = appState.currentUser?.id || '';
 
