@@ -2,6 +2,114 @@
 // service-inventory.js — SIGE-Tech v53 (Inventário Geral, Turmas & Alunos)
 // ==========================================================================
 
+// Helper universal para leitura de CSV, TXT, XLSX e XLS (com suporte a UTF-8, ANSI/SED e ';')
+function normalizeHeaderKey(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function detectCsvDelimiter(text) {
+  const sample = text.split(/\r?\n/).slice(0, 10).join('\n');
+  const semi = (sample.match(/;/g) || []).length;
+  const comma = (sample.match(/,/g) || []).length;
+  const tab = (sample.match(/\t/g) || []).length;
+  if (tab > semi && tab > comma) return '\t';
+  return semi >= comma ? ';' : ',';
+}
+
+function parseCsvLines(text, delimiter) {
+  const rows = [];
+  let row = [];
+  let cur = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (ch === '"') {
+      if (inQuotes && next === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      row.push(cur.trim());
+      cur = '';
+    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+      if (ch === '\r' && next === '\n') i++;
+      row.push(cur.trim());
+      if (row.some(cell => cell !== '')) rows.push(row);
+      row = [];
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  row.push(cur.trim());
+  if (row.some(cell => cell !== '')) rows.push(row);
+  return rows;
+}
+
+function decodeBufferSmart(arrayBuffer) {
+  const utf8 = new TextDecoder('utf-8').decode(arrayBuffer);
+  // Se houver caractere de substituição (), redecodifica como Windows-1252 (padrão Excel/SED)
+  if (utf8.includes('\uFFFD')) {
+    return new TextDecoder('windows-1252').decode(arrayBuffer);
+  }
+  return utf8;
+}
+
+function readSpreadsheetToMatrix(file, arrayBuffer) {
+  const fileName = String(file?.name || '').toLowerCase();
+  const isCsvOrTxt = fileName.endsWith('.csv') || fileName.endsWith('.txt');
+
+  if (isCsvOrTxt || typeof XLSX === 'undefined') {
+    const text = decodeBufferSmart(arrayBuffer).replace(/^\uFEFF/, '');
+    const delimiter = detectCsvDelimiter(text);
+    return parseCsvLines(text, delimiter);
+  }
+
+  const wb = XLSX.read(arrayBuffer, { type: 'array' });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+}
+
+function matrixToNormalizedObjects(matrix, expectedKeys) {
+  if (!Array.isArray(matrix) || !matrix.length) return [];
+
+  // Localiza automaticamente a linha do cabeçalho (mesmo que haja linhas de título da SED acima)
+  let headerRowIdx = 0;
+  for (let i = 0; i < Math.min(matrix.length, 15); i++) {
+    const normalizedRow = (matrix[i] || []).map(normalizeHeaderKey);
+    if (normalizedRow.some(cell => expectedKeys.includes(cell))) {
+      headerRowIdx = i;
+      break;
+    }
+  }
+
+  const headers = (matrix[headerRowIdx] || []).map((h, idx) => normalizeHeaderKey(h) || `col_${idx}`);
+  const result = [];
+
+  for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+    const cells = matrix[r] || [];
+    if (!cells.some(c => String(c || '').trim() !== '')) continue;
+    const obj = {};
+    headers.forEach((h, idx) => {
+      obj[h] = String(cells[idx] ?? '').trim();
+    });
+    result.push(obj);
+  }
+  return result;
+}
+
+// ==========================================================================
+// INVENTÁRIO DE EQUIPAMENTOS
+// ==========================================================================
 window.renderInventoryView = function () {
   const s = getSchool();
   if (!s) return;
@@ -117,7 +225,7 @@ window.saveEquipment = function () {
   if (editId) {
     const eq = s.equipments.find(e => String(e.id) === String(editId));
     if (eq) Object.assign(eq, { num, patrimony, category, brand, model, serial, status, notes });
-    appendAuditLog('EQUIPAMENTO_EDITADO', patrimony, '', s.name, `${category} ${brand} ${model}`);
+    if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_EDITADO', patrimony, '', s.name, `${category} ${brand} ${model}`);
   } else {
     if (s.equipments.some(e => String(e.patrimony).toLowerCase() === patrimony.toLowerCase())) {
       alert('Já existe um equipamento cadastrado com este Patrimônio/QR.');
@@ -128,13 +236,13 @@ window.saveEquipment = function () {
       num, patrimony, category, brand, model, serial, status, notes,
       createdAt: new Date().toISOString()
     });
-    appendAuditLog('EQUIPAMENTO_CADASTRADO', patrimony, '', s.name, `${category} #${num}`);
+    if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_CADASTRADO', patrimony, '', s.name, `${category} #${num}`);
   }
 
   saveAppState();
   closeModal('equipModal');
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-  notify('Equipamento salvo no inventário!', 'success');
+  if (typeof notify === 'function') notify('Equipamento salvo no inventário!', 'success');
 };
 
 window.deleteEquipment = function (equipId) {
@@ -144,57 +252,81 @@ window.deleteEquipment = function (equipId) {
   if (!eq) return;
   if (!confirm(`Excluir o equipamento #${eq.num} (${eq.patrimony}) do inventário?`)) return;
   s.equipments = s.equipments.filter(e => String(e.id) !== String(equipId));
-  appendAuditLog('EQUIPAMENTO_EXCLUIDO', eq.patrimony, '', s.name, 'Removido do inventário');
+  if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_EXCLUIDO', eq.patrimony, '', s.name, 'Removido do inventário');
   saveAppState();
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-  notify('Equipamento removido.', 'warning');
+  if (typeof notify === 'function') notify('Equipamento removido.', 'warning');
 };
 
 window.importEquipmentsSpreadsheet = function (event) {
   const file = event.target?.files?.[0];
   const s = getSchool();
-  if (!file || !s) return;
-  if (typeof XLSX === 'undefined') {
-    alert('Biblioteca de planilhas não carregada.');
+  if (!file || !s) {
+    if (!s) alert('Selecione ou cadastre uma Unidade Escolar antes de importar.');
+    if (event.target) event.target.value = '';
     return;
   }
+
   const reader = new FileReader();
   reader.onload = function (e) {
     try {
-      const wb = XLSX.read(e.target.result, { type: 'array' });
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      const matrix = readSpreadsheetToMatrix(file, e.target.result);
+      const equipKeys = ['patrimonio', 'codigo', 'qr', 'qrcode', 'numero', 'num', 'categoria', 'tipo', 'marca', 'modelo', 'serie', 'serial'];
+      const rows = matrixToNormalizedObjects(matrix, equipKeys);
+
       if (!Array.isArray(s.equipments)) s.equipments = [];
       let added = 0;
+      let skipped = 0;
       let nextNum = s.equipments.reduce((m, x) => Math.max(m, Number(x.num) || 0), 0) + 1;
 
-      rows.forEach(r => {
-        const pat = String(r.Patrimonio || r.patrimonio || r.PATRIMONIO || r.Codigo || r.QR || '').trim();
-        if (!pat || s.equipments.some(x => x.patrimony.toLowerCase() === pat.toLowerCase())) return;
+      rows.forEach((r, idx) => {
+        const pat = (
+          r.patrimonio || r.nopatrimonio || r.numpatrimonio ||
+          r.codigo || r.qr || r.qrcode || r.tombamento || r.col_0 || ''
+        ).trim();
+
+        if (!pat) {
+          skipped++;
+          return;
+        }
+        if (s.equipments.some(x => String(x.patrimony).toLowerCase() === pat.toLowerCase())) {
+          skipped++;
+          return;
+        }
+
+        const parsedNum = Number(String(r.numero || r.num || r.n || '').replace(/\D/g, ''));
         s.equipments.push({
-          id: 'eq_' + Date.now() + '_' + added,
-          num: Number(r.Numero || r.Num || nextNum++),
+          id: 'eq_' + Date.now() + '_' + idx + '_' + added,
+          num: parsedNum > 0 ? parsedNum : nextNum++,
           patrimony: pat,
-          category: String(r.Categoria || r.Tipo || 'Chromebook').trim(),
-          brand: String(r.Marca || '').trim(),
-          model: String(r.Modelo || '').trim(),
-          serial: String(r.Serie || r.Serial || '').trim(),
+          category: (r.categoria || r.tipo || r.equipamento || 'Chromebook').trim(),
+          brand: (r.marca || r.fabricante || '').trim(),
+          model: (r.modelo || '').trim(),
+          serial: (r.serie || r.serial || r.numeroserie || r.sn || '').trim(),
           status: 'disponivel',
-          notes: ''
+          notes: (r.observacao || r.obs || '').trim(),
+          createdAt: new Date().toISOString()
         });
         added++;
       });
+
       saveAppState();
       if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-      notify(`${added} equipamento(s) importado(s) com sucesso!`, 'success');
+      const msg = `${added} equipamento(s) importado(s)${skipped ? ` (${skipped} ignorado(s) por duplicidade ou linha vazia)` : ''}!`;
+      if (typeof notify === 'function') notify(msg, added > 0 ? 'success' : 'warning');
+      else alert(msg);
     } catch (err) {
-      alert('Erro ao ler planilha: ' + err.message);
+      console.error('Erro na importação de equipamentos:', err);
+      alert('Erro ao ler planilha de equipamentos: ' + err.message);
     }
     event.target.value = '';
   };
   reader.readAsArrayBuffer(file);
 };
 
+// ==========================================================================
 // TURMAS & ALUNOS
+// ==========================================================================
 window.renderClassesView = function () {
   const s = getSchool();
   if (!s) return;
@@ -284,7 +416,7 @@ window.saveNewClass = function () {
   renderClassesView();
   const sel = document.getElementById('studentsClassSelect');
   if (sel) { sel.value = cls.id; renderStudentsTableForSelectedClass(); }
-  notify('Turma criada com sucesso!', 'success');
+  if (typeof notify === 'function') notify('Turma criada com sucesso!', 'success');
 };
 
 window.addStudentToSelectedClass = function (event) {
@@ -310,7 +442,7 @@ window.addStudentToSelectedClass = function (event) {
   document.getElementById('newStudentNameInput').value = '';
   document.getElementById('newStudentRaInput').value = '';
   renderClassesView();
-  notify('Aluno adicionado à turma!', 'success');
+  if (typeof notify === 'function') notify('Aluno adicionado à turma!', 'success');
 };
 
 window.removeStudentFromClass = function (classId, studentId) {
@@ -329,28 +461,70 @@ window.importStudentsSpreadsheet = function (event) {
   const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
   if (!file || !cls) {
     alert('Selecione uma turma antes de importar a lista de alunos.');
-    event.target.value = '';
+    if (event.target) event.target.value = '';
     return;
   }
-  if (typeof XLSX === 'undefined') return;
+
   const reader = new FileReader();
   reader.onload = function (e) {
     try {
-      const wb = XLSX.read(e.target.result, { type: 'array' });
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
+      const matrix = readSpreadsheetToMatrix(file, e.target.result);
+      const studentKeys = ['nome', 'aluno', 'nomedoaluno', 'estudante', 'ra', 'matricula', 'chamada', 'numero', 'n'];
+      const rows = matrixToNormalizedObjects(matrix, studentKeys);
+
       if (!Array.isArray(cls.students)) cls.students = [];
       let added = 0;
-      rows.forEach(r => {
-        const name = String(r.Nome || r.Aluno || r.NOME || '').trim();
-        const ra = String(r.RA || r.ra || r.Matricula || '').trim();
-        if (!name || !ra) return;
-        cls.students.push({ id: 'stu_' + Date.now() + '_' + added, callNum: cls.students.length + 1, name, ra });
+
+      rows.forEach((r, idx) => {
+        // Suporta cabeçalhos variados (Nome, Nome do Aluno, Estudante) ou fallback para coluna 0/1
+        let name = (r.nome || r.nomedoaluno || r.aluno || r.estudante || '').trim();
+        let ra = (r.ra || r.matricula || r.registroaluno || '').trim();
+
+        // Caso o CSV não tenha cabeçalho padrão e venha como [Nº, Nome, RA] ou [Nome, RA]
+        if (!name) {
+          if (r.col_1 && isNaN(Number(r.col_1))) name = r.col_1;
+          else if (r.col_0 && isNaN(Number(r.col_0))) name = r.col_0;
+        }
+        if (!ra) {
+          if (r.col_2) ra = r.col_2;
+          else if (r.col_1 && name === r.col_0) ra = r.col_1;
+        }
+
+        // Ignora linhas que sejam repetição de cabeçalho ou vazias
+        if (!name || ['nome', 'aluno', 'nomedoaluno'].includes(normalizeHeaderKey(name))) return;
+
+        // Concatena dígito do RA caso exista coluna separada (padrão SED-SP)
+        const digito = (r.digito || r.dig || r.digitodora || '').trim();
+        if (ra && digito && !ra.includes('-')) {
+          ra = `${ra}-${digito}`;
+        }
+
+        const callNum = Number(String(r.chamada || r.numero || r.num || r.n || '').replace(/\D/g, '')) || (cls.students.length + 1);
+        const finalRa = ra || `S/RA-${callNum}`;
+
+        // Evita duplicar aluno com mesmo RA ou mesmo nome na turma
+        const alreadyExists = cls.students.some(st =>
+          (ra && String(st.ra).toLowerCase() === finalRa.toLowerCase()) ||
+          String(st.name).toLowerCase() === name.toLowerCase()
+        );
+        if (alreadyExists) return;
+
+        cls.students.push({
+          id: 'stu_' + Date.now() + '_' + idx + '_' + added,
+          callNum,
+          name,
+          ra: finalRa
+        });
         added++;
       });
+
       saveAppState();
       renderClassesView();
-      notify(`${added} aluno(s) importado(s)!`, 'success');
+      const msg = `${added} aluno(s) importado(s) com sucesso!`;
+      if (typeof notify === 'function') notify(msg, added > 0 ? 'success' : 'warning');
+      else alert(msg);
     } catch (err) {
+      console.error('Erro na importação de alunos:', err);
       alert('Erro ao importar alunos: ' + err.message);
     }
     event.target.value = '';
