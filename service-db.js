@@ -1,335 +1,255 @@
-// service-db.js — SIGE-Tech v53 (Núcleo Único: Estado, Persistência, Helpers Globais e Supabase)
+// app.js — SIGE-Tech v53 (Orquestrador Principal Unificado)
 
-const STORAGE_KEY_SIGE = 'sigetech_v51_state';
+window.pendingDeleteSchoolId = null;
 
-window.appState = {
-  version: 'v53',
-  activeSchoolId: null,
-  currentUser: null,
-  currentSession: null,
-  superAdmin: {
-    username: 'admin',
-    email: 'admin@sige-tech.educacao.local',
-    passwordHash: 'admin123',
-    mustChangePassword: true,
-    recoveryKey: 'SIGE-2026-ADMIN-9981'
-  },
-  supabase: {
-    url: '',
-    anonKey: ''
-  },
-  schools: [],
-  globalLogs: []
-};
-
-// ==================== HELPERS GLOBAIS COMPARTILHADOS ====================
-window.todayIsoDate = function () {
-  const d = new Date();
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
-};
-
-window.formatDateBr = function (isoStr) {
+function formatDateTimeBr(isoStr) {
   if (!isoStr) return '-';
-  const raw = String(isoStr).slice(0, 10);
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
-    const [y, m, d] = raw.split('-');
-    return `${d}/${m}/${y}`;
-  }
   try {
-    const dt = new Date(isoStr);
-    return isNaN(dt.getTime()) ? String(isoStr) : dt.toLocaleDateString('pt-BR');
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return String(isoStr);
+    return d.toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
   } catch (e) {
     return String(isoStr);
   }
-};
-
-window.escapeHtml = window.escapeHtml || function (str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-};
-
-window.notify = window.notify || function (message, type = 'info') {
-  const container = document.getElementById('toastContainer');
-  if (!container) {
-    console.log(`[${String(type).toUpperCase()}] ${message}`);
-    return;
-  }
-  const toast = document.createElement('div');
-  toast.className = `toast toast-${type} ${type}`;
-  toast.textContent = message;
-  container.appendChild(toast);
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateY(8px)';
-    toast.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
-    setTimeout(() => toast.remove(), 260);
-  }, 3400);
-};
-window.showToast = window.notify;
-
-// ==================== CRIPTOGRAFIA SHA-256 ====================
-async function sha256Hex(text) {
-  const str = String(text ?? '');
-  if (window.crypto && window.crypto.subtle && window.TextEncoder) {
-    try {
-      const data = new TextEncoder().encode(str);
-      const hashBuffer = await window.crypto.subtle.digest('SHA-256', data);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    } catch (e) {}
-  }
-  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str.charCodeAt(i);
-    h1 = Math.imul(h1 ^ ch, 2654435761);
-    h2 = Math.imul(h2 ^ ch, 1597334677);
-  }
-  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(16, '0');
 }
-window.hashPasswordSha256 = sha256Hex;
+window.formatDateTimeBr = formatDateTimeBr;
 
-// ==================== ESCOLA ATIVA, SESSÃO E PERMISSÕES ====================
-function syncSessionAliases() {
-  const sess = appState.currentSession || appState.currentUser || null;
-  if (sess) {
-    if (!sess.id && sess.userId) sess.id = sess.userId;
-    if (!sess.userId && sess.id) sess.userId = sess.id;
-    appState.currentSession = sess;
-    appState.currentUser = sess;
-  } else {
-    appState.currentSession = null;
-    appState.currentUser = null;
-  }
+function openModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) el.classList.remove('hidden');
 }
+window.openModal = openModal;
 
-window.getSchool = function () {
-  if (!Array.isArray(appState.schools) || appState.schools.length === 0) return null;
-  const targetId = appState.activeSchoolId || appState.currentSession?.schoolId || appState.currentUser?.schoolId;
-  if (targetId) {
-    const found = appState.schools.find(s => String(s.id) === String(targetId));
-    if (found) {
-      appState.activeSchoolId = found.id;
-      return found;
-    }
-  }
-  appState.activeSchoolId = appState.schools[0].id;
-  return appState.schools[0];
-};
-
-window.isSuperAdminUser = function () {
-  syncSessionAliases();
-  const u = appState.currentUser;
-  return Boolean(u && (u.isSuperAdmin || String(u.role).toLowerCase() === 'super_admin'));
-};
-window.isSuperAdmin = window.isSuperAdminUser;
-
-window.isCurrentUserAdmin = function () {
-  syncSessionAliases();
-  const u = appState.currentUser;
-  if (!u) return false;
-  if (u.isSuperAdmin) return true;
-  const adminRoles = ['super_admin', 'master', 'proati', 'diretor', 'vice', 'coordenador', 'gestao'];
-  return adminRoles.includes(String(u.role || '').toLowerCase());
-};
-window.isCurrentUserSchoolAdmin = window.isCurrentUserAdmin;
-window.canCurrentUserManageClasses = window.isCurrentUserAdmin;
-
-window.getAllowedClassesForCurrentUser = function () {
-  const s = getSchool();
-  if (!s) return [];
-  const allClasses = Array.isArray(s.classes) ? s.classes : [];
-  if (isCurrentUserAdmin()) return allClasses;
-
-  syncSessionAliases();
-  const sess = appState.currentUser;
-  if (!sess) return [];
-  if (String(sess.role || '').toLowerCase() === 'professor_eventual') return allClasses;
-
-  const user = (s.users || []).find(u => String(u.id) === String(sess.id));
-  if (!user || !Array.isArray(user.allowedClassIds)) return [];
-  return allClasses.filter(c => user.allowedClassIds.includes(String(c.id)));
-};
-
-window.getEffectiveAllowedClassIds = function () {
-  return getAllowedClassesForCurrentUser().map(c => String(c.id));
-};
-
-window.canUserAccessClass = function (classId) {
-  return getEffectiveAllowedClassIds().includes(String(classId));
-};
-
-window.isEquipInActiveCustody = function (school, equipId) {
-  const s = school || getSchool();
-  if (!s || !Array.isArray(s.custodies)) return false;
-  return s.custodies.some(c => c.status === 'ativa' && String(c.equipId) === String(equipId));
-};
-
-window.getActiveCustodyForEquip = function (school, equipId) {
-  const s = school || getSchool();
-  if (!s || !Array.isArray(s.custodies)) return null;
-  return s.custodies.find(c => c.status === 'ativa' && String(c.equipId) === String(equipId)) || null;
-};
-
-window.formatEquipBadge = function (eq) {
-  if (!eq) return '-';
-  const num = String(eq.num || 0).padStart(2, '0');
-  return `#${num} ${eq.category || ''} ${eq.brand || ''}`.trim();
-};
-
-// ==================== PERSISTÊNCIA LOCAL ====================
-function safeLoadLocalState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_SIGE);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
-      appState.activeSchoolId = parsed.activeSchoolId || null;
-      appState.superAdmin = Object.assign({}, appState.superAdmin, parsed.superAdmin || {});
-      appState.supabase = Object.assign({}, appState.supabase, parsed.supabase || {});
-      appState.schools = Array.isArray(parsed.schools) ? parsed.schools : [];
-      appState.globalLogs = Array.isArray(parsed.globalLogs) ? parsed.globalLogs : [];
-      if (parsed.currentSession || parsed.currentUser) {
-        appState.currentSession = parsed.currentSession || parsed.currentUser;
-        syncSessionAliases();
-      }
-    }
-  } catch (e) {
-    console.warn('Falha ao carregar estado local:', e);
-  }
+function closeModal(modalId) {
+  const el = document.getElementById(modalId);
+  if (el) el.classList.add('hidden');
 }
-window.loadState = safeLoadLocalState;
+window.closeModal = closeModal;
 
-function saveStateLocalOnly() {
-  try {
-    syncSessionAliases();
-    const snapshot = {
-      version: 'v53',
-      activeSchoolId: appState.activeSchoolId,
-      currentSession: appState.currentSession,
-      superAdmin: appState.superAdmin,
-      supabase: appState.supabase,
-      schools: appState.schools,
-      globalLogs: appState.globalLogs
-    };
-    localStorage.setItem(STORAGE_KEY_SIGE, JSON.stringify(snapshot));
-  } catch (e) {
-    console.warn('Erro ao salvar no localStorage:', e);
-  }
-}
-window.saveAppState = saveStateLocalOnly;
-
-// ==================== SUPABASE REST API ====================
-function hasSupabase() {
-  return Boolean(
-    appState?.supabase?.url &&
-    appState?.supabase?.anonKey &&
-    String(appState.supabase.url).startsWith('http')
-  );
-}
-
-async function sbFetch(path, options = {}) {
-  if (!hasSupabase()) return null;
-  const baseUrl = String(appState.supabase.url).replace(/\/+$/, '');
-  const key = appState.supabase.anonKey;
-  const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
-    ...options,
-    headers: {
-      'apikey': key,
-      'Authorization': `Bearer ${key}`,
-      'Content-Type': 'application/json',
-      'Prefer': 'resolution=merge-duplicates,return=representation',
-      ...(options.headers || {})
-    }
+// ==================== NAVEGAÇÃO UNIFICADA ====================
+window.switchView = function (viewName) {
+  document.querySelectorAll('.view-section').forEach(sec => {
+    sec.classList.toggle('active', sec.id === `view-${viewName}`);
   });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Supabase (${res.status}): ${errText}`);
-  }
-  return res.status === 204 ? [] : res.json().catch(() => []);
-}
-window.sbRequest = sbFetch;
 
-async function sbUpsert(table, rows) {
-  if (!hasSupabase() || !Array.isArray(rows) || !rows.length) return null;
-  try {
-    return await sbFetch(table, {
-      method: 'POST',
-      body: JSON.stringify(rows)
-    });
-  } catch (e) {
-    console.warn(`Erro ao sincronizar tabela ${table}:`, e);
-    return null;
-  }
-}
+  const activeSection = document.querySelector('.view-section.active');
+  const resolvedView = activeSection ? activeSection.id.replace(/^view-/, '') : viewName;
 
-async function syncFromSupabase(showMsg = false) {
-  if (!hasSupabase()) return false;
-  try {
-    const schoolsRows = await sbFetch('schools?select=*');
-    if (Array.isArray(schoolsRows) && schoolsRows.length > 0) {
-      for (const row of schoolsRows) {
-        let localSc = appState.schools.find(s => s.id === row.id);
-        if (!localSc) {
-          localSc = {
-            id: row.id,
-            name: row.name || 'Unidade Escolar',
-            cie: row.cie || '',
-            de: row.de || '',
-            city: row.city || '',
-            phone: row.phone || '',
-            email: row.email || '',
-            address: row.address || '',
-            logoDataUrl: row.logo_data_url || '',
-            seducLogoDataUrl: row.seduc_logo_data_url || '',
-            salaFuturoLogoDataUrl: row.sala_futuro_logo_data_url || '',
-            users: [],
-            equipments: [],
-            classes: [],
-            loans: [],
-            bookings: [],
-            custodies: [],
-            subjects: ['Língua Portuguesa', 'Matemática', 'Ciências', 'História', 'Geografia', 'Inglês', 'Tecnologia e Inovação'],
-            scheduleSlots: [
-              { id: 'slot_1', label: '1ª Aula (07h00 - 07h50)', period: 'Manhã' },
-              { id: 'slot_2', label: '2ª Aula (07h50 - 08h40)', period: 'Manhã' },
-              { id: 'slot_3', label: '3ª Aula (08h40 - 09h30)', period: 'Manhã' },
-              { id: 'slot_4', label: '4ª Aula (09h50 - 10h40)', period: 'Manhã' },
-              { id: 'slot_5', label: '5ª Aula (10h40 - 11h30)', period: 'Manhã' },
-              { id: 'slot_6', label: '6ª Aula (11h30 - 12h20)', period: 'Manhã' }
-            ],
-            logs: []
-          };
-          appState.schools.push(localSc);
-        } else {
-          localSc.name = row.name || localSc.name;
-          localSc.cie = row.cie || localSc.cie;
-          localSc.de = row.de || localSc.de;
-        }
-      }
-      saveStateLocalOnly();
+  document.querySelectorAll('.nav-btn, .launcher-tile').forEach(el => {
+    el.classList.toggle('active', el.dataset.view === resolvedView);
+  });
+
+  if (resolvedView === 'home' || resolvedView === 'loans' || resolvedView === 'activeposse') {
+    renderCrossTeacherAllocationBoards();
+  }
+  if (resolvedView === 'dashboard' && typeof renderDashboard === 'function') renderDashboard();
+  if (resolvedView === 'inventory' && typeof renderInventory === 'function') renderInventory();
+  if (resolvedView === 'classes' && typeof renderClasses === 'function') renderClasses();
+  if (resolvedView === 'cards' && typeof renderStudentCardsView === 'function') renderStudentCardsView();
+  if (resolvedView === 'labels' && typeof renderLabelsView === 'function') renderLabelsView();
+  if (resolvedView === 'reports' && typeof renderReports === 'function') renderReports();
+  if (resolvedView === 'logs' && typeof renderLogs === 'function') renderLogs();
+  if (resolvedView === 'admin' && typeof renderAdminView === 'function') renderAdminView();
+};
+
+window.filterSidebarModules = function (query) {
+  const q = String(query || '').trim().toLowerCase();
+  document.querySelectorAll('.main-nav .nav-btn').forEach(btn => {
+    const txt = (btn.textContent || '').toLowerCase();
+    btn.style.display = (!q || txt.includes(q)) ? '' : 'none';
+  });
+};
+
+// ==================== VISÃO CRUZADA DO PARQUE (HOME / SALA / POSSE) ====================
+window.renderCrossTeacherAllocationBoards = function () {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const equips = s ? (s.equipments || []) : [];
+  const activeLoans = (s?.loans || []).filter(l => l.status === 'ativo' || l.status === 'emprestado');
+
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(v);
+  };
+  setTxt('homeKpiTotal', equips.length);
+  setTxt('homeKpiInUse', equips.filter(e => e.status === 'emprestado' || e.status === 'posse').length);
+  setTxt('homeKpiAvail', equips.filter(e => e.status === 'disponivel').length);
+  setTxt('homeKpiMaint', equips.filter(e => ['manutencao', 'danificado', 'baixado', 'desaparecido'].includes(e.status)).length);
+
+  const groups = {};
+  activeLoans.forEach(l => {
+    const teacher = l.teacherName || 'Professor não informado';
+    const cls = l.className || 'Turma não informada';
+    const lessons = Array.isArray(l.lessons) && l.lessons.length
+      ? l.lessons.join(', ')
+      : (Array.isArray(l.periods) && l.periods.length ? l.periods.join(', ') : (l.lesson || l.period || 'Aula em curso'));
+    const key = `${teacher}__${cls}__${lessons}`;
+    if (!groups[key]) {
+      groups[key] = { teacher, cls, lessons, items: [] };
     }
-    if (showMsg) notify('☁️ Sincronização com Supabase concluída!', 'success');
-    return true;
-  } catch (e) {
-    if (showMsg) notify(`Falha na sincronização: ${e.message}`, 'error');
-    return false;
-  }
-}
+    const label = l.patrimony || (l.equipNum ? `#${String(l.equipNum).padStart(2, '0')} ${l.equipBrand || ''}`.trim() : l.equipmentName || l.equipmentId);
+    groups[key].items.push(label);
+  });
 
-async function manualFullSync() {
-  if (!hasSupabase()) {
-    notify('Modo Local ativo. Configure a URL e Chave do Supabase na aba Administração para sincronizar na nuvem.', 'info');
+  const groupList = Object.values(groups);
+  const html = !groupList.length
+    ? '<p class="muted-hint" style="padding:8px 0;">Nenhum equipamento alocado em sala neste momento. Todo o parque disponível está livre.</p>'
+    : groupList.map(g => `
+        <div class="alloc-card">
+          <div class="alloc-card-header">
+            <strong>👩‍🏫 ${escapeHtml(g.teacher)}</strong>
+            <span class="badge badge-info">${g.items.length} equip.</span>
+          </div>
+          <div class="alloc-card-meta">
+            🎓 <strong>Turma:</strong> ${escapeHtml(g.cls)}<br/>
+            ⏰ <strong>Aulas:</strong> ${escapeHtml(g.lessons)}
+          </div>
+          <div class="alloc-equip-tags">
+            ${g.items.map(p => `<span class="alloc-equip-pill">${escapeHtml(p)}</span>`).join('')}
+          </div>
+        </div>
+      `).join('');
+
+  ['homeActiveSummaryBoxes', 'crossTeacherLiveBoard', 'activePosseGroupedCards'].forEach(boxId => {
+    const box = document.getElementById(boxId);
+    if (box) box.innerHTML = html;
+  });
+
+  const teacherSel = document.getElementById('activeLoansTeacherFilter');
+  if (teacherSel) {
+    const cur = teacherSel.value;
+    const uniqueTeachers = [...new Set(activeLoans.map(l => l.teacherName).filter(Boolean))].sort();
+    teacherSel.innerHTML = '<option value="">Todos os Professores</option>' +
+      uniqueTeachers.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+    teacherSel.value = cur;
+  }
+};
+
+// ==================== ATUALIZAÇÃO GERAL DE TELAS ====================
+window.refreshAllTablesAndViews = function () {
+  if (typeof updateTopbarContext === 'function') updateTopbarContext();
+  if (typeof applyRolePermissions === 'function') applyRolePermissions();
+  if (typeof renderLoansSelectors === 'function') renderLoansSelectors();
+  if (typeof renderRoomSessionView === 'function') renderRoomSessionView();
+  if (typeof renderActiveLoans === 'function') renderActiveLoans();
+  if (typeof renderBookingsView === 'function') renderBookingsView();
+  if (typeof renderCustodyView === 'function') renderCustodyView();
+  if (typeof renderDashboard === 'function') renderDashboard();
+  if (typeof renderInventory === 'function') renderInventory();
+  if (typeof renderClasses === 'function') renderClasses();
+  if (typeof renderStudentCardsView === 'function') renderStudentCardsView();
+  if (typeof renderLabelsView === 'function') renderLabelsView();
+  if (typeof renderReports === 'function') renderReports();
+  if (typeof renderLogs === 'function') renderLogs();
+  if (typeof renderAdminView === 'function') renderAdminView();
+  renderCrossTeacherAllocationBoards();
+};
+
+// ==================== AUDITORIA ====================
+window.appendAuditLog = function (action, patrimony, userName, schoolName, details) {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const entry = {
+    id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+    timestamp: new Date().toISOString(),
+    action: action || 'EVENTO',
+    patrimony: patrimony || '-',
+    userName: userName || appState?.currentUser?.name || 'Sistema',
+    schoolName: schoolName || s?.name || 'Central',
+    details: details || ''
+  };
+
+  if (s) {
+    if (!Array.isArray(s.logs)) s.logs = [];
+    s.logs.unshift(entry);
+    if (s.logs.length > 2000) s.logs.length = 2000;
+  } else if (appState) {
+    if (!Array.isArray(appState.globalLogs)) appState.globalLogs = [];
+    appState.globalLogs.unshift(entry);
+  }
+
+  if (typeof saveStateLocalOnly === 'function') saveStateLocalOnly();
+};
+
+window.renderLogs = function () {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const tbody = document.getElementById('logsTableBody');
+  if (!tbody) return;
+
+  const logs = s ? (s.logs || []) : (appState?.globalLogs || []);
+  const q = (document.getElementById('logsSearchInput')?.value || '').trim().toLowerCase();
+
+  const filtered = q
+    ? logs.filter(l => `${l.action} ${l.patrimony || l.equip || ''} ${l.userName || l.user || ''} ${l.details || ''}`.toLowerCase().includes(q))
+    : logs;
+
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">Nenhum registro de auditoria encontrado.</td></tr>';
     return;
   }
-  await syncFromSupabase(true);
-  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-}
+
+  tbody.innerHTML = filtered.slice(0, 300).map(l => `
+    <tr>
+      <td>${escapeHtml(formatDateTimeBr(l.timestamp))}</td>
+      <td><span class="badge badge-info">${escapeHtml(l.action)}</span></td>
+      <td><strong>${escapeHtml(l.patrimony || l.equip || '-')}</strong></td>
+      <td>${escapeHtml(l.userName || l.user || '-')}</td>
+      <td>${escapeHtml(l.details || '-')}</td>
+    </tr>
+  `).join('');
+};
+
+window.exportLogsCsv = function () {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  const logs = s ? (s.logs || []) : (appState?.globalLogs || []);
+  if (!logs.length) {
+    notify('Não há logs para exportar.', 'warning');
+    return;
+  }
+  const rows = [['Data/Hora', 'Ação', 'Patrimônio', 'Usuário', 'Detalhes']];
+  logs.forEach(l => rows.push([
+    formatDateTimeBr(l.timestamp),
+    l.action,
+    l.patrimony || l.equip || '-',
+    l.userName || l.user || '-',
+    l.details || ''
+  ]));
+  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n');
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `auditoria_sigetech_${todayIsoDate()}.csv`;
+  a.click();
+};
+
+// ==================== BOOT DA APLICAÇÃO ====================
+document.addEventListener('DOMContentLoaded', async () => {
+  if (typeof safeLoadLocalState === 'function') safeLoadLocalState();
+  if (typeof clearAllAuthInputs === 'function') clearAllAuthInputs();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  if (typeof hasSupabase === 'function' && hasSupabase() && typeof syncFromSupabase === 'function') {
+    try {
+      await syncFromSupabase(false);
+    } catch (e) {
+      console.warn('Sincronização inicial em modo offline:', e);
+    }
+  }
+
+  if (typeof populateLoginSchoolSelector === 'function') {
+    populateLoginSchoolSelector();
+  }
+
+  const restored = typeof restoreSession === 'function' ? restoreSession() : false;
+  if (!restored && typeof clearAllAuthInputs === 'function') {
+    clearAllAuthInputs();
+  }
+  renderCrossTeacherAllocationBoards();
+});
