@@ -13,8 +13,6 @@ function renderCustodyView() {
   if (!s) return;
   const isAdmin = isCurrentUserAdmin();
   const curUserId = appState.currentUser?.id || '';
-  const isAdmin = isCurrentUserAdmin();
-  const curUserId = appState.currentUser?.id || '';
 
   const formCard = document.getElementById('custodyCreateCard');
   if (formCard) {
