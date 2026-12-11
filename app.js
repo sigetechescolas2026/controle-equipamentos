@@ -590,3 +590,54 @@ window.renderCardsView = function () {
     </div>
   `;
 };
+// Sincroniza automaticamente os KPIs do Painel/Início com a escola ativa
+window.syncDashboardCounters = function () {
+  const s = typeof getSchool === 'function' ? getSchool() : null;
+  if (!s) return;
+
+  const equips = Array.isArray(s.equipments) ? s.equipments : [];
+  const classes = Array.isArray(s.classes) ? s.classes : [];
+  const totalStudents = classes.reduce((acc, c) => acc + (Array.isArray(c.students) ? c.students.length : 0), 0);
+  const availableEquips = equips.filter(e => !e.status || ['disponivel', 'funcionando', 'ok'].includes(String(e.status).toLowerCase())).length;
+  const inUseEquips = equips.filter(e => ['em_uso', 'posse'].includes(String(e.status).toLowerCase())).length;
+  const maintEquips = equips.filter(e => ['manutencao', 'extraviado'].includes(String(e.status).toLowerCase())).length;
+
+  // Espelha na raiz do appState caso algum módulo legado leia diretamente de lá
+  window.appState.equipments = equips;
+  window.appState.classes = classes;
+
+  // Atualiza por IDs comuns de KPIs
+  const setByIds = (ids, val) => {
+    ids.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = String(val);
+    });
+  };
+
+  setByIds(['kpiTotalEquipments', 'dashTotalEquipments', 'homeTotalEquipments', 'statTotalEquipments'], equips.length);
+  setByIds(['kpiAvailableEquipments', 'dashAvailableEquipments', 'homeAvailableEquipments', 'statAvailableEquipments'], availableEquips);
+  setByIds(['kpiInUseEquipments', 'dashInUseEquipments', 'homeInUseEquipments', 'statInUseEquipments'], inUseEquips);
+  setByIds(['kpiMaintenanceEquipments', 'dashMaintenanceEquipments', 'homeMaintenanceEquipments'], maintEquips);
+  setByIds(['kpiTotalStudents', 'dashTotalStudents', 'homeTotalStudents', 'statTotalStudents'], totalStudents);
+  setByIds(['kpiTotalClasses', 'dashTotalClasses', 'homeTotalClasses', 'statTotalClasses'], classes.length);
+
+  // Fallback inteligente: varre cards de KPI cujo título mencione Equipamentos, Alunos ou Turmas e esteja marcando 0
+  document.querySelectorAll('.kpi-card, .stat-card, .card').forEach(card => {
+    const txt = (card.textContent || '').toLowerCase();
+    const numEl = card.querySelector('h2, h3, .kpi-value, .stat-value, strong[style*="font-size"]');
+    if (!numEl || numEl.textContent.trim() !== '0') return;
+
+    if (txt.includes('dispon') && txt.includes('equip')) numEl.textContent = String(availableEquips);
+    else if (txt.includes('total') && txt.includes('equip')) numEl.textContent = String(equips.length);
+    else if (txt.includes('equipamento') && !txt.includes('uso') && !txt.includes('manut')) numEl.textContent = String(equips.length);
+    else if (txt.includes('aluno')) numEl.textContent = String(totalStudents);
+    else if (txt.includes('turma')) numEl.textContent = String(classes.length);
+  });
+};
+
+// Encadeia automaticamente no refreshAllTablesAndViews existente
+const _origRefresh = window.refreshAllTablesAndViews;
+window.refreshAllTablesAndViews = function () {
+  if (typeof _origRefresh === 'function') _origRefresh();
+  window.syncDashboardCounters();
+};
