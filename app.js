@@ -952,3 +952,72 @@ window.renderCardsView = function () {
     }, 150);
   });
 })();
+// ==========================================================================
+// EXPORTAÇÃO E RESTAURAÇÃO INSTANTÂNEA DE BACKUP (.JSON) • MODO LOCAL
+// ==========================================================================
+(function setupQuickLocalBackupBar() {
+  if (document.getElementById('sigeQuickBackupBar')) return;
+
+  window.exportSigeBackupFile = function () {
+    try {
+      const state = window.appState || JSON.parse(localStorage.getItem('sigetech_state_v53') || '{}');
+      if (!state || (!state.schools?.length && !state.superAdmin)) {
+        alert('Não há dados cadastrados para exportar ainda.');
+        return;
+      }
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `SIGE-Tech-Backup-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      if (typeof showToast === 'function') showToast('Backup completo salvo na pasta Downloads!', 'success');
+    } catch (err) {
+      alert('Erro ao gerar arquivo de backup: ' + err.message);
+    }
+  };
+
+  window.importSigeBackupFile = function () {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = function (e) {
+      const file = e.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed || !Array.isArray(parsed.schools)) {
+            alert('Arquivo de backup inválido.');
+            return;
+          }
+          window.appState = parsed;
+          const serialized = JSON.stringify(parsed);
+          localStorage.setItem('sigetech_state_v53', serialized);
+          localStorage.setItem('sigetech_state_v53_safe_mirror', serialized);
+          alert(`Backup restaurado com sucesso! (${parsed.schools.length} escola(s) carregada(s)). A página será atualizada.`);
+          location.reload();
+        } catch (err) {
+          alert('Não foi possível ler o arquivo JSON: ' + err.message);
+        }
+      };
+      reader.readAsText(file);
+    };
+    input.click();
+  };
+
+  const bar = document.createElement('div');
+  bar.id = 'sigeQuickBackupBar';
+  bar.className = 'no-print-card-btn';
+  bar.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:9999;display:flex;gap:6px;background:#06223b;padding:6px 10px;border-radius:8px;border:1px solid #3b82f6;box-shadow:0 4px 12px rgba(0,0,0,0.25);';
+  bar.innerHTML = `
+    <button type="button" onclick="exportSigeBackupFile()" style="background:#16a34a;color:#fff;border:none;border-radius:5px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;">💾 Salvar Backup</button>
+    <button type="button" onclick="importSigeBackupFile()" style="background:#2563eb;color:#fff;border:none;border-radius:5px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;">📂 Restaurar Backup</button>
+  `;
+  document.body.appendChild(bar);
+})();
