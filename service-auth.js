@@ -901,4 +901,35 @@ window.renderAdminUsersTable = function () {
   const school = getSchool();
   const users = school?.users || [];
   if (!users.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="muted-hint" style="text
+    tbody.innerHTML = '<tr><td colspan="6" class="muted-hint" style="text-align:center;padding:14px;">Nenhum usuário cadastrado nesta Unidade Escolar.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = users.map(u => `
+    <tr>
+      <td><strong>${escapeHtml(u.name)}</strong></td>
+      <td>${escapeHtml(u.email)}</td>
+      <td>${escapeHtml(u.role || 'professor')}</td>
+      <td>${escapeHtml(u.subject || '-')}</td>
+      <td>${u.blocked ? '<span class="badge badge-danger">Bloqueado</span>' : '<span class="badge badge-success">Ativo</span>'}</td>
+      <td>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="openUserModal('${u.id}')">Editar</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="deleteUserAdmin('${u.id}')">Excluir</button>
+      </td>
+    </tr>
+  `).join('');
+};
+
+window.loadSchoolIdentityFields = window.loadSchoolIdentityFields || function () {
+  const sc = getSchool();
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val || '';
+  };
+  setVal('schoolIdentityName', sc?.name);
+  setVal('schoolIdentityCie', sc?.cie);
+  setVal('schoolIdentityDe', sc?.de);
+  setVal('schoolIdentityCity', sc?.city);
+  setVal('schoolIdentityPhone', sc?.phone);
+  setVal('schoolIdentityEmail', sc?.email);
+  setVal('schoolIdentityAddress', sc?.address);
+};
