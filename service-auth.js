@@ -1,5 +1,5 @@
 // Blindagem inicial de estado global (evita ReferenceError caso scripts carreguem fora de ordem)
-window.appState = window.appState || JSON.parse(localStorage.getItem('sigetech_state_v53') || localStorage.getItem('sigetech_state_v52') || 'null') || { ... }
+window.appState = window.appState || JSON.parse(localStorage.getItem('sigetech_state_v53') || localStorage.getItem('sigetech_state_v52') || 'null') || {
   version: 'v53',
   activeSchoolId: null,
   currentSession: null,
@@ -91,7 +91,7 @@ async function computeSha256Hex(text) {
   return String(text);
 }
 
-// 2. ESTADO GLOBAL E PERMISSÕES (DEFINIDOS ANTES DE QUALQUER MÓDULO)
+// 2. ESTADO GLOBAL E PERMISSÕES
 function hydrateStateFromLocalStorage() {
   if (typeof window.appState === 'undefined' || !window.appState.superAdmin) {
     try {
@@ -113,7 +113,7 @@ function hydrateStateFromLocalStorage() {
   }
   if (!Array.isArray(window.appState.schools)) window.appState.schools = [];
   if (!window.appState.superAdmin) {
-    window.appState.superAdmin = { username: 'admin', passwordHash: 'admin123' };
+    window.appState.superAdmin = { username: 'admin', passwordHash: 'admin123', recoveryKey: 'SIGE-2026-MASTER-9901' };
   }
 }
 
@@ -213,7 +213,7 @@ document.addEventListener('DOMContentLoaded', () => {
 // 4. LOGIN PRINCIPAL (SUPER ADMIN + USUÁRIOS DA ESCOLA)
 let pendingFirstAccessTarget = null;
 
-async function handleLoginSubmit(event) {
+window.handleLoginSubmit = async function (event) {
   if (event) event.preventDefault();
   hideAuthFeedback();
 
@@ -322,9 +322,9 @@ async function handleLoginSubmit(event) {
   }
 
   finalizeUserSession(school, user);
-}
+};
 
-async function saveFirstAccessPassword() {
+window.saveFirstAccessPassword = async function () {
   const newPwd = document.getElementById('firstAccessNewPwd')?.value || '';
   const confirmPwd = document.getElementById('firstAccessConfirmPwd')?.value || '';
 
@@ -360,9 +360,9 @@ async function saveFirstAccessPassword() {
     closeModal('firstAccessModal');
     finalizeUserSession(school, user);
   }
-}
+};
 
-function finalizeSuperAdminSession() {
+window.finalizeSuperAdminSession = function () {
   const sa = window.appState.superAdmin || {};
   const session = {
     isSuperAdmin: true,
@@ -375,9 +375,9 @@ function finalizeSuperAdminSession() {
   window.appState.currentSession = session;
   if (typeof saveAppState === 'function') saveAppState();
   enterAuthenticatedApp(session);
-}
+};
 
-function finalizeUserSession(school, user) {
+window.finalizeUserSession = function (school, user) {
   const session = {
     isSuperAdmin: false,
     userId: user.id,
@@ -390,9 +390,9 @@ function finalizeUserSession(school, user) {
   window.appState.activeSchoolId = school.id;
   if (typeof saveAppState === 'function') saveAppState();
   enterAuthenticatedApp(session);
-}
+};
 
-function enterAuthenticatedApp(session) {
+window.enterAuthenticatedApp = function (session) {
   const loginScreen = document.getElementById('loginScreen');
   const appWrapper = document.getElementById('appWrapper');
   if (loginScreen) loginScreen.classList.add('hidden');
@@ -424,10 +424,10 @@ function enterAuthenticatedApp(session) {
   }
 
   showToast(`Bem-vindo(a), ${session.name}!`, 'success');
-}
+};
 
 // 5. AUTOCADASTRO, RECUPERAÇÃO DE SENHA E LOGOUT
-async function handlePublicRegisterSubmit(event) {
+window.handlePublicRegisterSubmit = async function (event) {
   if (event) event.preventDefault();
   hideAuthFeedback();
 
@@ -478,21 +478,21 @@ async function handlePublicRegisterSubmit(event) {
   if (loginEmailEl) loginEmailEl.value = email;
   if (loginPwdEl) loginPwdEl.value = '';
   showAuthFeedback('Cadastro realizado com sucesso! Entre com seu e-mail e senha.', 'success');
-}
+};
 
-function openPasswordResetModal() {
+window.openPasswordResetModal = function () {
   const fb = document.getElementById('resetModalFeedback');
   if (fb) fb.classList.add('hidden');
   openModal('passwordResetModal');
-}
+};
 
-function onResetModeChange() {
+window.onResetModeChange = function () {
   const mode = document.getElementById('resetTargetMode')?.value || 'super_admin';
   const sec = document.getElementById('resetOfflineKeySection');
   if (sec) sec.classList.toggle('hidden', mode !== 'super_admin');
-}
+};
 
-async function applyOfflineRecoveryKeyReset() {
+window.applyOfflineRecoveryKeyReset = async function () {
   const key = (document.getElementById('resetOfflineKeyInput')?.value || '').trim();
   const newPwd = document.getElementById('resetOfflineNewPwd')?.value || '';
   const sa = window.appState.superAdmin || {};
@@ -511,9 +511,9 @@ async function applyOfflineRecoveryKeyReset() {
   if (typeof saveAppState === 'function') saveAppState();
   closeModal('passwordResetModal');
   showAuthFeedback('Senha do Administrador Geral redefinida com sucesso!', 'success');
-}
+};
 
-function handleLogout() {
+window.handleLogout = function () {
   if (typeof window.appState !== 'undefined') {
     window.appState.currentSession = null;
     if (typeof saveAppState === 'function') saveAppState();
@@ -525,7 +525,7 @@ function handleLogout() {
   document.getElementById('appWrapper')?.classList.add('hidden');
   document.getElementById('loginScreen')?.classList.remove('hidden');
   populateLoginSchoolSelector();
-}
+};
 
 // 6. GESTÃO ADMINISTRATIVA DE ESCOLAS, USUÁRIOS E IDENTIDADE
 window.renderAdminSchoolsTable = function () {
@@ -566,7 +566,6 @@ window.openNewSchoolModal = function () {
   const masterSec = document.getElementById('newSchoolMasterSection');
   if (masterSec) masterSec.classList.remove('hidden');
 
-  // Oculta o botão de excluir ao cadastrar uma nova escola
   const deleteBtn = document.getElementById('btnDeleteSchool');
   if (deleteBtn) deleteBtn.classList.add('hidden');
 
@@ -598,7 +597,6 @@ window.openEditSchoolModal = function (schoolId) {
   const masterSec = document.getElementById('newSchoolMasterSection');
   if (masterSec) masterSec.classList.add('hidden');
 
-  // Exibe e configura o botão de excluir apenas no modo de edição
   const deleteBtn = document.getElementById('btnDeleteSchool');
   if (deleteBtn) {
     deleteBtn.classList.remove('hidden');
@@ -633,10 +631,8 @@ window.deleteSchool = function (schoolId) {
 
   if (!confirmou) return;
 
-  // Remove a escola pai e toda a sua árvore de dados filhos
   window.appState.schools = schools.filter(s => String(s.id) !== String(schoolId));
 
-  // Atualiza a escola ativa caso a excluída estivesse selecionada
   const nextSchoolId = window.appState.schools[0]?.id || null;
   if (String(window.appState.activeSchoolId) === String(schoolId)) {
     window.appState.activeSchoolId = nextSchoolId;
@@ -905,35 +901,4 @@ window.renderAdminUsersTable = function () {
   const school = getSchool();
   const users = school?.users || [];
   if (!users.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="muted-hint" style="text-align:center;padding:14px;">Nenhum usuário cadastrado nesta Unidade Escolar.</td></tr>';
-    return;
-  }
-  tbody.innerHTML = users.map(u => `
-    <tr>
-      <td><strong>${escapeHtml(u.name)}</strong></td>
-      <td>${escapeHtml(u.email)}</td>
-      <td>${escapeHtml(u.role || 'professor')}</td>
-      <td>${escapeHtml(u.subject || '-')}</td>
-      <td>${u.blocked ? '<span class="badge badge-danger">Bloqueado</span>' : '<span class="badge badge-success">Ativo</span>'}</td>
-      <td>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="openUserModal('${u.id}')">Editar</button>
-        <button type="button" class="btn btn-danger btn-sm" onclick="deleteUserAdmin('${u.id}')">Excluir</button>
-      </td>
-    </tr>
-  `).join('');
-};
-
-window.loadSchoolIdentityFields = window.loadSchoolIdentityFields || function () {
-  const sc = getSchool();
-  const setVal = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.value = val || '';
-  };
-  setVal('schoolIdentityName', sc?.name);
-  setVal('schoolIdentityCie', sc?.cie);
-  setVal('schoolIdentityDe', sc?.de);
-  setVal('schoolIdentityCity', sc?.city);
-  setVal('schoolIdentityPhone', sc?.phone);
-  setVal('schoolIdentityEmail', sc?.email);
-  setVal('schoolIdentityAddress', sc?.address);
-};
+    tbody.innerHTML = '<tr><td colspan="6" class="muted-hint" style="text
