@@ -1,5 +1,5 @@
 // Blindagem inicial de estado global (evita ReferenceError caso scripts carreguem fora de ordem)
-window.appState = window.appState || JSON.parse(localStorage.getItem('sigetech_state_v53') || localStorage.getItem('sigetech_state_v52') || 'null') || {
+window.appState = window.appState || JSON.parse(localStorage.getItem('sigetech_state_v53') || localStorage.getItem('sigetech_state_v52') || 'null') || { ... }
   version: 'v53',
   activeSchoolId: null,
   currentSession: null,
