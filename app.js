@@ -1021,3 +1021,65 @@ document.addEventListener('click', (e) => {
     }, 120);
   }
 });
+// ==========================================================================
+// CORREÇÃO GLOBAL PARA JANELAS FLUTUANTES (EVITA COLISÃO DE IDs CLONADOS)
+// ==========================================================================
+
+(function enableFloatingWindowIdResolution() {
+  const origGetElementById = Document.prototype.getElementById;
+
+  function getTopActiveFloatingWindow() {
+    const candidates = Array.from(document.querySelectorAll('div, section, dialog')).filter(el => {
+      if (el.offsetParent === null) return false;
+      const cls = String(el.className || '');
+      const id = String(el.id || '');
+      const isFloat = /float|window|modal-win/i.test(cls + ' ' + id);
+      if (!isFloat) return false;
+      // Verifica se é o container externo da janela (que contém o cabeçalho "Janela Ativa")
+      return el.querySelector('[id]') !== null && /Janela Ativa/i.test(el.textContent || '');
+    });
+
+    if (!candidates.length) return null;
+
+    // Pega a janela mais específica (menor árvore DOM que contém "Janela Ativa" e os inputs) e com maior z-index
+    candidates.sort((a, b) => {
+      const zA = parseInt(window.getComputedStyle(a).zIndex, 10) || 0;
+      const zB = parseInt(window.getComputedStyle(b).zIndex, 10) || 0;
+      if (zB !== zA) return zB - zA;
+      return a.querySelectorAll('*').length - b.querySelectorAll('*').length;
+    });
+
+    return candidates[0];
+  }
+
+  Document.prototype.getElementById = function (id) {
+    if (!id) return null;
+    const activeWin = getTopActiveFloatingWindow();
+    if (activeWin) {
+      // Escapa o ID para querySelector e busca primeiro dentro da Janela Ativa visível
+      const safeId = String(id).replace(/([^\w-])/g, '\\$1');
+      const inside = activeWin.querySelector('#' + safeId);
+      if (inside) return inside;
+    }
+    return origGetElementById.call(this, id);
+  };
+
+  // Re-renderiza automaticamente o módulo sempre que uma janela flutuante é aberta ou clicada
+  document.addEventListener('click', (e) => {
+    const btn = e.target?.closest('button, a, .shortcut-card, .menu-item, li, div[onclick]');
+    if (!btn) return;
+    const label = (btn.textContent || '').toLowerCase();
+
+    setTimeout(() => {
+      if (label.includes('turma') || label.includes('aluno')) {
+        if (typeof window.renderClassesView === 'function') window.renderClassesView();
+      } else if (label.includes('carteirinha')) {
+        if (typeof window.renderCardsView === 'function') window.renderCardsView();
+      } else if (label.includes('invent')) {
+        if (typeof window.renderInventoryView === 'function') window.renderInventoryView();
+      } else if (typeof window.refreshAllTablesAndViews === 'function') {
+        window.refreshAllTablesAndViews();
+      }
+    }, 100);
+  });
+})();
