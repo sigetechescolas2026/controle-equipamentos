@@ -821,3 +821,203 @@ window.refreshAllTablesAndViews = function () {
     }, 150);
   });
 })();
+// ==========================================================================
+// MÓDULO DE CARTEIRINHAS (COMPATÍVEL COM JANELAS FLUTUANTES E TELA NORMAL)
+// ==========================================================================
+
+function getActiveCardsScope() {
+  // 1. Verifica se existe uma janela flutuante visível contendo a seção de carteirinhas
+  const floatingWindows = Array.from(document.querySelectorAll('.floating-window, .modal-window, [id*="float"], [class*="float"]'))
+    .filter(el => el.offsetParent !== null && (el.querySelector('#view-cards, #view-carteirinhas, #cardsClassSelect') || /carteirinhas/i.test(el.textContent || '')));
+
+  if (floatingWindows.length) {
+    // Pega a janela flutuante mais recente/ativa
+    return floatingWindows[floatingWindows.length - 1];
+  }
+
+  // 2. Caso contrário, usa a seção padrão da página
+  return document.getElementById('view-cards') ||
+    document.getElementById('view-carteirinhas') ||
+    document.querySelector('.view-section.active') ||
+    document;
+}
+
+function resolveCardsViewElements() {
+  const scope = getActiveCardsScope();
+
+  // Busca o <select> visível dentro do escopo ativo (evita pegar um clone oculto)
+  const selects = Array.from(scope.querySelectorAll('select'));
+  const classSel = selects.find(s => s.offsetParent !== null) ||
+    scope.querySelector('#cardsClassSelect') ||
+    document.getElementById('cardsClassSelect');
+
+  // Busca ou cria o contentor das carteirinhas dentro do mesmo escopo visível
+  let container = Array.from(scope.querySelectorAll('#cardsPreviewContainer, #cardsGrid, #cardsListContainer, #sigeCardsDynamicContainer'))
+    .find(el => el.offsetParent !== null);
+
+  if (!container && classSel) {
+    const headerRow = classSel.closest('.card, .panel, .box, .toolbar, div') || scope;
+    const targetParent = (headerRow.parentElement && headerRow.parentElement !== scope && headerRow.children.length <= 3)
+      ? headerRow.parentElement
+      : headerRow;
+
+    container = document.createElement('div');
+    container.id = 'sigeCardsDynamicContainer';
+    targetParent.appendChild(container);
+  }
+
+  // Vincula o botão "Imprimir Carteirinhas" dentro da janela/tela ativa
+  const printBtn = Array.from(scope.querySelectorAll('button, a'))
+    .find(b => b.offsetParent !== null && /imprimir/i.test(b.textContent || ''));
+
+  if (printBtn && !printBtn.dataset.cardPrintBound) {
+    printBtn.dataset.cardPrintBound = '1';
+    printBtn.onclick = function (e) {
+      e.preventDefault();
+      window.printStudentCards();
+    };
+  }
+
+  return { scope, classSel, container };
+}
+
+window.renderCardsView = function () {
+  const s = typeof getSchool === 'function' ? getSchool() : (window.appState?.schools?.[0] || null);
+  if (!s) return;
+  if (!Array.isArray(s.classes)) s.classes = [];
+
+  const { classSel, container } = resolveCardsViewElements();
+
+  if (classSel) {
+    const prev = classSel.value;
+    classSel.innerHTML = s.classes.length
+      ? s.classes.map(c => `<option value="${c.id}">${escapeHtml(c.name)} (${escapeHtml(c.period || 'Manhã')} • ${(c.students || []).length} alunos)</option>`).join('')
+      : '<option value="">Nenhuma turma cadastrada</option>';
+
+    if (prev && s.classes.some(c => String(c.id) === String(prev))) {
+      classSel.value = prev;
+    } else if (s.classes.length) {
+      classSel.value = s.classes[0].id;
+    }
+
+    if (!classSel.dataset.cardChangeBound) {
+      classSel.dataset.cardChangeBound = '1';
+      classSel.addEventListener('change', () => window.renderCardsView());
+    }
+  }
+
+  if (!container) return;
+
+  const selectedClassId = classSel?.value || s.classes[0]?.id || '';
+  const cls = s.classes.find(c => String(c.id) === String(selectedClassId));
+
+  if (!cls || !(cls.students || []).length) {
+    container.innerHTML = '<p class="muted-hint" style="padding:16px;">Selecione uma turma com alunos matriculados para gerar as carteirinhas (Frente e Verso).</p>';
+    return;
+  }
+
+  const year = new Date().getFullYear();
+  const schoolName = escapeHtml(s.name || 'UNIDADE ESCOLAR');
+  const cie = escapeHtml(s.cie || '-');
+  const classLabel = escapeHtml(`${cls.name}${cls.period ? ' - ' + cls.period : ''}`);
+  const footerLogos = typeof getInstitutionalFooterLogosHtml === 'function'
+    ? getInstitutionalFooterLogosHtml()
+    : '<span>SECRETARIA DA EDUCAÇÃO • SP</span><span>SALA DO FUTURO • SIGE-TECH</span>';
+
+  const schoolLogoSrc = s.logoUrl || s.crestUrl || s.brasaoUrl || s.logo || s.brasao || s.logoDataUrl || '';
+  const schoolCrestHtml = schoolLogoSrc
+    ? `<img src="${schoolLogoSrc}" alt="Brasão da Escola" class="student-school-crest" />`
+    : '';
+
+  container.innerHTML = `
+    <div class="cards-pair-list">
+      ${cls.students.map((st, idx) => {
+        const callNum = st.callNum || (idx + 1);
+        const stName = escapeHtml(st.name || 'ALUNO');
+        const stRa = escapeHtml(st.ra || '-');
+        const qrData = JSON.stringify({ schoolId: s.id, classId: cls.id, studentId: st.id, ra: st.ra, name: st.name });
+        const hasPhoto = Boolean(st.photoUrl);
+
+        const photoHtml = hasPhoto
+          ? `<img src="${st.photoUrl}" alt="Foto de ${stName}" />`
+          : `<span>📷<br/>Sem Foto</span>`;
+
+        return `
+          <div class="card-sheet-row" id="card-row-${st.id}">
+            <div class="student-id-card">
+              <div class="student-id-header">
+                <div class="student-header-left">
+                  ${schoolCrestHtml}
+                  <div>
+                    <div class="student-id-school">${schoolName}</div>
+                    <div class="student-id-sub">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${cie} • ${year}</div>
+                  </div>
+                </div>
+                <div class="student-id-actions no-print-card-btn">
+                  <button type="button" class="btn-card-photo" onclick="uploadStudentCardPhoto('${cls.id}', '${st.id}')">📷 Foto</button>
+                  ${hasPhoto ? `<button type="button" class="btn-card-del-photo" onclick="removeStudentCardPhoto('${cls.id}', '${st.id}')">🗑️ Excluir</button>` : ''}
+                  <button type="button" class="btn-card-print" onclick="printStudentCards('${st.id}')">🖨️ Unitário</button>
+                </div>
+              </div>
+
+              <div class="student-id-body">
+                <div class="student-photo-wrapper">
+                  <div class="student-photo-box" title="Clique para inserir ou alterar a foto" onclick="uploadStudentCardPhoto('${cls.id}', '${st.id}')">
+                    ${photoHtml}
+                  </div>
+                  <div class="student-photo-mini-bar no-print-card-btn">
+                    <button type="button" onclick="uploadStudentCardPhoto('${cls.id}', '${st.id}')">📷 Alterar</button>
+                    ${hasPhoto ? `<span style="color:#64748b;">|</span><button type="button" class="del-link" onclick="removeStudentCardPhoto('${cls.id}', '${st.id}')">✕ Excluir</button>` : ''}
+                  </div>
+                </div>
+
+                <div class="student-info-col">
+                  <div class="student-name-title">${stName}</div>
+                  <div class="student-meta-line"><strong>Turma:</strong> ${classLabel} &nbsp;•&nbsp; <strong>Nº:</strong> ${callNum}</div>
+                  <div class="student-meta-line"><strong>RA:</strong> ${stRa}</div>
+                </div>
+
+                <div class="student-qr-box">
+                  ${buildStudentQrHtml(qrData)}
+                </div>
+              </div>
+
+              <div class="student-id-footer">
+                ${footerLogos}
+              </div>
+            </div>
+
+            <div class="student-id-card">
+              <div class="student-id-header">
+                <div class="student-id-school" style="color:#ffffff !important;">REGRAS DE USO DO EQUIPAMENTO</div>
+                <div class="student-id-school">${year}</div>
+              </div>
+
+              <div class="student-rules-body">
+                <ul class="student-rules-list">
+                  <li><strong>Uso pedagógico:</strong> utilizar o equipamento exclusivamente para atividades escolares orientadas pelo professor.</li>
+                  <li><strong>Cuidado e conservação:</strong> não remover etiquetas patrimoniais, não apoiar objetos pesados e manter as mãos limpas.</li>
+                  <li><strong>Devolução obrigatória:</strong> devolver o aparelho ao final da aula no estado em que recebeu.</li>
+                  <li><strong>Avaria ou extravio:</strong> comunicar imediatamente o professor, a Gestão ou o PROATI.</li>
+                </ul>
+              </div>
+
+              <div class="student-id-footer">
+                ${footerLogos}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+};
+
+// Garante re-renderização automática assim que a janela flutuante de Carteirinhas for aberta
+document.addEventListener('click', (e) => {
+  if (e.target && /carteirinha/i.test(e.target.textContent || '')) {
+    setTimeout(() => {
+      if (typeof window.renderCardsView === 'function') window.renderCardsView();
+    }, 120);
+  }
+});
