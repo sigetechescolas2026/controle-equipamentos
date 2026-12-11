@@ -641,3 +641,183 @@ window.refreshAllTablesAndViews = function () {
   if (typeof _origRefresh === 'function') _origRefresh();
   window.syncDashboardCounters();
 };
+// ==========================================================================
+// BLINDAGEM DE PERSISTÊNCIA E SINCRONIZAÇÃO DO PAINEL PRINCIPAL (SIGE-Tech v53)
+// ==========================================================================
+
+(function setupStateProtectionAndDashboardSync() {
+  const SAFE_STORAGE_KEY = 'sigetech_state_v53';
+  const BACKUP_STORAGE_KEY = 'sigetech_state_v53_safe_mirror';
+
+  function findBestSavedState() {
+    const candidates = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.toLowerCase().includes('sige')) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && Array.isArray(parsed.schools)) {
+          candidates.push(parsed);
+        }
+      }
+    } catch (e) {}
+
+    if (!candidates.length) return null;
+
+    // Prioriza o estado que possui mais escolas, alunos, equipamentos ou senha já alterada
+    candidates.sort((a, b) => {
+      const score = (st) => {
+        let pts = (st.schools?.length || 0) * 1000;
+        (st.schools || []).forEach(sc => {
+          pts += (sc.equipments?.length || 0) * 10;
+          pts += (sc.classes?.length || 0) * 20;
+          (sc.classes || []).forEach(c => { pts += (c.students?.length || 0) * 5; });
+        });
+        if (st.superAdmin?.passwordHash && st.superAdmin.passwordHash !== 'admin123') pts += 500;
+        return pts;
+      };
+      return score(b) - score(a);
+    });
+
+    return candidates[0];
+  }
+
+  // 1. Recupera imediatamente os dados salvos se window.appState iniciou vazio
+  const recovered = findBestSavedState();
+  if (recovered) {
+    const currentHasData = (window.appState?.schools?.length || 0) > 0;
+    const recoveredHasData = (recovered.schools?.length || 0) > 0 ||
+      (recovered.superAdmin?.passwordHash && recovered.superAdmin.passwordHash !== 'admin123');
+
+    if (!currentHasData && recoveredHasData) {
+      const activeSess = window.appState?.currentSession || recovered.currentSession || null;
+      window.appState = Object.assign({}, recovered, { currentSession: activeSess });
+    }
+  }
+
+  // 2. Intercepta saveAppState para gravar sempre na chave principal e no espelho seguro
+  const originalSaveAppState = window.saveAppState;
+  window.saveAppState = function () {
+    if (typeof originalSaveAppState === 'function') {
+      try { originalSaveAppState.apply(this, arguments); } catch (e) {}
+    }
+    try {
+      if (window.appState && typeof window.appState === 'object') {
+        const serialized = JSON.stringify(window.appState);
+        localStorage.setItem(SAFE_STORAGE_KEY, serialized);
+        // Só atualiza o espelho se houver escola cadastrada ou senha personalizada (evita sobrescrever com vazio)
+        if ((window.appState.schools?.length || 0) > 0 || window.appState.superAdmin?.passwordHash !== 'admin123') {
+          localStorage.setItem(BACKUP_STORAGE_KEY, serialized);
+        }
+      }
+    } catch (e) {
+      console.warn('Erro ao salvar estado no localStorage:', e);
+    }
+  };
+
+  // 3. Sincroniza os KPIs do Painel de Acesso Rápido (Equipamentos + Turmas & Alunos)
+  window.syncHomeDashboardCards = function () {
+    const s = typeof getSchool === 'function' ? getSchool() : (window.appState?.schools?.[0] || null);
+    const equips = Array.isArray(s?.equipments) ? s.equipments : [];
+    const classes = Array.isArray(s?.classes) ? s.classes : [];
+    const totalStudents = classes.reduce((sum, c) => sum + (Array.isArray(c.students) ? c.students.length : 0), 0);
+
+    const norm = (st) => String(st || 'disponivel').toLowerCase().trim();
+    const totalInv = equips.length;
+    const inUse = equips.filter(e => ['em_uso', 'posse'].includes(norm(e.status))).length;
+    const available = equips.filter(e => ['disponivel', 'funcionando', 'ok', ''].includes(norm(e.status))).length;
+    const maint = equips.filter(e => ['manutencao', 'extraviado', 'baixado'].includes(norm(e.status))).length;
+
+    const homeView = document.getElementById('view-home') || document.getElementById('view-dashboard') || document;
+
+    // Atualiza os cards existentes pelo texto do rótulo
+    homeView.querySelectorAll('.kpi-card, .stat-card, .card, div').forEach(box => {
+      if (box.children.length > 4) return;
+      const labelText = (box.textContent || '').toLowerCase();
+      const numNode = box.querySelector('h1, h2, h3, .kpi-number, .kpi-value, strong, span');
+      if (!numNode) return;
+
+      // Garante que estamos mexendo apenas no elemento numérico principal do card
+      const cleanNum = numNode.textContent.trim();
+      if (!/^\d+$/.test(cleanNum)) return;
+
+      if (labelText.includes('total no invent')) {
+        numNode.textContent = String(totalInv);
+      } else if (labelText.includes('em uso nas salas')) {
+        numNode.textContent = String(inUse);
+      } else if (labelText.includes('dispon') && labelText.includes('agora')) {
+        numNode.textContent = String(available);
+      } else if (labelText.includes('manuten') && labelText.includes('baixa')) {
+        numNode.textContent = String(maint);
+      } else if (labelText.includes('alunos matriculados')) {
+        numNode.textContent = String(totalStudents);
+      }
+    });
+
+    // Adiciona o 5º card de KPI ("Turmas & Alunos") na barra superior do Painel se ainda não existir
+    const totalCardLabel = Array.from(homeView.querySelectorAll('*')).find(
+      el => el.children.length === 0 && /total no invent[aá]rio/i.test(el.textContent || '')
+    );
+    if (totalCardLabel) {
+      const kpiCard = totalCardLabel.closest('.kpi-card, .stat-card, .card, div[class]');
+      const kpiGrid = kpiCard?.parentElement;
+      if (kpiGrid && !document.getElementById('kpiCardStudentsSummary')) {
+        const studentCard = kpiCard.cloneNode(true);
+        studentCard.id = 'kpiCardStudentsSummary';
+        const numEl = studentCard.querySelector('h1, h2, h3, .kpi-number, .kpi-value, strong, span');
+        const lblEl = Array.from(studentCard.querySelectorAll('*')).find(
+          el => el.children.length === 0 && /total no invent[aá]rio/i.test(el.textContent || '')
+        );
+        if (numEl) {
+          numEl.textContent = String(totalStudents);
+          numEl.style.color = '#2563eb';
+        }
+        if (lblEl) {
+          lblEl.textContent = `Alunos Matriculados (${classes.length} turma${classes.length === 1 ? '' : 's'})`;
+        }
+        kpiGrid.appendChild(studentCard);
+      } else if (document.getElementById('kpiCardStudentsSummary')) {
+        const sc = document.getElementById('kpiCardStudentsSummary');
+        const numEl = sc.querySelector('h1, h2, h3, .kpi-number, .kpi-value, strong, span');
+        const lblEl = Array.from(sc.querySelectorAll('*')).find(
+          el => el.children.length === 0 && /alunos matriculados/i.test(el.textContent || '')
+        );
+        if (numEl) numEl.textContent = String(totalStudents);
+        if (lblEl) lblEl.textContent = `Alunos Matriculados (${classes.length} turma${classes.length === 1 ? '' : 's'})`;
+      }
+    }
+
+    // Atualiza também os subtítulos dos atalhos "Inventário Geral" e "Turmas & Alunos"
+    homeView.querySelectorAll('div, button, a').forEach(tile => {
+      if (tile.children.length > 5) return;
+      const titleEl = Array.from(tile.querySelectorAll('strong, h3, h4, div, span')).find(
+        el => el.children.length === 0 && el.textContent.trim() === 'Turmas & Alunos'
+      );
+      if (titleEl && titleEl.nextElementSibling) {
+        titleEl.nextElementSibling.textContent = `${classes.length} turma(s) • ${totalStudents} aluno(s)`;
+      }
+      const invTitleEl = Array.from(tile.querySelectorAll('strong, h3, h4, div, span')).find(
+        el => el.children.length === 0 && el.textContent.trim() === 'Inventário Geral'
+      );
+      if (invTitleEl && invTitleEl.nextElementSibling) {
+        invTitleEl.nextElementSibling.textContent = `${totalInv} equip. • ${available} disponíveis`;
+      }
+    });
+  };
+
+  // Encadeia na atualização global de views
+  const prevRefresh = window.refreshAllTablesAndViews;
+  window.refreshAllTablesAndViews = function () {
+    if (typeof prevRefresh === 'function') prevRefresh.apply(this, arguments);
+    window.syncHomeDashboardCards();
+  };
+
+  document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      if (typeof populateSchoolSwitcher === 'function') populateSchoolSwitcher();
+      window.syncHomeDashboardCards();
+    }, 150);
+  });
+})();
