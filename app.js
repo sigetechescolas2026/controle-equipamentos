@@ -1,117 +1,4 @@
 // ==========================================================================
-// app.js — SIGE-Tech v53 (Orquestrador de Interface, Navegação e Eventos)
-// ==========================================================================
-
-window.switchView = function (viewName) {
-  document.querySelectorAll('.view-section').forEach(sec => {
-    sec.classList.add('hidden');
-    sec.classList.remove('active');
-  });
-
-  const target = document.getElementById('view-' + viewName);
-  if (target) {
-    target.classList.remove('hidden');
-    target.classList.add('active');
-  }
-
-  document.querySelectorAll('[data-view]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.view === viewName);
-  });
-
-  window.refreshAllTablesAndViews();
-};
-
-function safeCall(fnName) {
-  try {
-    if (typeof window[fnName] === 'function') {
-      window[fnName]();
-    }
-  } catch (err) {
-    console.warn(`Aviso em ${fnName}:`, err);
-  }
-}
-
-window.refreshAllTablesAndViews = function () {
-  safeCall('renderDashboardAndLogs');
-  safeCall('renderLoansView');
-  safeCall('renderBookingsView');
-  safeCall('renderCustodyView');
-  safeCall('renderInventoryView');
-  safeCall('renderClassesView');
-  safeCall('renderCardsView');
-  safeCall('renderLabelsView');
-};
-
-window.filterSidebarModules = function (query) {
-  const q = String(query || '').trim().toLowerCase();
-  document.querySelectorAll('.main-nav .nav-btn').forEach(btn => {
-    const txt = (btn.textContent || '').toLowerCase();
-    btn.style.display = !q || txt.includes(q) ? '' : 'none';
-  });
-};
-
-window.saveSupabaseCloudConfig = function () {
-  const url = (document.getElementById('cfgSupabaseUrl')?.value || '').trim();
-  const anonKey = (document.getElementById('cfgSupabaseKey')?.value || '').trim();
-  window.appState.supabase = { url, anonKey };
-  saveAppState();
-  notify('Configurações da Nuvem Supabase salvas!', 'success');
-};
-
-window.exportFullBackupJson = function () {
-  const blob = new Blob([JSON.stringify(window.appState, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `Backup_SIGE_Tech_v53_${todayIsoDate()}.json`;
-  a.click();
-};
-
-window.importFullBackupJson = function (event) {
-  const file = event.target?.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function (e) {
-    try {
-      const parsed = JSON.parse(e.target.result);
-      if (!parsed || !Array.isArray(parsed.schools)) {
-        alert('Arquivo de backup inválido.');
-        return;
-      }
-      window.appState = parsed;
-      saveStateLocalOnly();
-      if (typeof populateSchoolSwitcher === 'function') populateSchoolSwitcher();
-      if (typeof renderAdminSchoolsTable === 'function') renderAdminSchoolsTable();
-      if (typeof renderAdminUsersTable === 'function') renderAdminUsersTable();
-      window.refreshAllTablesAndViews();
-      notify('Backup restaurado com sucesso!', 'success');
-    } catch (err) {
-      alert('Erro ao restaurar backup: ' + err.message);
-    }
-    event.target.value = '';
-  };
-  reader.readAsText(file);
-};
-
-window.initAuthenticatedSession = function () {
-  const isAdmin = isCurrentUserAdmin();
-  document.querySelectorAll('.admin-only').forEach(el => {
-    el.style.display = isAdmin ? '' : 'none';
-  });
-
-  const sbUrlEl = document.getElementById('cfgSupabaseUrl');
-  const sbKeyEl = document.getElementById('cfgSupabaseKey');
-  if (sbUrlEl) sbUrlEl.value = window.appState?.supabase?.url || '';
-  if (sbKeyEl) sbKeyEl.value = window.appState?.supabase?.anonKey || '';
-
-  window.refreshAllTablesAndViews();
-};
-
-document.addEventListener('DOMContentLoaded', () => {
-  // Registra Service Worker com atualização imediata
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
-// ==========================================================================
 // MÓDULO DE CARTEIRINHAS ESTUDANTIS (FRENTE E VERSO • FUNDO AZUL ALTO CONTRASTE)
 // ==========================================================================
 
@@ -123,56 +10,73 @@ document.addEventListener('DOMContentLoaded', () => {
     .cards-pair-list {
       display: flex !important;
       flex-direction: column !important;
-      gap: 20px !important;
+      gap: 22px !important;
       margin-top: 18px !important;
       width: 100% !important;
     }
     .card-sheet-row {
       display: grid !important;
-      grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)) !important;
-      gap: 16px !important;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)) !important;
+      gap: 18px !important;
       align-items: stretch !important;
     }
     .student-id-card {
-      background: linear-gradient(145deg, #0a365c 0%, #0f4c81 60%, #135d9e 100%) !important;
+      background: linear-gradient(155deg, #0a3861 0%, #0f4c81 55%, #145e9e 100%) !important;
       color: #ffffff !important;
-      border: 2px solid #072540 !important;
+      border: 2px solid #062138 !important;
       border-radius: 12px !important;
       overflow: hidden !important;
       display: flex !important;
       flex-direction: column !important;
       justify-content: space-between !important;
-      box-shadow: 0 4px 12px rgba(7, 37, 64, 0.25) !important;
-      min-height: 225px !important;
+      box-shadow: 0 4px 14px rgba(6, 33, 56, 0.25) !important;
+      min-height: 235px !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
     .student-id-header {
-      background: #06233d !important;
+      background: #06223b !important;
       padding: 10px 14px !important;
       display: flex !important;
       justify-content: space-between !important;
-      align-items: flex-start !important;
-      gap: 8px !important;
+      align-items: center !important;
+      gap: 10px !important;
       border-bottom: 2px solid #facc15 !important;
+    }
+    .student-header-left {
+      display: flex !important;
+      align-items: center !important;
+      gap: 10px !important;
+      min-width: 0 !important;
+      flex: 1 !important;
+    }
+    .student-school-crest {
+      width: 38px !important;
+      height: 38px !important;
+      object-fit: contain !important;
+      border-radius: 6px !important;
+      background: rgba(255, 255, 255, 0.08) !important;
+      padding: 2px !important;
+      flex-shrink: 0 !important;
     }
     .student-id-school {
       color: #facc15 !important;
       font-weight: 800 !important;
-      font-size: 13.5px !important;
+      font-size: 13px !important;
       letter-spacing: 0.3px !important;
       text-transform: uppercase !important;
       line-height: 1.2 !important;
     }
     .student-id-sub {
       color: #e2e8f0 !important;
-      font-size: 11px !important;
+      font-size: 10.5px !important;
       margin-top: 2px !important;
       font-weight: 500 !important;
     }
     .student-id-actions {
       display: flex !important;
-      gap: 6px !important;
+      align-items: center !important;
+      gap: 5px !important;
       flex-shrink: 0 !important;
     }
     .btn-card-photo {
@@ -180,21 +84,35 @@ document.addEventListener('DOMContentLoaded', () => {
       color: #ffffff !important;
       border: 1px solid #64748b !important;
       border-radius: 6px !important;
-      padding: 4px 9px !important;
-      font-size: 11.5px !important;
+      padding: 4px 8px !important;
+      font-size: 11px !important;
       font-weight: 600 !important;
       cursor: pointer !important;
+      white-space: nowrap !important;
     }
     .btn-card-photo:hover { background: #334155 !important; }
+    .btn-card-del-photo {
+      background: #7f1d1d !important;
+      color: #fecaca !important;
+      border: 1px solid #ef4444 !important;
+      border-radius: 6px !important;
+      padding: 4px 8px !important;
+      font-size: 11px !important;
+      font-weight: 600 !important;
+      cursor: pointer !important;
+      white-space: nowrap !important;
+    }
+    .btn-card-del-photo:hover { background: #991b1b !important; color: #ffffff !important; }
     .btn-card-print {
       background: #16a34a !important;
       color: #ffffff !important;
       border: 1px solid #15803d !important;
       border-radius: 6px !important;
-      padding: 4px 9px !important;
-      font-size: 11.5px !important;
+      padding: 4px 8px !important;
+      font-size: 11px !important;
       font-weight: 600 !important;
       cursor: pointer !important;
+      white-space: nowrap !important;
     }
     .btn-card-print:hover { background: #15803d !important; }
 
@@ -206,14 +124,20 @@ document.addEventListener('DOMContentLoaded', () => {
       gap: 12px !important;
       flex: 1 !important;
     }
+    .student-photo-wrapper {
+      display: flex !important;
+      flex-direction: column !important;
+      align-items: center !important;
+      gap: 4px !important;
+      flex-shrink: 0 !important;
+    }
     .student-photo-box {
-      width: 74px !important;
+      width: 76px !important;
       height: 92px !important;
       border-radius: 8px !important;
-      background: #06233d !important;
+      background: #06223b !important;
       border: 2px solid #93c5fd !important;
       overflow: hidden !important;
-      flex-shrink: 0 !important;
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
@@ -221,12 +145,39 @@ document.addEventListener('DOMContentLoaded', () => {
       font-size: 11px !important;
       text-align: center !important;
       cursor: pointer !important;
+      position: relative !important;
     }
     .student-photo-box img {
       width: 100% !important;
       height: 100% !important;
       object-fit: cover !important;
     }
+    .student-photo-mini-bar {
+      display: flex !important;
+      align-items: center !important;
+      gap: 4px !important;
+      background: #06223b !important;
+      border: 1px solid #3b82f6 !important;
+      border-radius: 5px !important;
+      padding: 2px 5px !important;
+      font-size: 10px !important;
+    }
+    .student-photo-mini-bar button {
+      background: transparent !important;
+      border: none !important;
+      padding: 0 2px !important;
+      font-size: 10px !important;
+      font-weight: 600 !important;
+      cursor: pointer !important;
+      color: #e2e8f0 !important;
+    }
+    .student-photo-mini-bar button.del-link {
+      color: #fca5a5 !important;
+    }
+    .student-photo-mini-bar button:hover {
+      text-decoration: underline !important;
+    }
+
     .student-info-col {
       flex: 1 !important;
       min-width: 0 !important;
@@ -289,15 +240,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     .student-id-footer {
-      background: #06233d !important;
-      border-top: 1px solid rgba(255, 255, 255, 0.2) !important;
-      padding: 6px 14px !important;
+      background: #06223b !important;
+      border-top: 1px solid rgba(255, 255, 255, 0.22) !important;
+      padding: 6px 12px !important;
       display: flex !important;
       justify-content: space-between !important;
       align-items: center !important;
-      font-size: 10px !important;
-      color: #cbd5e1 !important;
-      font-weight: 600 !important;
+      gap: 8px !important;
+      min-height: 32px !important;
+    }
+    .footer-brand-group {
+      display: flex !important;
+      align-items: center !important;
+      gap: 6px !important;
     }
 
     @media print {
@@ -318,12 +273,51 @@ document.addEventListener('DOMContentLoaded', () => {
   document.head.appendChild(style);
 })();
 
+// Logos institucionais em SVG embutido (funcionam offline e na impressão)
+function getInstitutionalFooterLogosHtml() {
+  const sedSpSvg = `
+    <div class="footer-brand-group" title="Secretaria da Educação - Governo do Estado de São Paulo">
+      <div style="text-align:right;line-height:1.05;color:#ffffff;font-size:8px;font-weight:700;">
+        SECRETARIA<br/>DA EDUCAÇÃO
+      </div>
+      <svg width="22" height="18" viewBox="0 0 28 22" xmlns="http://www.w3.org/2000/svg">
+        <path d="M2 3 H15 L19 11 L15 19 H2 Z" fill="#ffffff"/>
+        <path d="M17 3 H26 V19 H17 L21 11 Z" fill="#dc2626"/>
+      </svg>
+      <div style="line-height:1.05;color:#ffffff;">
+        <div style="font-size:9.5px;font-weight:800;letter-spacing:0.2px;">SÃO PAULO</div>
+        <div style="font-size:6.5px;color:#cbd5e1;font-weight:600;">GOVERNO DO ESTADO</div>
+      </div>
+    </div>
+  `;
+
+  const salaFuturoSvg = `
+    <div class="footer-brand-group">
+      <div style="display:flex;align-items:center;gap:4px;" title="Sala do Futuro">
+        <svg width="20" height="18" viewBox="0 0 24 22" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="7" cy="4" r="2.2" fill="#f97316"/>
+          <path d="M3 9 L7 7 L11 9 M7 7 V14 L4 20 M7 14 L10 20" stroke="#f97316" stroke-width="2" fill="none" stroke-linecap="round"/>
+          <circle cx="17" cy="4" r="2.2" fill="#ef4444"/>
+          <path d="M13 9 L17 7 L21 9 M17 7 V14 L14 20 M17 14 L20 20" stroke="#ef4444" stroke-width="2" fill="none" stroke-linecap="round"/>
+        </svg>
+        <div style="line-height:1.05;color:#ffffff;font-size:8.5px;font-weight:800;">
+          SALA DO<br/>FUTURO
+        </div>
+      </div>
+      <span style="color:rgba(255,255,255,0.3);font-size:12px;">|</span>
+      <span style="color:#e2e8f0;font-size:9px;font-weight:700;letter-spacing:0.3px;">SIGE-TECH</span>
+    </div>
+  `;
+
+  return `${sedSpSvg}${salaFuturoSvg}`;
+}
+
 function buildStudentQrHtml(payloadText) {
   const encoded = encodeURIComponent(payloadText);
   return `<img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encoded}" alt="QR Code" crossorigin="anonymous" />`;
 }
 
-// Localiza ou cria automaticamente o contentor onde as carteirinhas devem aparecer
+// Localiza ou cria automaticamente o contentor das carteirinhas
 function resolveCardsViewElements() {
   const viewSec = document.getElementById('view-cards') ||
     document.getElementById('view-carteirinhas') ||
@@ -337,10 +331,8 @@ function resolveCardsViewElements() {
     document.getElementById('cardsListContainer') ||
     document.getElementById('sigeCardsDynamicContainer');
 
-  // Se nenhum contentor foi encontrado pelo ID, cria um dentro do cartão da vista ativa
   if (!container && viewSec) {
     const hostCard = classSel ? (classSel.closest('.card, .panel, .box, div[style], section') || viewSec) : viewSec;
-    // Se o pai imediato do select for apenas a linha flex do cabeçalho, sobe um nível
     const targetParent = (hostCard.parentElement && hostCard.parentElement !== viewSec && hostCard.children.length <= 3)
       ? hostCard.parentElement
       : hostCard;
@@ -350,7 +342,6 @@ function resolveCardsViewElements() {
     targetParent.appendChild(container);
   }
 
-  // Liga o botão "Imprimir Carteirinhas" da vista ativa caso exista
   if (viewSec) {
     const btns = Array.from(viewSec.querySelectorAll('button, a'));
     const printAllBtn = btns.find(b => /imprimir/i.test(b.textContent || ''));
@@ -366,6 +357,7 @@ function resolveCardsViewElements() {
   return { viewSec, classSel, container };
 }
 
+// Inserir ou alterar foto do aluno
 window.uploadStudentCardPhoto = function (classId, studentId) {
   const input = document.createElement('input');
   input.type = 'file';
@@ -403,6 +395,22 @@ window.uploadStudentCardPhoto = function (classId, studentId) {
   input.click();
 };
 
+// Excluir foto do aluno
+window.removeStudentCardPhoto = function (classId, studentId) {
+  const s = getSchool();
+  const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
+  const st = (cls?.students || []).find(x => String(x.id) === String(studentId));
+  if (!st || !st.photoUrl) return;
+
+  if (!confirm(`Remover a foto da carteirinha de ${st.name}?`)) return;
+
+  delete st.photoUrl;
+  if (typeof saveAppState === 'function') saveAppState();
+  renderCardsView();
+  if (typeof notify === 'function') notify(`Foto de ${st.name} removida.`, 'warning');
+};
+
+// Impressão unitária ou de toda a turma
 window.printStudentCards = function (singleStudentId = '') {
   const { container } = resolveCardsViewElements();
   if (!container) {
@@ -452,6 +460,7 @@ window.printStudentCards = function (singleStudentId = '') {
   win.document.close();
 };
 
+// Renderização principal das Carteirinhas
 window.renderCardsView = function () {
   const s = getSchool();
   if (!s) return;
@@ -488,6 +497,13 @@ window.renderCardsView = function () {
   const schoolName = escapeHtml(s.name || 'UNIDADE ESCOLAR');
   const cie = escapeHtml(s.cie || '-');
   const classLabel = escapeHtml(`${cls.name}${cls.period ? ' - ' + cls.period : ''}`);
+  const footerLogos = getInstitutionalFooterLogosHtml();
+
+  // Detecta automaticamente se a escola possui brasão/logo cadastrado
+  const schoolLogoSrc = s.logoUrl || s.crestUrl || s.brasaoUrl || s.logo || s.brasao || '';
+  const schoolCrestHtml = schoolLogoSrc
+    ? `<img src="${schoolLogoSrc}" alt="Brasão da Escola" class="student-school-crest" />`
+    : '';
 
   container.innerHTML = `
     <div class="cards-pair-list">
@@ -496,7 +512,9 @@ window.renderCardsView = function () {
         const stName = escapeHtml(st.name || 'ALUNO');
         const stRa = escapeHtml(st.ra || '-');
         const qrData = JSON.stringify({ schoolId: s.id, classId: cls.id, studentId: st.id, ra: st.ra, name: st.name });
-        const photoHtml = st.photoUrl
+        const hasPhoto = Boolean(st.photoUrl);
+
+        const photoHtml = hasPhoto
           ? `<img src="${st.photoUrl}" alt="Foto de ${stName}" />`
           : `<span>📷<br/>Sem Foto</span>`;
 
@@ -505,19 +523,29 @@ window.renderCardsView = function () {
             <!-- FRENTE DA CARTEIRINHA -->
             <div class="student-id-card">
               <div class="student-id-header">
-                <div>
-                  <div class="student-id-school">${schoolName}</div>
-                  <div class="student-id-sub">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${cie} • ${year}</div>
+                <div class="student-header-left">
+                  ${schoolCrestHtml}
+                  <div>
+                    <div class="student-id-school">${schoolName}</div>
+                    <div class="student-id-sub">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${cie} • ${year}</div>
+                  </div>
                 </div>
                 <div class="student-id-actions no-print-card-btn">
                   <button type="button" class="btn-card-photo" onclick="uploadStudentCardPhoto('${cls.id}', '${st.id}')">📷 Foto</button>
+                  ${hasPhoto ? `<button type="button" class="btn-card-del-photo" onclick="removeStudentCardPhoto('${cls.id}', '${st.id}')">🗑️ Excluir</button>` : ''}
                   <button type="button" class="btn-card-print" onclick="printStudentCards('${st.id}')">🖨️ Unitário</button>
                 </div>
               </div>
 
               <div class="student-id-body">
-                <div class="student-photo-box" title="Clique para inserir/alterar foto" onclick="uploadStudentCardPhoto('${cls.id}', '${st.id}')">
-                  ${photoHtml}
+                <div class="student-photo-wrapper">
+                  <div class="student-photo-box" title="Clique para inserir ou alterar a foto" onclick="uploadStudentCardPhoto('${cls.id}', '${st.id}')">
+                    ${photoHtml}
+                  </div>
+                  <div class="student-photo-mini-bar no-print-card-btn">
+                    <button type="button" onclick="uploadStudentCardPhoto('${cls.id}', '${st.id}')">📷 Alterar</button>
+                    ${hasPhoto ? `<span style="color:#64748b;">|</span><button type="button" class="del-link" onclick="removeStudentCardPhoto('${cls.id}', '${st.id}')">✕ Excluir</button>` : ''}
+                  </div>
                 </div>
 
                 <div class="student-info-col">
@@ -532,8 +560,7 @@ window.renderCardsView = function () {
               </div>
 
               <div class="student-id-footer">
-                <span>SECRETARIA DA EDUCAÇÃO • SP</span>
-                <span>SALA DO FUTURO • SIGE-TECH</span>
+                ${footerLogos}
               </div>
             </div>
 
@@ -554,8 +581,7 @@ window.renderCardsView = function () {
               </div>
 
               <div class="student-id-footer">
-                <span>SECRETARIA DA EDUCAÇÃO • SP</span>
-                <span>SALA DO FUTURO • SIGE-TECH</span>
+                ${footerLogos}
               </div>
             </div>
           </div>
@@ -564,8 +590,3 @@ window.renderCardsView = function () {
     </div>
   `;
 };
-  // Restaura sessão ativa se o usuário recarregar a página
-  if (window.appState?.currentSession && typeof enterAuthenticatedApp === 'function') {
-    enterAuthenticatedApp(window.appState.currentSession);
-  }
-});
