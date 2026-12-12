@@ -1,6 +1,6 @@
 // ==========================================================================
-// SIGE-TECH v57 • NÚCLEO UNIFICADO DE JANELAS ATIVAS, CONTROLE EM SALA,
-// CARTEIRINHAS CR-80 (FRENTE/VERSO LADO A LADO • 10 POR A4 • E-MAILS)
+// SIGE-TECH v58 • NÚCLEO UNIFICADO DE JANELAS ATIVAS, CONTROLE EM SALA,
+// CARTEIRINHAS CR-80 (LOGOS OFICIAIS DA IMAGEM • LADO A LADO • 10 POR A4)
 // ==========================================================================
 
 (function () {
@@ -386,8 +386,8 @@
         flex: 1 !important;
       }
       .cards-pair-list .student-school-crest {
-        width: 38px !important;
-        height: 38px !important;
+        width: 40px !important;
+        height: 40px !important;
         object-fit: contain !important;
         flex-shrink: 0 !important;
         display: flex !important;
@@ -659,7 +659,6 @@
           max-width: 85.6mm !important;
           gap: 0 !important;
         }
-        /* Quebra de página automática a cada 5 pares (10 faces de carteirinha por folha A4) */
         .card-sheet-row:nth-child(5n) {
           page-break-after: always !important;
           break-after: page !important;
@@ -680,8 +679,8 @@
           border: 0.3mm solid #062138 !important;
         }
         .cards-pair-list .student-id-header { padding: 1.5mm 2.4mm !important; border-bottom-width: 0.4mm !important; }
-        .cards-pair-list .student-school-crest { width: 7.2mm !important; height: 7.2mm !important; }
-        .cards-pair-list .student-school-crest svg { width: 7.2mm !important; height: 7.2mm !important; }
+        .cards-pair-list .student-school-crest { width: 7.4mm !important; height: 7.4mm !important; }
+        .cards-pair-list .student-school-crest svg { width: 7.4mm !important; height: 7.4mm !important; }
         .cards-pair-list .student-id-school { font-size: 7.3pt !important; }
         .cards-pair-list .student-id-sub { font-size: 5.6pt !important; margin-top: 0.2mm !important; }
         .cards-pair-list .student-id-body { padding: 1.5mm 2.3mm !important; gap: 2mm !important; }
@@ -700,12 +699,14 @@
     (document.body || document.head).appendChild(style);
   }
 
-  // Brasão Oficial do Governo do Estado de São Paulo
+  // Brasão do Estado de São Paulo fiel à imagem de referência
   function getDefaultSpCrestSvg() {
     return `
-      <div class="student-school-crest" title="Brasão Oficial do Estado de São Paulo">
-        <svg width="38" height="38" viewBox="0 0 120 124" xmlns="http://www.w3.org/2000/svg">
-          <polygon points="60,2 63.6,12.5 74.8,12.5 65.8,18.8 69.2,29.2 60,22.8 50.8,29.2 54.2,18.8 45.2,12.5 56.4,12.5" fill="#facc15" stroke="#78350f" stroke-width="0.8"/>
+      <div class="student-school-crest" title="Governo do Estado de São Paulo">
+        <svg width="40" height="40" viewBox="0 0 120 124" xmlns="http://www.w3.org/2000/svg">
+          <!-- Estrela prateada/branca no topo -->
+          <polygon points="60,2 63.6,12.5 74.8,12.5 65.8,18.8 69.2,29.2 60,22.8 50.8,29.2 54.2,18.8 45.2,12.5 56.4,12.5" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.8"/>
+          <!-- Ramo de louro (esquerda) -->
           <path d="M35,34 C17,46 17,75 41,94" stroke="#15803d" stroke-width="3.2" fill="none" stroke-linecap="round"/>
           <g fill="#22c55e">
             <ellipse cx="26" cy="44" rx="5.2" ry="2.5" transform="rotate(-35 26 44)"/>
@@ -713,6 +714,7 @@
             <ellipse cx="22" cy="69" rx="5.6" ry="2.6" transform="rotate(15 22 69)"/>
             <ellipse cx="29" cy="82" rx="5.2" ry="2.5" transform="rotate(35 29 82)"/>
           </g>
+          <!-- Ramo de café (direita) com frutos vermelhos -->
           <path d="M85,34 C103,46 103,75 79,94" stroke="#15803d" stroke-width="3.2" fill="none" stroke-linecap="round"/>
           <g fill="#16a34a">
             <ellipse cx="94" cy="44" rx="5.2" ry="2.5" transform="rotate(35 94 44)"/>
@@ -723,54 +725,52 @@
           <circle cx="92" cy="50" r="2.3" fill="#dc2626"/>
           <circle cx="94" cy="63" r="2.3" fill="#dc2626"/>
           <circle cx="89" cy="76" r="2.3" fill="#dc2626"/>
-          <path d="M37,30 H83 V61 C83,80 60,92 60,92 C60,92 37,80 37,61 Z" fill="#dc2626" stroke="#facc15" stroke-width="2.4"/>
-          <rect x="58.2" y="34" width="3.6" height="45" rx="1" fill="#ffffff"/>
-          <rect x="51" y="69" width="18" height="3.2" rx="1" fill="#facc15"/>
-          <circle cx="60" cy="80.5" r="2.5" fill="#facc15"/>
-          <text x="48" y="58" fill="#ffffff" font-family="Georgia, serif" font-weight="900" font-size="16" text-anchor="middle">S</text>
-          <text x="72" y="58" fill="#ffffff" font-family="Georgia, serif" font-weight="900" font-size="16" text-anchor="middle">P</text>
-          <circle cx="45" cy="39" r="2.1" fill="#ffffff"/>
-          <circle cx="75" cy="39" r="2.1" fill="#ffffff"/>
-          <circle cx="46" cy="73" r="2.1" fill="#ffffff"/>
-          <circle cx="74" cy="73" r="2.1" fill="#ffffff"/>
-          <path d="M18,94 Q60,106 102,94 L99,106 Q60,118 21,106 Z" fill="#b91c1c" stroke="#facc15" stroke-width="1.2"/>
+          <!-- Escudo vermelho com borda branca -->
+          <path d="M37,30 H83 V61 C83,80 60,92 60,92 C60,92 37,80 37,61 Z" fill="#dc2626" stroke="#ffffff" stroke-width="2.4"/>
+          <!-- Espada branca vertical ao centro -->
+          <rect x="58.4" y="34" width="3.2" height="46" rx="1" fill="#ffffff"/>
+          <rect x="52" y="69" width="16" height="2.8" rx="1" fill="#ffffff"/>
+          <!-- Letras S e P em branco -->
+          <text x="48" y="59" fill="#ffffff" font-family="Georgia, serif" font-weight="900" font-size="16" text-anchor="middle">S</text>
+          <text x="72" y="59" fill="#ffffff" font-family="Georgia, serif" font-weight="900" font-size="16" text-anchor="middle">P</text>
+          <!-- Faixa vermelha inferior com texto em branco -->
+          <path d="M18,94 Q60,106 102,94 L99,106 Q60,118 21,106 Z" fill="#b91c1c" stroke="#f8fafc" stroke-width="1"/>
           <text x="60" y="104.5" fill="#ffffff" font-family="Arial, sans-serif" font-weight="800" font-size="5.5" letter-spacing="0.25" text-anchor="middle">PRO BRASILIA FIANT EXIMIA</text>
         </svg>
       </div>
     `;
   }
 
-  // Rodapé institucional oficial: Secretaria da Educação SP + Sala do Futuro (SEDUC-SP)
+  // Rodapé institucional exato conforme a imagem enviada (Secretaria da Educação SP + Sala do Futuro)
   function getInstitutionalFooterLogosHtml() {
     return `
       <div class="footer-brand-group" title="Secretaria da Educação - Governo do Estado de São Paulo">
-        <svg width="24" height="18" viewBox="0 0 40 28" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
-          <rect x="1" y="2" width="16" height="11" fill="#ffffff"/>
-          <rect x="1" y="4" width="16" height="2" fill="#111827"/>
-          <rect x="1" y="8" width="16" height="2" fill="#111827"/>
-          <rect x="1" y="2" width="7" height="6" fill="#dc2626"/>
-          <circle cx="4.5" cy="5" r="1.8" fill="#2563eb"/>
-          <path d="M20 2 H38 V26 H20 L25 14 Z" fill="#dc2626"/>
+        <div style="text-align:right;line-height:1.05;color:#ffffff;font-size:6.6px;font-weight:700;letter-spacing:0.15px;">
+          SECRETARIA<br/>DA EDUCAÇÃO
+        </div>
+        <svg width="26" height="17" viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+          <path d="M1 3 H15 L21 11 L15 19 H1 L6 11 Z" fill="#ffffff"/>
+          <path d="M18 3 H35 V19 H18 L24 11 Z" fill="#dc2626"/>
         </svg>
-        <div style="line-height:1.03;color:#ffffff;">
-          <div style="font-size:6.2px;font-weight:700;color:#cbd5e1;letter-spacing:0.2px;">SECRETARIA DA EDUCAÇÃO</div>
-          <div style="font-size:8.2px;font-weight:900;letter-spacing:0.25px;">GOVERNO DE SÃO PAULO</div>
+        <div style="line-height:1.02;color:#ffffff;">
+          <div style="font-size:8.4px;font-weight:900;letter-spacing:0.25px;">SÃO PAULO</div>
+          <div style="font-size:5.4px;color:#e2e8f0;font-weight:700;letter-spacing:0.15px;">GOVERNO DO ESTADO</div>
         </div>
       </div>
       <div class="footer-brand-group">
-        <div style="display:flex;align-items:center;gap:5px;" title="Sala do Futuro - SEDUC-SP">
-          <svg width="19" height="19" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
-            <rect x="2" y="2" width="12.5" height="12.5" rx="3" fill="#00a8e8"/>
-            <path d="M17.5 2 H27 A3 3 0 0 1 30 5 V14.5 H20.5 A3 3 0 0 1 17.5 11.5 Z" fill="#ff6b00"/>
-            <path d="M2 17.5 H11.5 A3 3 0 0 1 14.5 20.5 V30 H5 A3 3 0 0 1 2 27 Z" fill="#facc15"/>
-            <circle cx="23.8" cy="23.8" r="6.2" fill="#38bdf8"/>
+        <div style="display:flex;align-items:center;gap:4px;" title="Sala do Futuro">
+          <svg width="18" height="16" viewBox="0 0 24 22" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+            <circle cx="7" cy="4" r="2.2" fill="#f97316"/>
+            <path d="M3 9 L7 7 L11 9 M7 7 V14 L4 20 M7 14 L10 20" stroke="#f97316" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+            <circle cx="17" cy="4" r="2.2" fill="#ef4444"/>
+            <path d="M13 9 L17 7 L21 9 M17 7 V14 L14 20 M17 14 L20 20" stroke="#ef4444" stroke-width="2.1" fill="none" stroke-linecap="round"/>
           </svg>
-          <div style="line-height:1.02;color:#ffffff;font-size:6.8px;font-weight:800;letter-spacing:0.2px;">
-            SALA DO<br/><span style="color:#38bdf8;">FUTURO</span>
+          <div style="line-height:1.02;color:#ffffff;font-size:7px;font-weight:800;">
+            SALA DO<br/>FUTURO
           </div>
         </div>
         <span style="color:rgba(255,255,255,0.35);font-size:11px;">|</span>
-        <span style="color:#ffffff;font-size:7.4px;font-weight:700;letter-spacing:0.3px;">SIGE-TECH</span>
+        <span style="color:#ffffff;font-size:7.6px;font-weight:700;letter-spacing:0.3px;">SIGE-TECH</span>
       </div>
     `;
   }
@@ -979,10 +979,7 @@
             : `<span>📷<br/>Sem Foto</span>`;
 
           const emailsHtml = officialEmails.length
-            ? officialEmails.map(mail => {
-                const label = mail.includes('microsoft') || mail.includes('@al.') ? 'E-mail' : 'E-mail';
-                return `<div class="student-email-line" title="${esc(mail)}"><strong>${label}:</strong> ${esc(mail)}</div>`;
-              }).join('')
+            ? officialEmails.map(mail => `<div class="student-email-line" title="${esc(mail)}"><strong>E-mail:</strong> ${esc(mail)}</div>`).join('')
             : '';
 
           return `
@@ -1209,7 +1206,6 @@
         colDigit = normRow.findIndex((c, idx) => idx !== colRa && (c.includes('dig') || c === 'dv' || c === 'd'));
         colUf = normRow.findIndex(c => c === 'uf' || c === 'estado');
 
-        // Localiza todas as colunas de e-mail institucional (Google, Microsoft, E-mail)
         normRow.forEach((c, idx) => {
           if (c.includes('mail') || c.includes('google') || c.includes('microsoft') || c.includes('educacao')) {
             emailCols.push(idx);
@@ -1244,7 +1240,6 @@
           colDigit = 2;
         }
       }
-      // Detecta colunas que contêm '@' na primeira linha de dados
       sample.forEach((cell, idx) => {
         if (String(cell || '').includes('@')) emailCols.push(idx);
       });
@@ -1274,7 +1269,6 @@
         fullRa = `${fullRa}/${uf}`;
       }
 
-      // Coleta os e-mails oficiais da linha
       const emails = [];
       const colsToScan = emailCols.length ? emailCols : row.map((_, idx) => idx);
       colsToScan.forEach(cIdx => {
