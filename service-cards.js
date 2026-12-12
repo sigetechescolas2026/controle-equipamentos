@@ -97,7 +97,6 @@
   // 2. RESOLUÇÃO UNIVERSAL DE JANELA FLUTUANTE ("Janela Ativa")
   // ------------------------------------------------------------------------
   function findTopActiveFloatingWindow() {
-    // Procura o badge "Janela Ativa" visível e sobe até o container completo da janela flutuante
     const badges = Array.from(document.querySelectorAll('span, div, small, badge')).filter(el => {
       if (el.offsetParent === null || el.children.length > 0) return false;
       return el.textContent.trim() === 'Janela Ativa';
@@ -108,7 +107,6 @@
     const windows = badges.map(badge => {
       let node = badge.parentElement;
       while (node && node !== document.body) {
-        // O container da janela flutuante tem o cabeçalho + corpo com inputs/selects/tabelas
         if (node.querySelector('select, input, table, #cardsPreviewContainer, #sigeCardsDynamicContainer')) {
           return node;
         }
@@ -119,7 +117,6 @@
 
     if (!windows.length) return null;
 
-    // Retorna a janela com maior z-index (a que está em foco na frente)
     windows.sort((a, b) => {
       const zA = parseInt(window.getComputedStyle(a).zIndex, 10) || 1;
       const zB = parseInt(window.getComputedStyle(b).zIndex, 10) || 1;
@@ -129,7 +126,6 @@
     return windows[0];
   }
 
-  // Intercepta document.getElementById para priorizar elementos dentro da Janela Ativa
   const nativeGetElementById = Document.prototype.getElementById;
   Document.prototype.getElementById = function (id) {
     if (!id) return null;
@@ -163,7 +159,6 @@
       ? school.scheduleSlots
       : defaultSlots;
 
-    // Localiza os <select> pelo rótulo imediatamente acima deles (funciona mesmo se IDs mudarem)
     const selects = Array.from(scope.querySelectorAll('select')).filter(el => el.offsetParent !== null);
     let classSelect = null;
     let slotSelect = null;
@@ -181,7 +176,6 @@
       }
     });
 
-    // Preenche Turma
     if (classSelect) {
       const prevClass = classSelect.value;
       const optionsHtml = classes.length
@@ -198,7 +192,6 @@
       }
     }
 
-    // Preenche Aula
     if (slotSelect) {
       const prevSlot = slotSelect.value;
       const slotHtml = slots.map(sl => `<option value="${sl.id || sl.label}">${esc(sl.label || sl.name)}</option>`).join('');
@@ -208,7 +201,6 @@
       if (prevSlot) slotSelect.value = prevSlot;
     }
 
-    // Preenche Alunos da Turma selecionada
     if (studentSelect && classSelect) {
       const selectedCls = classes.find(c => String(c.id) === String(classSelect.value)) || classes[0];
       const students = Array.isArray(selectedCls?.students) ? selectedCls.students : [];
@@ -229,13 +221,11 @@
       }
     }
 
-    // Preenche Data de Hoje se estiver vazia
     const dateInput = Array.from(scope.querySelectorAll('input[type="date"]')).find(el => el.offsetParent !== null);
     if (dateInput && !dateInput.value) {
       dateInput.value = new Date().toISOString().slice(0, 10);
     }
 
-    // Preenche Nome do Professor logado se o campo estiver vazio
     const profInput = Array.from(scope.querySelectorAll('input[type="text"], input:not([type])')).find(el => {
       if (el.offsetParent === null) return false;
       return (el.parentElement?.textContent || '').toLowerCase().includes('professor');
@@ -593,23 +583,55 @@
     (document.body || document.head).appendChild(style);
   }
 
+  // Brasão Oficial do Estado de São Paulo
   function getDefaultSpCrestSvg() {
     return `
-      <div class="student-school-crest" title="Governo do Estado de São Paulo">
-        <svg width="36" height="36" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
-          <polygon points="32,2 34.5,9 42,9 36,13.5 38,20.5 32,16 26,20.5 28,13.5 22,9 29.5,9" fill="#facc15"/>
-          <path d="M16,22 C9,30 9,44 18,52" stroke="#22c55e" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-          <path d="M48,22 C55,30 55,44 46,52" stroke="#22c55e" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-          <path d="M20,20 H44 V36 C44,45 32,51 32,51 C32,51 20,45 20,36 Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.8"/>
-          <line x1="32" y1="20" x2="32" y2="50" stroke="#ffffff" stroke-width="1.2" opacity="0.65"/>
-          <text x="26" y="37" fill="#ffffff" font-family="sans-serif" font-weight="900" font-size="11" text-anchor="middle">S</text>
-          <text x="38" y="37" fill="#ffffff" font-family="sans-serif" font-weight="900" font-size="11" text-anchor="middle">P</text>
-          <path d="M13,51 Q32,58 51,51 L49,56 Q32,62 15,56 Z" fill="#dc2626" stroke="#facc15" stroke-width="0.8"/>
+      <div class="student-school-crest" title="Brasão Oficial do Estado de São Paulo">
+        <svg width="38" height="38" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+          <!-- Estrela de 5 pontas em ouro no topo (timbre) -->
+          <polygon points="60,4 63.5,14 74,14 65.5,20 68.5,30 60,24 51.5,30 54.5,20 46,14 56.5,14" fill="#facc15" stroke="#92400e" stroke-width="0.8"/>
+          <!-- Ramo de louro (esquerda) -->
+          <path d="M35,34 C18,46 18,74 42,92" stroke="#15803d" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+          <g fill="#22c55e">
+            <ellipse cx="27" cy="44" rx="5" ry="2.5" transform="rotate(-35 27 44)"/>
+            <ellipse cx="22" cy="56" rx="5.5" ry="2.6" transform="rotate(-15 22 56)"/>
+            <ellipse cx="23" cy="69" rx="5.5" ry="2.6" transform="rotate(15 23 69)"/>
+            <ellipse cx="30" cy="81" rx="5" ry="2.5" transform="rotate(35 30 81)"/>
+          </g>
+          <!-- Ramo de café (direita) com frutos vermelhos -->
+          <path d="M85,34 C102,46 102,74 78,92" stroke="#15803d" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+          <g fill="#16a34a">
+            <ellipse cx="93" cy="44" rx="5" ry="2.5" transform="rotate(35 93 44)"/>
+            <ellipse cx="98" cy="56" rx="5.5" ry="2.6" transform="rotate(15 98 56)"/>
+            <ellipse cx="97" cy="69" rx="5.5" ry="2.6" transform="rotate(-15 97 69)"/>
+            <ellipse cx="90" cy="81" rx="5" ry="2.5" transform="rotate(-35 90 81)"/>
+          </g>
+          <circle cx="91" cy="50" r="2.2" fill="#dc2626"/>
+          <circle cx="93" cy="63" r="2.2" fill="#dc2626"/>
+          <circle cx="88" cy="75" r="2.2" fill="#dc2626"/>
+          <!-- Escudo português em goles (vermelho) com borda ouro/branca -->
+          <path d="M38,30 H82 V60 C82,78 60,90 60,90 C60,90 38,78 38,60 Z" fill="#dc2626" stroke="#facc15" stroke-width="2.4"/>
+          <!-- Gládio romano em pala (prata/branco) -->
+          <rect x="58.2" y="34" width="3.6" height="44" rx="1" fill="#f8fafc"/>
+          <rect x="51" y="68" width="18" height="3.2" rx="1" fill="#facc15"/>
+          <circle cx="60" cy="79" r="2.4" fill="#facc15"/>
+          <!-- Letras S e P em prata/branco -->
+          <text x="48" y="57" fill="#ffffff" font-family="Georgia, serif" font-weight="900" font-size="16" text-anchor="middle">S</text>
+          <text x="72" y="57" fill="#ffffff" font-family="Georgia, serif" font-weight="900" font-size="16" text-anchor="middle">P</text>
+          <!-- 4 estrelas nos cantos do escudo -->
+          <circle cx="46" cy="39" r="2" fill="#ffffff"/>
+          <circle cx="74" cy="39" r="2" fill="#ffffff"/>
+          <circle cx="47" cy="72" r="2" fill="#ffffff"/>
+          <circle cx="73" cy="72" r="2" fill="#ffffff"/>
+          <!-- Listel inferior em goles com divisa -->
+          <path d="M22,92 Q60,104 98,92 L95,103 Q60,115 25,103 Z" fill="#b91c1c" stroke="#facc15" stroke-width="1.2"/>
+          <text x="60" y="102" fill="#ffffff" font-family="sans-serif" font-weight="800" font-size="5.6" letter-spacing="0.3" text-anchor="middle">PRO BRASILIA FIANT EXIMIA</text>
         </svg>
       </div>
     `;
   }
 
+  // Rodapé institucional com logotipo oficial da Secretaria da Educação SP e Sala do Futuro
   function getInstitutionalFooterLogosHtml() {
     return `
       <div class="footer-brand-group" title="Secretaria da Educação - Governo do Estado de São Paulo">
@@ -626,15 +648,16 @@
         </div>
       </div>
       <div class="footer-brand-group">
-        <div style="display:flex;align-items:center;gap:4px;" title="Sala do Futuro">
-          <svg width="18" height="16" viewBox="0 0 24 22" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
-            <circle cx="7" cy="4" r="2.2" fill="#f97316"/>
-            <path d="M3 9 L7 7 L11 9 M7 7 V14 L4 20 M7 14 L10 20" stroke="#f97316" stroke-width="2.1" fill="none" stroke-linecap="round"/>
-            <circle cx="17" cy="4" r="2.2" fill="#ef4444"/>
-            <path d="M13 9 L17 7 L21 9 M17 7 V14 L14 20 M17 14 L20 20" stroke="#ef4444" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+        <div style="display:flex;align-items:center;gap:5px;" title="Sala do Futuro - SEDUC-SP">
+          <!-- Símbolo oficial Sala do Futuro (blocos geométricos em ciano, laranja e amarelo) -->
+          <svg width="20" height="20" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+            <rect x="2" y="2" width="12" height="12" rx="3" fill="#00a8e8"/>
+            <path d="M18 2 H27 A3 3 0 0 1 30 5 V14 H21 A3 3 0 0 1 18 11 Z" fill="#ff6b00"/>
+            <path d="M2 18 H11 A3 3 0 0 1 14 21 V30 H5 A3 3 0 0 1 2 27 Z" fill="#facc15"/>
+            <circle cx="24" cy="24" r="6" fill="#38bdf8"/>
           </svg>
-          <div style="line-height:1.02;color:#ffffff;font-size:7.2px;font-weight:800;">
-            SALA DO<br/>FUTURO
+          <div style="line-height:1.02;color:#ffffff;font-size:7px;font-weight:800;letter-spacing:0.2px;">
+            SALA DO<br/><span style="color:#38bdf8;">FUTURO</span>
           </div>
         </div>
         <span style="color:rgba(255,255,255,0.35);font-size:11px;">|</span>
@@ -643,28 +666,46 @@
     `;
   }
 
-  function resolveCardsElements(forcedScope) {
-    const scope = forcedScope || findTopActiveFloatingWindow() || document.getElementById('view-cards') || document.getElementById('view-carteirinhas') || document;
-    const classSel = Array.from(scope.querySelectorAll('select')).find(s => s.offsetParent !== null) || scope.querySelector('#cardsClassSelect');
+  function isCardsContext(el) {
+    if (!el || el === document) {
+      return Boolean(
+        document.getElementById('view-cards')?.offsetParent !== null ||
+        document.getElementById('view-carteirinhas')?.offsetParent !== null ||
+        document.getElementById('cardsClassSelect')?.offsetParent !== null
+      );
+    }
+    const txt = (el.textContent || '').toLowerCase();
+    return txt.includes('carteirinha') || Boolean(el.querySelector('#cardsClassSelect, #cardsPreviewContainer'));
+  }
 
-    let container = Array.from(scope.querySelectorAll('#sigeCardsDynamicContainer, #cardsPreviewContainer, #cardsGrid, #cardsListContainer'))
+  function resolveCardsElements(forcedScope) {
+    const candidateScope = forcedScope || findTopActiveFloatingWindow() || document.getElementById('view-cards') || document.getElementById('view-carteirinhas');
+
+    // Impede que a renderização de carteirinhas invada a janela "Turmas & Alunos" ou outras abas
+    if (!candidateScope || !isCardsContext(candidateScope)) {
+      return { scope: null, classSel: null, container: null };
+    }
+
+    const classSel = Array.from(candidateScope.querySelectorAll('select')).find(s => s.offsetParent !== null) || candidateScope.querySelector('#cardsClassSelect');
+
+    let container = Array.from(candidateScope.querySelectorAll('#sigeCardsDynamicContainer, #cardsPreviewContainer, #cardsGrid, #cardsListContainer'))
       .find(el => el.offsetParent !== null);
 
     if (!container && classSel) {
-      const host = classSel.closest('.card, .panel, .box, .toolbar, div') || scope;
-      const parent = (host.parentElement && host.parentElement !== scope && host.children.length <= 3) ? host.parentElement : host;
+      const host = classSel.closest('.card, .panel, .box, .toolbar, div') || candidateScope;
+      const parent = (host.parentElement && host.parentElement !== candidateScope && host.children.length <= 3) ? host.parentElement : host;
       container = document.createElement('div');
       container.id = 'sigeCardsDynamicContainer';
       parent.appendChild(container);
     }
 
-    const printBtn = Array.from(scope.querySelectorAll('button, a')).find(b => b.offsetParent !== null && /imprimir/i.test(b.textContent || ''));
+    const printBtn = Array.from(candidateScope.querySelectorAll('button, a')).find(b => b.offsetParent !== null && /imprimir/i.test(b.textContent || ''));
     if (printBtn && !printBtn.dataset.cardPrintBound) {
       printBtn.dataset.cardPrintBound = '1';
       printBtn.onclick = (e) => { e.preventDefault(); window.printStudentCards(); };
     }
 
-    return { scope, classSel, container };
+    return { scope: candidateScope, classSel, container };
   }
 
   window.uploadStudentCardPhoto = function (classId, studentId) {
@@ -754,12 +795,13 @@
   };
 
   window.renderCardsView = function (forcedScope) {
+    const { classSel, container } = resolveCardsElements(forcedScope);
+    if (!classSel && !container) return;
+
     injectStudentCardStyles();
     const s = getActiveSchoolSafe();
     if (!s) return;
     if (!Array.isArray(s.classes)) s.classes = [];
-
-    const { classSel, container } = resolveCardsElements(forcedScope);
 
     if (classSel) {
       const prev = classSel.value;
@@ -826,7 +868,7 @@
                       ${schoolCrestHtml}
                       <div>
                         <div class="student-id-school">${schoolName}</div>
-                        <div class="student-id-sub">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${cie} • ${year}</div>
+                        <div class="student-id-sub">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${cie} •${year}</div>
                       </div>
                     </div>
                     <div class="student-id-actions no-print-card-btn">
@@ -900,12 +942,14 @@
       if (typeof window.renderLoansView === 'function') {
         try { window.renderLoansView(); } catch (e) {}
       }
-    } else if (titleText.includes('carteirinha')) {
-      window.renderCardsView(activeWin);
     } else if (titleText.includes('turmas & alunos') || titleText.includes('turmas da unidade')) {
+      // Garante que nenhuma carteirinha vaze dentro da janela de Turmas & Alunos
+      activeWin.querySelectorAll('#sigeCardsDynamicContainer').forEach(el => el.remove());
       if (typeof window.renderClassesView === 'function') {
         try { window.renderClassesView(); } catch (e) {}
       }
+    } else if (titleText.includes('carteirinha')) {
+      window.renderCardsView(activeWin);
     } else if (titleText.includes('inventário')) {
       if (typeof window.renderInventoryView === 'function') {
         try { window.renderInventoryView(); } catch (e) {}
@@ -1012,233 +1056,3 @@
 
   function extractStudentRowsFromMatrix(rows) {
     if (!Array.isArray(rows) || !rows.length) return [];
-
-    // Localiza a linha de cabeçalho (que contém "nome" e "ra")
-    let headerIdx = -1;
-    let colCall = -1;
-    let colName = -1;
-    let colRa = -1;
-    let colDigit = -1;
-    let colUf = -1;
-
-    for (let r = 0; r < Math.min(rows.length, 15); r++) {
-      const row = rows[r] || [];
-      const normRow = row.map(normalizeHeader);
-      const foundName = normRow.findIndex(c => c === 'nome' || c.includes('nome do aluno') || c.includes('estudante'));
-      const foundRa = normRow.findIndex(c => c === 'ra' || c === 'registro do aluno' || (c.includes('ra') && !c.includes('dig') && !c.includes('data') && !c.includes('hora')));
-
-      if (foundName !== -1 && foundRa !== -1) {
-        headerIdx = r;
-        colName = foundName;
-        colRa = foundRa;
-        colCall = normRow.findIndex(c => c === 'n' || c === 'no' || c === 'numero' || c.includes('chamada'));
-        colDigit = normRow.findIndex((c, idx) => idx !== colRa && (c.includes('dig') || c === 'dv' || c === 'd'));
-        colUf = normRow.findIndex(c => c === 'uf' || c === 'estado');
-
-        // Fallback SED-SP: se não achou nome explícito "Dígito", mas a coluna imediatamente após o RA
-        // tiver cabeçalho vazio ou curto e valores de 1 caractere nos dados, assume como Dígito
-        if (colDigit === -1 && colRa + 1 < row.length) {
-          const nextHeader = normRow[colRa + 1];
-          const sampleNext = String(rows[r + 1]?.[colRa + 1] || '').trim();
-          if ((!nextHeader || nextHeader.length <= 4) && /^[0-9xX]{1,2}$/.test(sampleNext)) {
-            colDigit = colRa + 1;
-          }
-        }
-        break;
-      }
-    }
-
-    // Caso o arquivo não tenha cabeçalho explícito, tenta deduzir pelas colunas
-    const startRow = headerIdx !== -1 ? headerIdx + 1 : 0;
-    if (headerIdx === -1) {
-      const sample = rows[0] || [];
-      if (sample.length >= 3 && /^\d+$/.test(String(sample[0]).trim())) {
-        colCall = 0;
-        colName = 1;
-        colRa = 2;
-        if (sample.length >= 4 && /^[0-9xX]{1,2}$/.test(String(sample[3]).trim())) {
-          colDigit = 3;
-        }
-      } else {
-        colName = 0;
-        colRa = 1;
-        if (sample.length >= 3 && /^[0-9xX]{1,2}$/.test(String(sample[2]).trim())) {
-          colDigit = 2;
-        }
-      }
-    }
-
-    const extracted = [];
-    for (let i = startRow; i < rows.length; i++) {
-      const row = rows[i] || [];
-      const rawName = String(row[colName] ?? '').trim();
-      let rawRa = String(row[colRa] ?? '').trim();
-      if (!rawName || !rawRa) continue;
-
-      // Remove apenas espaços e pontos internos do número base, preservando hífen se já vier junto
-      rawRa = rawRa.replace(/\./g, '').replace(/\s+/g, '');
-
-      // Lê o dígito verificador da coluna separada (ex: "5" ou "X" ou "0")
-      let digit = '';
-      if (colDigit !== -1 && row[colDigit] != null) {
-        digit = String(row[colDigit]).trim().toUpperCase().replace(/[^0-9X]/g, '');
-      }
-
-      // Concatena RA + Dígito se ainda não tiver hífen
-      let fullRa = rawRa;
-      if (digit && !rawRa.includes('-')) {
-        fullRa = `${rawRa}-${digit}`;
-      }
-
-      const uf = (colUf !== -1 && row[colUf]) ? String(row[colUf]).trim().toUpperCase() : '';
-      if (uf && uf !== 'SP' && !fullRa.includes('/')) {
-        fullRa = `${fullRa}/${uf}`;
-      }
-
-      const callNum = (colCall !== -1 && row[colCall]) ? parseInt(String(row[colCall]).replace(/\D/g, ''), 10) : (extracted.length + 1);
-
-      extracted.push({
-        callNum: Number.isFinite(callNum) ? callNum : (extracted.length + 1),
-        name: rawName.toUpperCase(),
-        ra: fullRa
-      });
-    }
-
-    return extracted;
-  }
-
-  function parseCsvTextToMatrix(text) {
-    const cleanText = String(text || '').replace(/^\uFEFF/, '');
-    const firstLine = cleanText.split(/\r?\n/)[0] || '';
-    const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
-
-    return cleanText
-      .split(/\r?\n/)
-      .filter(line => line.trim().length > 0)
-      .map(line => {
-        const result = [];
-        let cur = '';
-        let inQuotes = false;
-        for (let i = 0; i < line.length; i++) {
-          const ch = line[i];
-          if (ch === '"') {
-            inQuotes = !inQuotes;
-          } else if (ch === sep && !inQuotes) {
-            result.push(cur.trim());
-            cur = '';
-          } else {
-            cur += ch;
-          }
-        }
-        result.push(cur.trim());
-        return result;
-      });
-  }
-
-  // Intercepta qualquer clique no botão "Importar Alunos (XLSX/CSV)"
-  document.addEventListener('click', function (e) {
-    const btn = e.target?.closest('button, label, a');
-    if (!btn) return;
-    const txt = (btn.textContent || '').toLowerCase();
-    if (!txt.includes('importar alunos')) return;
-
-    e.preventDefault();
-    e.stopImmediatePropagation();
-
-    const school = typeof getSchool === 'function' ? getSchool() : (window.appState?.schools?.[0] || null);
-    if (!school || !Array.isArray(school.classes) || !school.classes.length) {
-      alert('Cadastre e selecione uma turma antes de importar alunos.');
-      return;
-    }
-
-    const scope = btn.closest('div[style], section, .floating-window') || document;
-    const classSel = Array.from(scope.querySelectorAll('select')).find(s => s.offsetParent !== null) || document.getElementById('studentsClassSelect');
-    const selectedClassId = classSel?.value || school.classes[0].id;
-    const cls = school.classes.find(c => String(c.id) === String(selectedClassId)) || school.classes[0];
-
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.csv,.xlsx,.xls';
-    input.onchange = function (ev) {
-      const file = ev.target?.files?.[0];
-      if (!file) return;
-
-      const processMatrix = (matrix) => {
-        const imported = extractStudentRowsFromMatrix(matrix);
-        if (!imported.length) {
-          alert('Nenhum aluno encontrado na planilha. Verifique se há colunas "Nome" e "RA" (e "Dígito", se separado).');
-          return;
-        }
-
-        if (!Array.isArray(cls.students)) cls.students = [];
-
-        let replaceExisting = false;
-        if (cls.students.length > 0) {
-          replaceExisting = confirm(
-            `Foram encontrados ${imported.length} aluno(s) com RA + Dígito (ex: ${imported[0].name} • RA: ${imported[0].ra}).\n\n` +
-            `Clique em OK para SUBSTITUIR a lista atual da turma "${cls.name}" (corrigindo os RAs sem dígito)\n` +
-            `ou em CANCELAR para apenas atualizar/adicionar aos existentes.`
-          );
-        }
-
-        if (replaceExisting) {
-          // Preserva fotos já cadastradas comparando pelo nome ou início do RA
-          const oldStudents = cls.students.slice();
-          cls.students = imported.map((item, idx) => {
-            const baseRa = item.ra.split('-')[0];
-            const prev = oldStudents.find(o => String(o.ra || '').startsWith(baseRa) || (o.name || '').toUpperCase() === item.name);
-            return {
-              id: prev?.id || ('stu_' + Date.now() + '_' + idx),
-              callNum: item.callNum || (idx + 1),
-              name: item.name,
-              ra: item.ra,
-              photoUrl: prev?.photoUrl || ''
-            };
-          });
-        } else {
-          imported.forEach((item, idx) => {
-            const baseRa = item.ra.split('-')[0];
-            const existing = cls.students.find(o => String(o.ra || '').startsWith(baseRa) || (o.name || '').toUpperCase() === item.name);
-            if (existing) {
-              existing.ra = item.ra;
-              existing.name = item.name;
-            } else {
-              cls.students.push({
-                id: 'stu_' + Date.now() + '_' + idx,
-                callNum: item.callNum || (cls.students.length + 1),
-                name: item.name,
-                ra: item.ra
-              });
-            }
-          });
-        }
-
-        if (typeof window.saveAppState === 'function') window.saveAppState();
-        if (typeof window.renderClassesView === 'function') window.renderClassesView();
-        if (typeof window.renderCardsView === 'function') window.renderCardsView();
-        if (typeof window.syncHomeDashboardCards === 'function') window.syncHomeDashboardCards();
-
-        alert(`Importação concluída! ${imported.length} aluno(s) carregado(s) com RA e dígito na turma "${cls.name}".`);
-      };
-
-      const isCsv = file.name.toLowerCase().endsWith('.csv');
-      if (isCsv) {
-        const reader = new FileReader();
-        reader.onload = (rEv) => processMatrix(parseCsvTextToMatrix(rEv.target.result));
-        reader.readAsText(file, 'UTF-8');
-      } else if (typeof XLSX !== 'undefined') {
-        const reader = new FileReader();
-        reader.onload = (rEv) => {
-          const wb = XLSX.read(new Uint8Array(rEv.target.result), { type: 'array' });
-          const sheet = wb.Sheets[wb.SheetNames[0]];
-          const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
-          processMatrix(matrix);
-        };
-        reader.readAsArrayBuffer(file);
-      } else {
-        alert('Biblioteca XLSX não carregada. Salve a planilha como CSV (separado por ponto e vírgula) e importe novamente.');
-      }
-    };
-    input.click();
-  }, true);
-})();
