@@ -994,3 +994,251 @@
   if (document.body) mountBackupBar();
   else document.addEventListener('DOMContentLoaded', mountBackupBar);
 })();
+// ==========================================================================
+// IMPORTADOR INTELIGENTE DE ALUNOS (CSV / XLSX • SED-SP: RA + DÍGITO + UF)
+// ==========================================================================
+
+(function enhanceStudentCsvXlsxImporter() {
+  if (window.__sigeStudentImporterPatched) return;
+  window.__sigeStudentImporterPatched = true;
+
+  function normalizeHeader(h) {
+    return String(h || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function extractStudentRowsFromMatrix(rows) {
+    if (!Array.isArray(rows) || !rows.length) return [];
+
+    // Localiza a linha de cabeçalho (que contém "nome" e "ra")
+    let headerIdx = -1;
+    let colCall = -1;
+    let colName = -1;
+    let colRa = -1;
+    let colDigit = -1;
+    let colUf = -1;
+
+    for (let r = 0; r < Math.min(rows.length, 15); r++) {
+      const row = rows[r] || [];
+      const normRow = row.map(normalizeHeader);
+      const foundName = normRow.findIndex(c => c === 'nome' || c.includes('nome do aluno') || c.includes('estudante'));
+      const foundRa = normRow.findIndex(c => c === 'ra' || c === 'registro do aluno' || (c.includes('ra') && !c.includes('dig') && !c.includes('data') && !c.includes('hora')));
+
+      if (foundName !== -1 && foundRa !== -1) {
+        headerIdx = r;
+        colName = foundName;
+        colRa = foundRa;
+        colCall = normRow.findIndex(c => c === 'n' || c === 'no' || c === 'numero' || c.includes('chamada'));
+        colDigit = normRow.findIndex((c, idx) => idx !== colRa && (c.includes('dig') || c === 'dv' || c === 'd'));
+        colUf = normRow.findIndex(c => c === 'uf' || c === 'estado');
+
+        // Fallback SED-SP: se não achou nome explícito "Dígito", mas a coluna imediatamente após o RA
+        // tiver cabeçalho vazio ou curto e valores de 1 caractere nos dados, assume como Dígito
+        if (colDigit === -1 && colRa + 1 < row.length) {
+          const nextHeader = normRow[colRa + 1];
+          const sampleNext = String(rows[r + 1]?.[colRa + 1] || '').trim();
+          if ((!nextHeader || nextHeader.length <= 4) && /^[0-9xX]{1,2}$/.test(sampleNext)) {
+            colDigit = colRa + 1;
+          }
+        }
+        break;
+      }
+    }
+
+    // Caso o arquivo não tenha cabeçalho explícito, tenta deduzir pelas colunas
+    const startRow = headerIdx !== -1 ? headerIdx + 1 : 0;
+    if (headerIdx === -1) {
+      const sample = rows[0] || [];
+      if (sample.length >= 3 && /^\d+$/.test(String(sample[0]).trim())) {
+        colCall = 0;
+        colName = 1;
+        colRa = 2;
+        if (sample.length >= 4 && /^[0-9xX]{1,2}$/.test(String(sample[3]).trim())) {
+          colDigit = 3;
+        }
+      } else {
+        colName = 0;
+        colRa = 1;
+        if (sample.length >= 3 && /^[0-9xX]{1,2}$/.test(String(sample[2]).trim())) {
+          colDigit = 2;
+        }
+      }
+    }
+
+    const extracted = [];
+    for (let i = startRow; i < rows.length; i++) {
+      const row = rows[i] || [];
+      const rawName = String(row[colName] ?? '').trim();
+      let rawRa = String(row[colRa] ?? '').trim();
+      if (!rawName || !rawRa) continue;
+
+      // Remove apenas espaços e pontos internos do número base, preservando hífen se já vier junto
+      rawRa = rawRa.replace(/\./g, '').replace(/\s+/g, '');
+
+      // Lê o dígito verificador da coluna separada (ex: "5" ou "X" ou "0")
+      let digit = '';
+      if (colDigit !== -1 && row[colDigit] != null) {
+        digit = String(row[colDigit]).trim().toUpperCase().replace(/[^0-9X]/g, '');
+      }
+
+      // Concatena RA + Dígito se ainda não tiver hífen
+      let fullRa = rawRa;
+      if (digit && !rawRa.includes('-')) {
+        fullRa = `${rawRa}-${digit}`;
+      }
+
+      const uf = (colUf !== -1 && row[colUf]) ? String(row[colUf]).trim().toUpperCase() : '';
+      if (uf && uf !== 'SP' && !fullRa.includes('/')) {
+        fullRa = `${fullRa}/${uf}`;
+      }
+
+      const callNum = (colCall !== -1 && row[colCall]) ? parseInt(String(row[colCall]).replace(/\D/g, ''), 10) : (extracted.length + 1);
+
+      extracted.push({
+        callNum: Number.isFinite(callNum) ? callNum : (extracted.length + 1),
+        name: rawName.toUpperCase(),
+        ra: fullRa
+      });
+    }
+
+    return extracted;
+  }
+
+  function parseCsvTextToMatrix(text) {
+    const cleanText = String(text || '').replace(/^\uFEFF/, '');
+    const firstLine = cleanText.split(/\r?\n/)[0] || '';
+    const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+
+    return cleanText
+      .split(/\r?\n/)
+      .filter(line => line.trim().length > 0)
+      .map(line => {
+        const result = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === sep && !inQuotes) {
+            result.push(cur.trim());
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        result.push(cur.trim());
+        return result;
+      });
+  }
+
+  // Intercepta qualquer clique no botão "Importar Alunos (XLSX/CSV)"
+  document.addEventListener('click', function (e) {
+    const btn = e.target?.closest('button, label, a');
+    if (!btn) return;
+    const txt = (btn.textContent || '').toLowerCase();
+    if (!txt.includes('importar alunos')) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    const school = typeof getSchool === 'function' ? getSchool() : (window.appState?.schools?.[0] || null);
+    if (!school || !Array.isArray(school.classes) || !school.classes.length) {
+      alert('Cadastre e selecione uma turma antes de importar alunos.');
+      return;
+    }
+
+    const scope = btn.closest('div[style], section, .floating-window') || document;
+    const classSel = Array.from(scope.querySelectorAll('select')).find(s => s.offsetParent !== null) || document.getElementById('studentsClassSelect');
+    const selectedClassId = classSel?.value || school.classes[0].id;
+    const cls = school.classes.find(c => String(c.id) === String(selectedClassId)) || school.classes[0];
+
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,.xlsx,.xls';
+    input.onchange = function (ev) {
+      const file = ev.target?.files?.[0];
+      if (!file) return;
+
+      const processMatrix = (matrix) => {
+        const imported = extractStudentRowsFromMatrix(matrix);
+        if (!imported.length) {
+          alert('Nenhum aluno encontrado na planilha. Verifique se há colunas "Nome" e "RA" (e "Dígito", se separado).');
+          return;
+        }
+
+        if (!Array.isArray(cls.students)) cls.students = [];
+
+        let replaceExisting = false;
+        if (cls.students.length > 0) {
+          replaceExisting = confirm(
+            `Foram encontrados ${imported.length} aluno(s) com RA + Dígito (ex: ${imported[0].name} • RA: ${imported[0].ra}).\n\n` +
+            `Clique em OK para SUBSTITUIR a lista atual da turma "${cls.name}" (corrigindo os RAs sem dígito)\n` +
+            `ou em CANCELAR para apenas atualizar/adicionar aos existentes.`
+          );
+        }
+
+        if (replaceExisting) {
+          // Preserva fotos já cadastradas comparando pelo nome ou início do RA
+          const oldStudents = cls.students.slice();
+          cls.students = imported.map((item, idx) => {
+            const baseRa = item.ra.split('-')[0];
+            const prev = oldStudents.find(o => String(o.ra || '').startsWith(baseRa) || (o.name || '').toUpperCase() === item.name);
+            return {
+              id: prev?.id || ('stu_' + Date.now() + '_' + idx),
+              callNum: item.callNum || (idx + 1),
+              name: item.name,
+              ra: item.ra,
+              photoUrl: prev?.photoUrl || ''
+            };
+          });
+        } else {
+          imported.forEach((item, idx) => {
+            const baseRa = item.ra.split('-')[0];
+            const existing = cls.students.find(o => String(o.ra || '').startsWith(baseRa) || (o.name || '').toUpperCase() === item.name);
+            if (existing) {
+              existing.ra = item.ra;
+              existing.name = item.name;
+            } else {
+              cls.students.push({
+                id: 'stu_' + Date.now() + '_' + idx,
+                callNum: item.callNum || (cls.students.length + 1),
+                name: item.name,
+                ra: item.ra
+              });
+            }
+          });
+        }
+
+        if (typeof window.saveAppState === 'function') window.saveAppState();
+        if (typeof window.renderClassesView === 'function') window.renderClassesView();
+        if (typeof window.renderCardsView === 'function') window.renderCardsView();
+        if (typeof window.syncHomeDashboardCards === 'function') window.syncHomeDashboardCards();
+
+        alert(`Importação concluída! ${imported.length} aluno(s) carregado(s) com RA e dígito na turma "${cls.name}".`);
+      };
+
+      const isCsv = file.name.toLowerCase().endsWith('.csv');
+      if (isCsv) {
+        const reader = new FileReader();
+        reader.onload = (rEv) => processMatrix(parseCsvTextToMatrix(rEv.target.result));
+        reader.readAsText(file, 'UTF-8');
+      } else if (typeof XLSX !== 'undefined') {
+        const reader = new FileReader();
+        reader.onload = (rEv) => {
+          const wb = XLSX.read(new Uint8Array(rEv.target.result), { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          processMatrix(matrix);
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        alert('Biblioteca XLSX não carregada. Salve a planilha como CSV (separado por ponto e vírgula) e importe novamente.');
+      }
+    };
+    input.click();
+  }, true);
+})();
