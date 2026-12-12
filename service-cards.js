@@ -1,13 +1,13 @@
 // ==========================================================================
-// SIGE-TECH v56 • CARTEIRINHAS CR-80 (85,6mm x 54mm) • QR SOMENTE RA
-// + JANELAS FLUTUANTES + IMPORTADOR RA/DÍGITO + BACKUP LOCAL
+// SIGE-TECH v53 • MÓDULO BLINDADO DE CARTEIRINHAS CR-80, JANELAS ATIVAS,
+// CONTROLE EM SALA E IMPORTAÇÃO SED-SP (RA + DÍGITO + E-MAILS OFICIAIS)
 // ==========================================================================
 
 (function () {
   'use strict';
 
   // ------------------------------------------------------------------------
-  // 1. PERSISTÊNCIA E RECUPERAÇÃO SEGURA DE ESTADO
+  // 1. PERSISTÊNCIA E RECUPERAÇÃO DE ESTADO (COMPATÍVEL COM INDEX v53)
   // ------------------------------------------------------------------------
   const SAFE_STORAGE_KEY = 'sigetech_state_v53';
   const BACKUP_STORAGE_KEY = 'sigetech_state_v53_safe_mirror';
@@ -93,65 +93,217 @@
       .replace(/'/g, '&#39;');
   };
 
-  // ------------------------------------------------------------------------
-  // 2. LOGOTIPOS E BRASÃO EM DATA-URI (IMUNES A CONFLITO DE CSS)
-  // ------------------------------------------------------------------------
-  const SP_CREST_DATA_URI = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-      <polygon points="32,2 34.5,9 42,9 36,13.5 38,20.5 32,16 26,20.5 28,13.5 22,9 29.5,9" fill="#facc15"/>
-      <path d="M16,22 C9,30 9,44 18,52" stroke="#22c55e" stroke-width="3.8" fill="none" stroke-linecap="round"/>
-      <path d="M48,22 C55,30 55,44 46,52" stroke="#22c55e" stroke-width="3.8" fill="none" stroke-linecap="round"/>
-      <path d="M20,20 H44 V36 C44,45 32,51 32,51 C32,51 20,45 20,36 Z" fill="#dc2626" stroke="#ffffff" stroke-width="1.8"/>
-      <line x1="32" y1="20" x2="32" y2="50" stroke="#ffffff" stroke-width="1.2" opacity="0.65"/>
-      <text x="26" y="37" fill="#ffffff" font-family="Arial,sans-serif" font-weight="900" font-size="11" text-anchor="middle">S</text>
-      <text x="38" y="37" fill="#ffffff" font-family="Arial,sans-serif" font-weight="900" font-size="11" text-anchor="middle">P</text>
-      <path d="M13,51 Q32,58 51,51 L49,56 Q32,62 15,56 Z" fill="#dc2626" stroke="#facc15" stroke-width="0.9"/>
-    </svg>
-  `);
+  // Garante dígito verificador separado por traço (ex: 11481687-7)
+  function formatStudentRaWithDash(st) {
+    if (!st) return '-';
+    let raw = String(st.ra || '').trim().replace(/\./g, '').replace(/\s+/g, '');
+    const explicitDigit = String(st.digit || st.digito || st.dv || '').trim().toUpperCase();
+    const explicitUf = String(st.uf || '').trim().toUpperCase();
 
-  const SEDUC_SP_FLAG_DATA_URI = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 22" width="36" height="22">
-      <path d="M1 3 H15 L21 11 L15 19 H1 L6 11 Z" fill="#ffffff"/>
-      <path d="M18 3 H35 V19 H18 L24 11 Z" fill="#dc2626"/>
-    </svg>
-  `);
+    if (!raw) return '-';
 
-  const SALA_FUTURO_ICON_DATA_URI = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 22" width="24" height="22">
-      <circle cx="7" cy="4" r="2.3" fill="#f97316"/>
-      <path d="M3 9 L7 7 L11 9 M7 7 V14 L4 20 M7 14 L10 20" stroke="#f97316" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-      <circle cx="17" cy="4" r="2.3" fill="#ef4444"/>
-      <path d="M13 9 L17 7 L21 9 M17 7 V14 L14 20 M17 14 L20 20" stroke="#ef4444" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-    </svg>
-  `);
+    let ufSuffix = '';
+    if (raw.includes('/')) {
+      const parts = raw.split('/');
+      raw = parts[0].trim();
+      const ufPart = parts[1].trim().toUpperCase();
+      if (ufPart && ufPart !== 'SP') ufSuffix = `/${ufPart}`;
+    } else if (explicitUf && explicitUf !== 'SP') {
+      ufSuffix = `/${explicitUf}`;
+    }
 
-  function getInstitutionalFooterLogosHtml() {
-    return `
-      <div style="display:flex;align-items:center;gap:5px;" title="Secretaria da Educação - Governo do Estado de São Paulo">
-        <div style="text-align:right;line-height:1.05;color:#ffffff;font-size:6.8px;font-weight:700;letter-spacing:0.15px;">
-          SECRETARIA<br/>DA EDUCAÇÃO
-        </div>
-        <img src="${SEDUC_SP_FLAG_DATA_URI}" alt="SP" style="width:25px !important;height:16px !important;display:block !important;flex-shrink:0 !important;" />
-        <div style="line-height:1.02;color:#ffffff;">
-          <div style="font-size:8.5px;font-weight:900;letter-spacing:0.25px;">SÃO PAULO</div>
-          <div style="font-size:5.5px;color:#e2e8f0;font-weight:700;letter-spacing:0.15px;">GOVERNO DO ESTADO</div>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;gap:5px;">
-        <div style="display:flex;align-items:center;gap:4px;" title="Sala do Futuro">
-          <img src="${SALA_FUTURO_ICON_DATA_URI}" alt="Sala do Futuro" style="width:17px !important;height:15px !important;display:block !important;flex-shrink:0 !important;" />
-          <div style="line-height:1.02;color:#ffffff;font-size:7.2px;font-weight:800;">
-            SALA DO<br/>FUTURO
-          </div>
-        </div>
-        <span style="color:rgba(255,255,255,0.35);font-size:11px;">|</span>
-        <span style="color:#ffffff;font-size:7.8px;font-weight:700;letter-spacing:0.3px;">SIGE-TECH</span>
-      </div>
-    `;
+    if (raw.includes('-')) return `${raw}${ufSuffix}`;
+    if (explicitDigit) return `${raw}-${explicitDigit}${ufSuffix}`;
+    if (/^\d{8,12}[0-9X]$/i.test(raw)) {
+      return `${raw.slice(0, -1)}-${raw.slice(-1).toUpperCase()}${ufSuffix}`;
+    }
+    return `${raw}${ufSuffix}`;
+  }
+
+  // Extrai e-mails institucionais do aluno vindos do CSV/XLSX
+  function getStudentOfficialEmails(st) {
+    if (!st) return [];
+    const list = [];
+    const pushClean = (val) => {
+      if (!val) return;
+      String(val)
+        .split(/[;,\s]+/)
+        .map(x => x.trim().toLowerCase())
+        .filter(x => x.includes('@') && x.includes('.'))
+        .forEach(mail => {
+          if (!list.includes(mail)) list.push(mail);
+        });
+    };
+
+    if (Array.isArray(st.emails)) st.emails.forEach(pushClean);
+    pushClean(st.email);
+    pushClean(st.emailGoogle);
+    pushClean(st.emailMicrosoft);
+    pushClean(st.officialEmail);
+    return list.slice(0, 2);
   }
 
   // ------------------------------------------------------------------------
-  // 3. CSS EXCLUSIVO DA CARTEIRINHA (PADRÃO CR-80: 85,6mm x 54mm)
+  // 2. RESOLUÇÃO DE JANELA FLUTUANTE ("Janela Ativa") E CLASSIFICAÇÃO
+  // ------------------------------------------------------------------------
+  function classifyWindowElement(winEl) {
+    if (!winEl) return 'unknown';
+    const headerEl = winEl.firstElementChild || winEl;
+    const headerTxt = (headerEl.textContent || '').toLowerCase();
+    const fullTxt = (winEl.textContent || '').toLowerCase();
+
+    if (headerTxt.includes('turmas & alunos') || fullTxt.includes('turmas da unidade escolar')) {
+      return 'turmas';
+    }
+    if (headerTxt.includes('controle em sala')) {
+      return 'controle';
+    }
+    if (headerTxt.includes('inventário') || headerTxt.includes('inventario')) {
+      return 'inventario';
+    }
+    if (headerTxt.includes('carteirinha') || fullTxt.includes('imprimir todas') || winEl.querySelector('#cardsClassSelect, #cardsPreviewContainer')) {
+      return 'carteirinhas';
+    }
+    return 'unknown';
+  }
+
+  function findTopActiveFloatingWindow() {
+    const badges = Array.from(document.querySelectorAll('span, div, small, badge')).filter(el => {
+      if (el.offsetParent === null || el.children.length > 0) return false;
+      return el.textContent.trim() === 'Janela Ativa';
+    });
+
+    if (!badges.length) return null;
+
+    const windows = badges.map(badge => {
+      let node = badge.parentElement;
+      while (node && node !== document.body) {
+        if (node.querySelector('select, input, table, #cardsPreviewContainer, #sigeCardsDynamicContainer')) {
+          return node;
+        }
+        node = node.parentElement;
+      }
+      return badge.parentElement?.parentElement || null;
+    }).filter(Boolean);
+
+    if (!windows.length) return null;
+
+    windows.sort((a, b) => {
+      const zA = parseInt(window.getComputedStyle(a).zIndex, 10) || 1;
+      const zB = parseInt(window.getComputedStyle(b).zIndex, 10) || 1;
+      return zB - zA;
+    });
+
+    const topWin = windows[0];
+    topWin.dataset.sigeWinType = classifyWindowElement(topWin);
+    return topWin;
+  }
+
+  const nativeGetElementById = Document.prototype.getElementById;
+  Document.prototype.getElementById = function (id) {
+    if (!id) return null;
+    const activeWin = findTopActiveFloatingWindow();
+    if (activeWin) {
+      const safeId = String(id).replace(/([^\w-])/g, '\\$1');
+      const matchInside = activeWin.querySelector('#' + safeId);
+      if (matchInside) return matchInside;
+    }
+    return nativeGetElementById.call(this, id);
+  };
+
+  // ------------------------------------------------------------------------
+  // 3. SINCRONIZAÇÃO DE "CONTROLE EM SALA"
+  // ------------------------------------------------------------------------
+  window.syncClassroomControlWindow = function (scopeEl) {
+    const scope = scopeEl || findTopActiveFloatingWindow() || document;
+    const school = getActiveSchoolSafe();
+    if (!school) return;
+
+    const classes = Array.isArray(school.classes) ? school.classes : [];
+    const defaultSlots = [
+      { id: 'slot_1', label: '1ª Aula (07h00 - 07h50)' },
+      { id: 'slot_2', label: '2ª Aula (07h50 - 08h40)' },
+      { id: 'slot_3', label: '3ª Aula (08h40 - 09h30)' },
+      { id: 'slot_4', label: '4ª Aula (09h50 - 10h40)' },
+      { id: 'slot_5', label: '5ª Aula (10h40 - 11h30)' },
+      { id: 'slot_6', label: '6ª Aula (11h30 - 12h20)' }
+    ];
+    const slots = (Array.isArray(school.scheduleSlots) && school.scheduleSlots.length)
+      ? school.scheduleSlots
+      : defaultSlots;
+
+    const selects = Array.from(scope.querySelectorAll('select')).filter(el => el.offsetParent !== null);
+    let classSelect = null;
+    let slotSelect = null;
+    let studentSelect = null;
+
+    selects.forEach(sel => {
+      const wrapperText = (sel.parentElement?.textContent || '').toLowerCase();
+      const idName = (sel.id + ' ' + sel.name).toLowerCase();
+      if (wrapperText.includes('turma') || idName.includes('class') || idName.includes('turma')) {
+        classSelect = sel;
+      } else if (wrapperText.includes('aula') || idName.includes('slot') || idName.includes('aula')) {
+        slotSelect = sel;
+      } else if (wrapperText.includes('aluno') || idName.includes('student') || idName.includes('aluno')) {
+        studentSelect = sel;
+      }
+    });
+
+    if (classSelect) {
+      const prevClass = classSelect.value;
+      const optionsHtml = classes.length
+        ? classes.map(c => `<option value="${c.id}">${esc(c.name)} (${esc(c.period || 'Manhã')} • ${(c.students || []).length} alunos)</option>`).join('')
+        : '<option value="">Nenhuma turma cadastrada</option>';
+
+      if (classSelect.innerHTML !== optionsHtml) classSelect.innerHTML = optionsHtml;
+      if (prevClass && classes.some(c => String(c.id) === String(prevClass))) {
+        classSelect.value = prevClass;
+      } else if (classes.length) {
+        classSelect.value = classes[0].id;
+      }
+    }
+
+    if (slotSelect) {
+      const prevSlot = slotSelect.value;
+      const slotHtml = slots.map(sl => `<option value="${sl.id || sl.label}">${esc(sl.label || sl.name)}</option>`).join('');
+      if (slotSelect.innerHTML !== slotHtml) slotSelect.innerHTML = slotHtml;
+      if (prevSlot) slotSelect.value = prevSlot;
+    }
+
+    if (studentSelect && classSelect) {
+      const selectedCls = classes.find(c => String(c.id) === String(classSelect.value)) || classes[0];
+      const students = Array.isArray(selectedCls?.students) ? selectedCls.students : [];
+      const prevSt = studentSelect.value;
+      const stHtml = '<option value="">-- Selecione o Aluno (opcional) --</option>' +
+        students.map((st, idx) => `<option value="${st.id}">${st.callNum || idx + 1} - ${esc(st.name)} (RA: ${esc(formatStudentRaWithDash(st))})</option>`).join('');
+
+      if (studentSelect.innerHTML !== stHtml) studentSelect.innerHTML = stHtml;
+      if (prevSt && students.some(st => String(st.id) === String(prevSt))) {
+        studentSelect.value = prevSt;
+      }
+
+      if (!classSelect.dataset.sigeLoanClassBound) {
+        classSelect.dataset.sigeLoanClassBound = '1';
+        classSelect.addEventListener('change', () => window.syncClassroomControlWindow(scope));
+      }
+    }
+
+    const dateInput = Array.from(scope.querySelectorAll('input[type="date"]')).find(el => el.offsetParent !== null);
+    if (dateInput && !dateInput.value) {
+      dateInput.value = new Date().toISOString().slice(0, 10);
+    }
+
+    const profInput = Array.from(scope.querySelectorAll('input[type="text"], input:not([type])')).find(el => {
+      if (el.offsetParent === null) return false;
+      return (el.parentElement?.textContent || '').toLowerCase().includes('professor');
+    });
+    if (profInput && !profInput.value && window.appState?.currentSession?.name) {
+      profInput.value = window.appState.currentSession.name;
+    }
+  };
+
+  // ------------------------------------------------------------------------
+  // 4. ESTILOS E LOGOS OFICIAIS (CONFORME IMAGEM DE REFERÊNCIA)
   // ------------------------------------------------------------------------
   function injectStudentCardStyles() {
     const old = document.getElementById('sige-student-card-styles');
@@ -160,46 +312,66 @@
     const style = document.createElement('style');
     style.id = 'sige-student-card-styles';
     style.textContent = `
+      /* BLOQUEIO VISUAL ABSOLUTO DE CARTEIRINHAS DENTRO DE TURMAS & ALUNOS */
+      [data-sige-win-type="turmas"] #sigeCardsDynamicContainer,
+      [data-sige-win-type="turmas"] #cardsPreviewContainer,
+      [data-sige-win-type="turmas"] .cards-pair-list,
+      [data-sige-win-type="turmas"] .student-id-card {
+        display: none !important;
+      }
+
+      #sigeCardsDynamicContainer {
+        width: 100% !important;
+        overflow-x: auto !important;
+      }
       .cards-pair-list {
         display: flex !important;
         flex-direction: column !important;
-        gap: 28px !important;
-        margin-top: 18px !important;
+        gap: 24px !important;
+        margin-top: 16px !important;
         width: 100% !important;
       }
+      /* Frente e Verso SEMPRE lado a lado ao abrir Carteirinhas */
       .card-sheet-row {
         display: flex !important;
-        flex-wrap: wrap !important;
-        gap: 26px !important;
-        align-items: flex-start !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        gap: 18px !important;
+        align-items: stretch !important;
         justify-content: flex-start !important;
+        width: 100% !important;
       }
       .card-side-column {
         display: flex !important;
         flex-direction: column !important;
         align-items: center !important;
-        gap: 10px !important;
+        gap: 8px !important;
+        flex: 1 1 380px !important;
+        max-width: 432px !important;
+        min-width: 350px !important;
       }
       .card-side-caption {
         text-align: center !important;
         line-height: 1.25 !important;
       }
       .card-side-caption-title {
-        font-size: 14px !important;
+        font-size: 13px !important;
         font-weight: 800 !important;
         color: #06223b !important;
         letter-spacing: 0.4px !important;
         text-transform: uppercase !important;
       }
       .card-side-caption-sub {
-        font-size: 11.5px !important;
+        font-size: 11px !important;
         font-weight: 500 !important;
         color: #475569 !important;
       }
 
-      /* Cartão CR-80 Horizontal: 85,6mm x 54mm (proporção 1.585:1) */
+      /* Cartão padrão CR-80 Horizontal: 85,6mm x 54mm */
+      #sigeCardsDynamicContainer .student-id-card,
       .cards-pair-list .student-id-card {
-        width: 428px !important;
+        width: 100% !important;
+        max-width: 428px !important;
         height: 270px !important;
         min-height: 270px !important;
         max-height: 270px !important;
@@ -219,7 +391,7 @@
 
       .cards-pair-list .student-id-header {
         background: #06223b !important;
-        padding: 8px 12px !important;
+        padding: 7px 11px !important;
         display: flex !important;
         justify-content: space-between !important;
         align-items: center !important;
@@ -235,23 +407,25 @@
         flex: 1 !important;
       }
       .cards-pair-list .student-school-crest {
-        width: 36px !important;
-        height: 36px !important;
+        width: 40px !important;
+        height: 40px !important;
         object-fit: contain !important;
         flex-shrink: 0 !important;
-        display: block !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
       }
       .cards-pair-list .student-id-school {
         color: #facc15 !important;
         font-weight: 800 !important;
-        font-size: 12.5px !important;
+        font-size: 11.8px !important;
         letter-spacing: 0.2px !important;
         text-transform: uppercase !important;
         line-height: 1.15 !important;
       }
       .cards-pair-list .student-id-sub {
         color: #e2e8f0 !important;
-        font-size: 9.5px !important;
+        font-size: 9px !important;
         margin-top: 2px !important;
         font-weight: 500 !important;
       }
@@ -266,8 +440,8 @@
         color: #ffffff !important;
         border: 1px solid #64748b !important;
         border-radius: 5px !important;
-        padding: 3px 7px !important;
-        font-size: 10px !important;
+        padding: 3px 6px !important;
+        font-size: 9.5px !important;
         font-weight: 600 !important;
         cursor: pointer !important;
       }
@@ -276,8 +450,8 @@
         color: #fecaca !important;
         border: 1px solid #ef4444 !important;
         border-radius: 5px !important;
-        padding: 3px 7px !important;
-        font-size: 10px !important;
+        padding: 3px 6px !important;
+        font-size: 9.5px !important;
         font-weight: 600 !important;
         cursor: pointer !important;
       }
@@ -286,24 +460,24 @@
         color: #ffffff !important;
         border: 1px solid #15803d !important;
         border-radius: 5px !important;
-        padding: 3px 8px !important;
-        font-size: 10px !important;
+        padding: 3px 7px !important;
+        font-size: 9.5px !important;
         font-weight: 600 !important;
         cursor: pointer !important;
       }
 
       .cards-pair-list .student-id-body {
-        padding: 10px 13px !important;
+        padding: 8px 12px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
-        gap: 12px !important;
+        gap: 10px !important;
         flex: 1 !important;
         min-height: 0 !important;
       }
       .cards-pair-list .student-photo-box {
-        width: 82px !important;
-        height: 108px !important;
+        width: 78px !important;
+        height: 104px !important;
         border-radius: 7px !important;
         background: #06223b !important;
         border: 1.5px solid #7dd3fc !important;
@@ -313,7 +487,7 @@
         align-items: center !important;
         justify-content: center !important;
         color: #bae6fd !important;
-        font-size: 10.5px !important;
+        font-size: 10px !important;
         text-align: center !important;
         cursor: pointer !important;
         position: relative !important;
@@ -376,37 +550,50 @@
       .cards-pair-list .student-name-title {
         color: #ffffff !important;
         font-weight: 800 !important;
-        font-size: 13.5px !important;
-        line-height: 1.2 !important;
+        font-size: 12.8px !important;
+        line-height: 1.18 !important;
         text-transform: uppercase !important;
-        margin-bottom: 6px !important;
+        margin-bottom: 4px !important;
         word-break: break-word !important;
       }
       .cards-pair-list .student-meta-line {
         color: #f1f5f9 !important;
-        font-size: 12px !important;
-        line-height: 1.4 !important;
+        font-size: 11.2px !important;
+        line-height: 1.32 !important;
       }
       .cards-pair-list .student-meta-line strong {
+        color: #fde047 !important;
+        font-weight: 700 !important;
+      }
+      .cards-pair-list .student-email-line {
+        color: #bae6fd !important;
+        font-size: 9.4px !important;
+        line-height: 1.25 !important;
+        margin-top: 2px !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      .cards-pair-list .student-email-line strong {
         color: #fde047 !important;
         font-weight: 700 !important;
       }
 
       .cards-pair-list .student-qr-box {
         background: #ffffff !important;
-        padding: 6px !important;
+        padding: 5px !important;
         border-radius: 7px !important;
         border: 1.5px solid #bae6fd !important;
-        width: 90px !important;
-        height: 90px !important;
+        width: 84px !important;
+        height: 84px !important;
         flex-shrink: 0 !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
       }
       .cards-pair-list .student-qr-box img {
-        width: 78px !important;
-        height: 78px !important;
+        width: 74px !important;
+        height: 74px !important;
         display: block !important;
       }
 
@@ -423,10 +610,10 @@
         padding-left: 16px !important;
         color: #f8fafc !important;
         font-size: 11px !important;
-        line-height: 1.4 !important;
+        line-height: 1.38 !important;
       }
       .cards-pair-list .student-rules-list li {
-        margin-bottom: 4.5px !important;
+        margin-bottom: 4px !important;
       }
       .cards-pair-list .student-rules-list strong {
         color: #fde047 !important;
@@ -435,7 +622,7 @@
       .cards-pair-list .student-id-footer {
         background: #06223b !important;
         border-top: 1px solid rgba(255, 255, 255, 0.18) !important;
-        padding: 4px 12px !important;
+        padding: 4px 11px !important;
         display: flex !important;
         justify-content: space-between !important;
         align-items: center !important;
@@ -444,21 +631,62 @@
         box-sizing: border-box !important;
         flex-shrink: 0 !important;
       }
+      .cards-pair-list .footer-brand-group {
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+      }
 
-      /* IMPRESSÃO EXATA NO PADRÃO CR-80 (85,6mm x 54mm) */
+      /* IMPRESSÃO: EXATAMENTE 10 CARTEIRINHAS (5 PARES FRENTE+VERSO) POR FOLHA A4 */
       @media print {
-        @page { size: A4 portrait; margin: 8mm; }
-        body { margin: 0 !important; padding: 0 !important; background: #ffffff !important; }
-        .no-print-card-btn, .card-side-caption { display: none !important; }
-        .cards-pair-list { gap: 4mm !important; margin-top: 0 !important; }
+        @page {
+          size: A4 portrait;
+          margin: 5mm 8mm;
+        }
+        html, body {
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #ffffff !important;
+        }
+        .no-print-card-btn, .card-side-caption {
+          display: none !important;
+        }
+        #sigeCardsDynamicContainer {
+          overflow: visible !important;
+        }
+        .cards-pair-list {
+          display: flex !important;
+          flex-direction: column !important;
+          gap: 2.8mm !important;
+          margin: 0 !important;
+          padding: 0 !important;
+        }
         .card-sheet-row {
           display: flex !important;
           flex-direction: row !important;
           flex-wrap: nowrap !important;
-          gap: 3mm !important;
+          justify-content: center !important;
+          gap: 3.5mm !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          height: 54mm !important;
           page-break-inside: avoid !important;
           break-inside: avoid !important;
-          margin-bottom: 3mm !important;
+        }
+        .card-side-column {
+          flex: 0 0 85.6mm !important;
+          width: 85.6mm !important;
+          min-width: 85.6mm !important;
+          max-width: 85.6mm !important;
+          gap: 0 !important;
+        }
+        .card-sheet-row:nth-child(5n) {
+          page-break-after: always !important;
+          break-after: page !important;
+        }
+        .card-sheet-row:last-child {
+          page-break-after: auto !important;
+          break-after: auto !important;
         }
         .cards-pair-list .student-id-card {
           width: 85.6mm !important;
@@ -471,97 +699,127 @@
           box-shadow: none !important;
           border: 0.3mm solid #062138 !important;
         }
-        .cards-pair-list .student-id-header { padding: 1.6mm 2.5mm !important; border-bottom-width: 0.4mm !important; }
-        .cards-pair-list .student-school-crest { width: 7mm !important; height: 7mm !important; }
-        .cards-pair-list .student-id-school { font-size: 7.5pt !important; }
-        .cards-pair-list .student-id-sub { font-size: 5.8pt !important; margin-top: 0.3mm !important; }
-        .cards-pair-list .student-id-body { padding: 1.8mm 2.5mm !important; gap: 2.2mm !important; }
-        .cards-pair-list .student-photo-box { width: 16mm !important; height: 21mm !important; border-radius: 1.5mm !important; border-width: 0.3mm !important; font-size: 6pt !important; }
-        .cards-pair-list .student-name-title { font-size: 8pt !important; margin-bottom: 1mm !important; }
-        .cards-pair-list .student-meta-line { font-size: 7pt !important; line-height: 1.3 !important; }
-        .cards-pair-list .student-qr-box { width: 18.5mm !important; height: 18.5mm !important; padding: 1mm !important; border-radius: 1.5mm !important; border-width: 0.3mm !important; }
-        .cards-pair-list .student-qr-box img { width: 16mm !important; height: 16mm !important; }
-        .cards-pair-list .student-rules-body { padding: 1.5mm 3mm !important; }
-        .cards-pair-list .student-rules-list { padding-left: 3.5mm !important; font-size: 6.2pt !important; line-height: 1.28 !important; }
-        .cards-pair-list .student-rules-list li { margin-bottom: 0.8mm !important; }
-        .cards-pair-list .student-id-footer { height: 6.5mm !important; padding: 0.8mm 2.5mm !important; }
+        .cards-pair-list .student-id-header { padding: 1.5mm 2.4mm !important; border-bottom-width: 0.4mm !important; }
+        .cards-pair-list .student-school-crest { width: 7.4mm !important; height: 7.4mm !important; }
+        .cards-pair-list .student-school-crest svg { width: 7.4mm !important; height: 7.4mm !important; }
+        .cards-pair-list .student-id-school { font-size: 7.3pt !important; }
+        .cards-pair-list .student-id-sub { font-size: 5.6pt !important; margin-top: 0.2mm !important; }
+        .cards-pair-list .student-id-body { padding: 1.5mm 2.3mm !important; gap: 2mm !important; }
+        .cards-pair-list .student-photo-box { width: 15.2mm !important; height: 20.2mm !important; border-radius: 1.5mm !important; border-width: 0.3mm !important; font-size: 5.8pt !important; }
+        .cards-pair-list .student-name-title { font-size: 7.5pt !important; margin-bottom: 0.7mm !important; }
+        .cards-pair-list .student-meta-line { font-size: 6.5pt !important; line-height: 1.22 !important; }
+        .cards-pair-list .student-email-line { font-size: 5.2pt !important; line-height: 1.18 !important; margin-top: 0.3mm !important; }
+        .cards-pair-list .student-qr-box { width: 17.5mm !important; height: 17.5mm !important; padding: 0.8mm !important; border-radius: 1.5mm !important; border-width: 0.3mm !important; }
+        .cards-pair-list .student-qr-box img { width: 15.5mm !important; height: 15.5mm !important; }
+        .cards-pair-list .student-rules-body { padding: 1.4mm 2.8mm !important; }
+        .cards-pair-list .student-rules-list { padding-left: 3.4mm !important; font-size: 6pt !important; line-height: 1.25 !important; }
+        .cards-pair-list .student-rules-list li { margin-bottom: 0.7mm !important; }
+        .cards-pair-list .student-id-footer { height: 6.4mm !important; padding: 0.7mm 2.4mm !important; }
       }
     `;
     (document.body || document.head).appendChild(style);
   }
 
-  // ------------------------------------------------------------------------
-  // 4. RESOLUÇÃO DE JANELA FLUTUANTE ATIVA ("Janela Ativa")
-  // ------------------------------------------------------------------------
-  function findTopActiveFloatingWindow() {
-    const badges = Array.from(document.querySelectorAll('span, div, small, badge')).filter(el => {
-      if (el.offsetParent === null || el.children.length > 0) return false;
-      return el.textContent.trim() === 'Janela Ativa';
-    });
-
-    if (!badges.length) return null;
-
-    const windows = badges.map(badge => {
-      let node = badge.parentElement;
-      while (node && node !== document.body) {
-        if (node.querySelector('select, input, table, #cardsPreviewContainer, #sigeCardsDynamicContainer')) {
-          return node;
-        }
-        node = node.parentElement;
-      }
-      return badge.parentElement?.parentElement || null;
-    }).filter(Boolean);
-
-    if (!windows.length) return null;
-
-    windows.sort((a, b) => {
-      const zA = parseInt(window.getComputedStyle(a).zIndex, 10) || 1;
-      const zB = parseInt(window.getComputedStyle(b).zIndex, 10) || 1;
-      return zB - zA;
-    });
-
-    return windows[0];
+  // Brasão do Estado de SP fiel à imagem Gemini_Generated_Image_kxld4ikxld4ikxld.jpeg
+  function getDefaultSpCrestSvg() {
+    return `
+      <div class="student-school-crest" title="Governo do Estado de São Paulo">
+        <svg width="40" height="40" viewBox="0 0 120 124" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="60,2 63.6,12.5 74.8,12.5 65.8,18.8 69.2,29.2 60,22.8 50.8,29.2 54.2,18.8 45.2,12.5 56.4,12.5" fill="#e2e8f0" stroke="#94a3b8" stroke-width="0.8"/>
+          <path d="M35,34 C17,46 17,75 41,94" stroke="#15803d" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+          <g fill="#22c55e">
+            <ellipse cx="26" cy="44" rx="5.2" ry="2.5" transform="rotate(-35 26 44)"/>
+            <ellipse cx="21" cy="56" rx="5.6" ry="2.6" transform="rotate(-15 21 56)"/>
+            <ellipse cx="22" cy="69" rx="5.6" ry="2.6" transform="rotate(15 22 69)"/>
+            <ellipse cx="29" cy="82" rx="5.2" ry="2.5" transform="rotate(35 29 82)"/>
+          </g>
+          <path d="M85,34 C103,46 103,75 79,94" stroke="#15803d" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+          <g fill="#16a34a">
+            <ellipse cx="94" cy="44" rx="5.2" ry="2.5" transform="rotate(35 94 44)"/>
+            <ellipse cx="99" cy="56" rx="5.6" ry="2.6" transform="rotate(15 99 56)"/>
+            <ellipse cx="98" cy="69" rx="5.6" ry="2.6" transform="rotate(-15 98 69)"/>
+            <ellipse cx="91" cy="82" rx="5.2" ry="2.5" transform="rotate(-35 91 82)"/>
+          </g>
+          <circle cx="92" cy="50" r="2.3" fill="#dc2626"/>
+          <circle cx="94" cy="63" r="2.3" fill="#dc2626"/>
+          <circle cx="89" cy="76" r="2.3" fill="#dc2626"/>
+          <path d="M37,30 H83 V61 C83,80 60,92 60,92 C60,92 37,80 37,61 Z" fill="#dc2626" stroke="#ffffff" stroke-width="2.4"/>
+          <rect x="58.4" y="34" width="3.2" height="46" rx="1" fill="#ffffff"/>
+          <rect x="52" y="69" width="16" height="2.8" rx="1" fill="#ffffff"/>
+          <text x="48" y="59" fill="#ffffff" font-family="Georgia, serif" font-weight="900" font-size="16" text-anchor="middle">S</text>
+          <text x="72" y="59" fill="#ffffff" font-family="Georgia, serif" font-weight="900" font-size="16" text-anchor="middle">P</text>
+          <path d="M18,94 Q60,106 102,94 L99,106 Q60,118 21,106 Z" fill="#b91c1c" stroke="#f8fafc" stroke-width="1"/>
+          <text x="60" y="104.5" fill="#ffffff" font-family="Arial, sans-serif" font-weight="800" font-size="5.5" letter-spacing="0.25" text-anchor="middle">PRO BRASILIA FIANT EXIMIA</text>
+        </svg>
+      </div>
+    `;
   }
 
-  const nativeGetElementById = Document.prototype.getElementById;
-  Document.prototype.getElementById = function (id) {
-    if (!id) return null;
-    const activeWin = findTopActiveFloatingWindow();
-    if (activeWin) {
-      const safeId = String(id).replace(/([^\w-])/g, '\\$1');
-      const matchInside = activeWin.querySelector('#' + safeId);
-      if (matchInside) return matchInside;
-    }
-    return nativeGetElementById.call(this, id);
-  };
+  // Rodapé institucional exato conforme a imagem Gemini_Generated_Image_kxld4ikxld4ikxld.jpeg
+  function getInstitutionalFooterLogosHtml() {
+    return `
+      <div class="footer-brand-group" title="Secretaria da Educação - Governo do Estado de São Paulo">
+        <div style="text-align:right;line-height:1.05;color:#ffffff;font-size:6.6px;font-weight:700;letter-spacing:0.15px;">
+          SECRETARIA<br/>DA EDUCAÇÃO
+        </div>
+        <svg width="26" height="17" viewBox="0 0 36 22" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+          <path d="M1 3 H15 L21 11 L15 19 H1 L6 11 Z" fill="#ffffff"/>
+          <path d="M18 3 H35 V19 H18 L24 11 Z" fill="#dc2626"/>
+        </svg>
+        <div style="line-height:1.02;color:#ffffff;">
+          <div style="font-size:8.4px;font-weight:900;letter-spacing:0.25px;">SÃO PAULO</div>
+          <div style="font-size:5.4px;color:#e2e8f0;font-weight:700;letter-spacing:0.15px;">GOVERNO DO ESTADO</div>
+        </div>
+      </div>
+      <div class="footer-brand-group">
+        <div style="display:flex;align-items:center;gap:4px;" title="Sala do Futuro">
+          <svg width="18" height="16" viewBox="0 0 24 22" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0;">
+            <circle cx="7" cy="4" r="2.2" fill="#f97316"/>
+            <path d="M3 9 L7 7 L11 9 M7 7 V14 L4 20 M7 14 L10 20" stroke="#f97316" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+            <circle cx="17" cy="4" r="2.2" fill="#ef4444"/>
+            <path d="M13 9 L17 7 L21 9 M17 7 V14 L14 20 M17 14 L20 20" stroke="#ef4444" stroke-width="2.1" fill="none" stroke-linecap="round"/>
+          </svg>
+          <div style="line-height:1.02;color:#ffffff;font-size:7px;font-weight:800;">
+            SALA DO<br/>FUTURO
+          </div>
+        </div>
+        <span style="color:rgba(255,255,255,0.35);font-size:11px;">|</span>
+        <span style="color:#ffffff;font-size:7.6px;font-weight:700;letter-spacing:0.3px;">SIGE-TECH</span>
+      </div>
+    `;
+  }
 
   function resolveCardsElements(forcedScope) {
-    const scope = forcedScope || findTopActiveFloatingWindow() || document.getElementById('view-cards') || document.getElementById('view-carteirinhas') || document;
-    const classSel = Array.from(scope.querySelectorAll('select')).find(s => s.offsetParent !== null) || scope.querySelector('#cardsClassSelect');
+    const candidateScope = forcedScope || findTopActiveFloatingWindow() || document.getElementById('view-cards') || document.getElementById('view-carteirinhas');
+    if (!candidateScope) return { scope: null, classSel: null, container: null };
 
-    let container = Array.from(scope.querySelectorAll('#sigeCardsDynamicContainer, #cardsPreviewContainer, #cardsGrid, #cardsListContainer'))
+    const winType = classifyWindowElement(candidateScope);
+    if (winType !== 'carteirinhas') {
+      return { scope: null, classSel: null, container: null };
+    }
+
+    const classSel = Array.from(candidateScope.querySelectorAll('select')).find(s => s.offsetParent !== null) || candidateScope.querySelector('#cardsClassSelect');
+
+    let container = Array.from(candidateScope.querySelectorAll('#sigeCardsDynamicContainer, #cardsPreviewContainer, #cardsGrid, #cardsListContainer'))
       .find(el => el.offsetParent !== null);
 
     if (!container && classSel) {
-      const host = classSel.closest('.card, .panel, .box, .toolbar, div') || scope;
-      const parent = (host.parentElement && host.parentElement !== scope && host.children.length <= 3) ? host.parentElement : host;
+      const host = classSel.closest('.card, .panel, .box, .toolbar, div') || candidateScope;
+      const parent = (host.parentElement && host.parentElement !== candidateScope && host.children.length <= 3) ? host.parentElement : host;
       container = document.createElement('div');
       container.id = 'sigeCardsDynamicContainer';
       parent.appendChild(container);
     }
 
-    const printBtn = Array.from(scope.querySelectorAll('button, a')).find(b => b.offsetParent !== null && /imprimir/i.test(b.textContent || ''));
+    const printBtn = Array.from(candidateScope.querySelectorAll('button, a')).find(b => b.offsetParent !== null && /imprimir/i.test(b.textContent || ''));
     if (printBtn && !printBtn.dataset.cardPrintBound) {
       printBtn.dataset.cardPrintBound = '1';
       printBtn.onclick = (e) => { e.preventDefault(); window.printStudentCards(); };
     }
 
-    return { scope, classSel, container };
+    return { scope: candidateScope, classSel, container };
   }
 
-  // ------------------------------------------------------------------------
-  // 5. RENDERIZAÇÃO DAS CARTEIRINHAS (QR CODE = SOMENTE RA DO ALUNO)
-  // ------------------------------------------------------------------------
   window.uploadStudentCardPhoto = function (classId, studentId) {
     const input = document.createElement('input');
     input.type = 'file';
@@ -630,13 +888,18 @@
       <html lang="pt-BR">
       <head>
         <meta charset="UTF-8" />
-        <title>Impressão CR-80 (85,6mm x 54mm) • SIGE-Tech</title>
+        <title>Impressão CR-80 • 10 Carteirinhas por Folha A4 • SIGE-Tech</title>
         ${styleHtml}
         <style>
-          body { font-family: system-ui, -apple-system, sans-serif; margin: 8mm; background: #fff; }
+          @page { size: A4 portrait; margin: 5mm 8mm; }
+          html, body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 0; background: #fff; }
           .no-print-card-btn, .card-side-caption { display: none !important; }
-          .card-sheet-row { display: flex !important; flex-direction: row !important; gap: 3mm !important; margin-bottom: 3mm !important; page-break-inside: avoid !important; }
-          .cards-pair-list .student-id-card { width: 85.6mm !important; height: 54mm !important; min-width: 85.6mm !important; max-width: 85.6mm !important; min-height: 54mm !important; max-height: 54mm !important; }
+          .cards-pair-list { display: flex !important; flex-direction: column !important; gap: 2.8mm !important; margin: 0 !important; }
+          .card-sheet-row { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; justify-content: center !important; gap: 3.5mm !important; height: 54mm !important; margin: 0 !important; page-break-inside: avoid !important; break-inside: avoid !important; }
+          .card-side-column { flex: 0 0 85.6mm !important; width: 85.6mm !important; min-width: 85.6mm !important; max-width: 85.6mm !important; gap: 0 !important; }
+          .card-sheet-row:nth-child(5n) { page-break-after: always !important; break-after: page !important; }
+          .card-sheet-row:last-child { page-break-after: auto !important; break-after: auto !important; }
+          .student-id-card { width: 85.6mm !important; height: 54mm !important; min-width: 85.6mm !important; max-width: 85.6mm !important; min-height: 54mm !important; max-height: 54mm !important; }
         </style>
       </head>
       <body>
@@ -648,13 +911,17 @@
     win.document.close();
   };
 
-  window.renderCardsView = function (forcedScope) {
+  function renderCardsViewLocked(forcedScope) {
+    // Limpa qualquer carteirinha que o index.html v53 tenha tentado renderizar em Turmas & Alunos
+    document.querySelectorAll('[data-sige-win-type="turmas"] #sigeCardsDynamicContainer, [data-sige-win-type="turmas"] .cards-pair-list').forEach(el => el.remove());
+
+    const { classSel, container } = resolveCardsElements(forcedScope);
+    if (!classSel && !container) return;
+
     injectStudentCardStyles();
     const s = getActiveSchoolSafe();
     if (!s) return;
     if (!Array.isArray(s.classes)) s.classes = [];
-
-    const { classSel, container } = resolveCardsElements(forcedScope);
 
     if (classSel) {
       const prev = classSel.value;
@@ -680,7 +947,7 @@
     const cls = s.classes.find(c => String(c.id) === String(selectedClassId));
 
     if (!cls || !(cls.students || []).length) {
-      container.innerHTML = '<p class="muted-hint" style="padding:16px;">Selecione uma turma com alunos matriculados para gerar as carteirinhas (Padrão CR-80: 85,6mm × 54mm).</p>';
+      container.innerHTML = '<p class="muted-hint" style="padding:16px;">Selecione uma turma com alunos matriculados para gerar as carteirinhas (Padrão CR-80: 85,6mm × 54mm • 10 por folha A4).</p>';
       return;
     }
 
@@ -690,22 +957,37 @@
     const classLabel = esc(`${cls.name}${cls.period ? ' - ' + cls.period : ''}`);
     const footerLogos = getInstitutionalFooterLogosHtml();
 
-    const schoolLogoSrc = s.logoUrl || s.crestUrl || s.brasaoUrl || s.logo || s.brasao || s.logoDataUrl || SP_CREST_DATA_URI;
+    const rawLogo = String(s.logoUrl || s.crestUrl || s.brasaoUrl || s.logo || s.brasao || s.logoDataUrl || '').trim();
+    const hasValidCustomLogo = rawLogo.startsWith('data:image/') || rawLogo.startsWith('http');
+    const schoolCrestHtml = hasValidCustomLogo
+      ? `<img src="${rawLogo}" alt="Brasão" class="student-school-crest" onerror="this.outerHTML=decodeURIComponent('${encodeURIComponent(getDefaultSpCrestSvg())}')" />`
+      : getDefaultSpCrestSvg();
 
     container.innerHTML = `
       <div class="cards-pair-list">
         ${cls.students.map((st, idx) => {
           const callNum = st.callNum || (idx + 1);
           const stName = esc(st.name || 'ALUNO');
-          const cleanRaOnly = String(st.ra || '').trim();
-          const stRaDisplay = esc(cleanRaOnly || '-');
-          // QR Code contém EXCLUSIVAMENTE o RA do aluno
-          const qrPayload = encodeURIComponent(cleanRaOnly || String(st.id || callNum));
+          const formattedRa = formatStudentRaWithDash(st);
+          const stRa = esc(formattedRa);
+          const officialEmails = getStudentOfficialEmails(st);
+          const qrData = encodeURIComponent(JSON.stringify({
+            schoolId: s.id,
+            classId: cls.id,
+            studentId: st.id,
+            ra: formattedRa,
+            name: st.name,
+            email: officialEmails[0] || ''
+          }));
           const hasPhoto = Boolean(st.photoUrl);
 
           const photoContentHtml = hasPhoto
             ? `<img src="${st.photoUrl}" alt="Foto de ${stName}" />`
             : `<span>📷<br/>Sem Foto</span>`;
+
+          const emailsHtml = officialEmails.length
+            ? officialEmails.map(mail => `<div class="student-email-line" title="${esc(mail)}"><strong>E-mail:</strong> ${esc(mail)}</div>`).join('')
+            : '';
 
           return `
             <div class="card-sheet-row" id="card-row-${st.id}">
@@ -717,7 +999,7 @@
                 <div class="student-id-card">
                   <div class="student-id-header">
                     <div class="student-header-left">
-                      <img src="${schoolLogoSrc}" alt="Brasão" class="student-school-crest" />
+                      ${schoolCrestHtml}
                       <div>
                         <div class="student-id-school">${schoolName}</div>
                         <div class="student-id-sub">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${cie} • ${year}</div>
@@ -740,12 +1022,12 @@
                     </div>
                     <div class="student-info-col">
                       <div class="student-name-title">${stName}</div>
-                      <div class="student-meta-line"><strong>Turma:</strong> ${classLabel} &nbsp;•&nbsp;</div>
-                      <div class="student-meta-line"><strong>Nº:</strong> ${callNum}</div>
-                      <div class="student-meta-line"><strong>RA:</strong> ${stRaDisplay} / SP</div>
+                      <div class="student-meta-line"><strong>Turma:</strong> ${classLabel} • <strong>Nº:</strong> ${callNum}</div>
+                      <div class="student-meta-line"><strong>RA:</strong> ${stRa} / SP</div>
+                      ${emailsHtml}
                     </div>
-                    <div class="student-qr-box" title="QR Code RA: ${stRaDisplay}">
-                      <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=0&data=${qrPayload}" alt="QR RA ${stRaDisplay}" />
+                    <div class="student-qr-box">
+                      <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${qrData}" alt="QR Code" crossorigin="anonymous" />
                     </div>
                   </div>
                   <div class="student-id-footer">${footerLogos}</div>
@@ -778,110 +1060,42 @@
         }).join('')}
       </div>
     `;
-  };
+  }
+
+  // Trava window.renderCardsView para impedir que o index.html v53 a sobrescreva
+  try {
+    Object.defineProperty(window, 'renderCardsView', {
+      value: renderCardsViewLocked,
+      writable: false,
+      configurable: false
+    });
+  } catch (e) {
+    window.renderCardsView = renderCardsViewLocked;
+  }
 
   // ------------------------------------------------------------------------
-  // 6. SINCRONIZAÇÃO DE CONTROLE EM SALA E JANELAS FLUTUANTES
+  // 5. OBSERVADOR AUTOMÁTICO DE ABERTURA DE JANELAS FLUTUANTES
   // ------------------------------------------------------------------------
-  window.syncClassroomControlWindow = function (scopeEl) {
-    const scope = scopeEl || findTopActiveFloatingWindow() || document;
-    const school = getActiveSchoolSafe();
-    if (!school) return;
-
-    const classes = Array.isArray(school.classes) ? school.classes : [];
-    const defaultSlots = [
-      { id: 'slot_1', label: '1ª Aula (07h00 - 07h50)' },
-      { id: 'slot_2', label: '2ª Aula (07h50 - 08h40)' },
-      { id: 'slot_3', label: '3ª Aula (08h40 - 09h30)' },
-      { id: 'slot_4', label: '4ª Aula (09h50 - 10h40)' },
-      { id: 'slot_5', label: '5ª Aula (10h40 - 11h30)' },
-      { id: 'slot_6', label: '6ª Aula (11h30 - 12h20)' }
-    ];
-    const slots = (Array.isArray(school.scheduleSlots) && school.scheduleSlots.length)
-      ? school.scheduleSlots
-      : defaultSlots;
-
-    const selects = Array.from(scope.querySelectorAll('select')).filter(el => el.offsetParent !== null);
-    let classSelect = null;
-    let slotSelect = null;
-    let studentSelect = null;
-
-    selects.forEach(sel => {
-      const wrapperText = (sel.parentElement?.textContent || '').toLowerCase();
-      const idName = (sel.id + ' ' + sel.name).toLowerCase();
-      if (wrapperText.includes('turma') || idName.includes('class') || idName.includes('turma')) {
-        classSelect = sel;
-      } else if (wrapperText.includes('aula') || idName.includes('slot') || idName.includes('aula')) {
-        slotSelect = sel;
-      } else if (wrapperText.includes('aluno') || idName.includes('student') || idName.includes('aluno')) {
-        studentSelect = sel;
-      }
-    });
-
-    if (classSelect) {
-      const prevClass = classSelect.value;
-      const optionsHtml = classes.length
-        ? classes.map(c => `<option value="${c.id}">${esc(c.name)} (${esc(c.period || 'Manhã')} • ${(c.students || []).length} alunos)</option>`).join('')
-        : '<option value="">Nenhuma turma cadastrada</option>';
-
-      if (classSelect.innerHTML !== optionsHtml) classSelect.innerHTML = optionsHtml;
-      if (prevClass && classes.some(c => String(c.id) === String(prevClass))) classSelect.value = prevClass;
-      else if (classes.length) classSelect.value = classes[0].id;
-    }
-
-    if (slotSelect) {
-      const prevSlot = slotSelect.value;
-      const slotHtml = slots.map(sl => `<option value="${sl.id || sl.label}">${esc(sl.label || sl.name)}</option>`).join('');
-      if (slotSelect.innerHTML !== slotHtml) slotSelect.innerHTML = slotHtml;
-      if (prevSlot) slotSelect.value = prevSlot;
-    }
-
-    if (studentSelect && classSelect) {
-      const selectedCls = classes.find(c => String(c.id) === String(classSelect.value)) || classes[0];
-      const students = Array.isArray(selectedCls?.students) ? selectedCls.students : [];
-      const prevSt = studentSelect.value;
-      const stHtml = '<option value="">-- Selecione o Aluno (opcional) --</option>' +
-        students.map((st, idx) => `<option value="${st.id}">${st.callNum || idx + 1} - ${esc(st.name)} (RA: ${esc(st.ra || '-')})</option>`).join('');
-
-      if (studentSelect.innerHTML !== stHtml) studentSelect.innerHTML = stHtml;
-      if (prevSt && students.some(st => String(st.id) === String(prevSt))) studentSelect.value = prevSt;
-
-      if (!classSelect.dataset.sigeLoanClassBound) {
-        classSelect.dataset.sigeLoanClassBound = '1';
-        classSelect.addEventListener('change', () => window.syncClassroomControlWindow(scope));
-      }
-    }
-
-    const dateInput = Array.from(scope.querySelectorAll('input[type="date"]')).find(el => el.offsetParent !== null);
-    if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
-
-    const profInput = Array.from(scope.querySelectorAll('input[type="text"], input:not([type])')).find(el => {
-      if (el.offsetParent === null) return false;
-      return (el.parentElement?.textContent || '').toLowerCase().includes('professor');
-    });
-    if (profInput && !profInput.value && window.appState?.currentSession?.name) {
-      profInput.value = window.appState.currentSession.name;
-    }
-  };
-
   function syncActiveWindowContents() {
     const activeWin = findTopActiveFloatingWindow();
     if (!activeWin) return;
 
-    const titleText = (activeWin.textContent || '').toLowerCase();
+    const winType = classifyWindowElement(activeWin);
+    activeWin.dataset.sigeWinType = winType;
 
-    if (titleText.includes('controle em sala')) {
+    if (winType === 'controle') {
       window.syncClassroomControlWindow(activeWin);
       if (typeof window.renderLoansView === 'function') {
         try { window.renderLoansView(); } catch (e) {}
       }
-    } else if (titleText.includes('carteirinha')) {
-      window.renderCardsView(activeWin);
-    } else if (titleText.includes('turmas & alunos') || titleText.includes('turmas da unidade')) {
+    } else if (winType === 'turmas') {
+      activeWin.querySelectorAll('#sigeCardsDynamicContainer, .cards-pair-list').forEach(el => el.remove());
       if (typeof window.renderClassesView === 'function') {
         try { window.renderClassesView(); } catch (e) {}
       }
-    } else if (titleText.includes('inventário')) {
+    } else if (winType === 'carteirinhas') {
+      window.renderCardsView(activeWin);
+    } else if (winType === 'inventario') {
       if (typeof window.renderInventoryView === 'function') {
         try { window.renderInventoryView(); } catch (e) {}
       }
@@ -891,200 +1105,29 @@
   let syncDebounce = null;
   const observer = new MutationObserver(() => {
     clearTimeout(syncDebounce);
-    syncDebounce = setTimeout(syncActiveWindowContents, 70);
+    syncDebounce = setTimeout(syncActiveWindowContents, 60);
   });
 
-  if (document.body) observer.observe(document.body, { childList: true, subtree: true });
-  else document.addEventListener('DOMContentLoaded', () => observer.observe(document.body, { childList: true, subtree: true }));
-
-  // ------------------------------------------------------------------------
-  // 7. IMPORTADOR INTELIGENTE DE ALUNOS (CSV / XLSX • RA + DÍGITO)
-  // ------------------------------------------------------------------------
-  function normalizeHeader(h) {
-    return String(h || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  }
-
-  function extractStudentRowsFromMatrix(rows) {
-    if (!Array.isArray(rows) || !rows.length) return [];
-
-    let headerIdx = -1, colCall = -1, colName = -1, colRa = -1, colDigit = -1, colUf = -1;
-
-    for (let r = 0; r < Math.min(rows.length, 15); r++) {
-      const row = rows[r] || [];
-      const normRow = row.map(normalizeHeader);
-      const foundName = normRow.findIndex(c => c === 'nome' || c.includes('nome do aluno') || c.includes('estudante'));
-      const foundRa = normRow.findIndex(c => c === 'ra' || c === 'registro do aluno' || (c.includes('ra') && !c.includes('dig') && !c.includes('data') && !c.includes('hora')));
-
-      if (foundName !== -1 && foundRa !== -1) {
-        headerIdx = r;
-        colName = foundName;
-        colRa = foundRa;
-        colCall = normRow.findIndex(c => c === 'n' || c === 'no' || c === 'numero' || c.includes('chamada'));
-        colDigit = normRow.findIndex((c, idx) => idx !== colRa && (c.includes('dig') || c === 'dv' || c === 'd'));
-        colUf = normRow.findIndex(c => c === 'uf' || c === 'estado');
-
-        if (colDigit === -1 && colRa + 1 < row.length) {
-          const nextHeader = normRow[colRa + 1];
-          const sampleNext = String(rows[r + 1]?.[colRa + 1] || '').trim();
-          if ((!nextHeader || nextHeader.length <= 4) && /^[0-9xX]{1,2}$/.test(sampleNext)) {
-            colDigit = colRa + 1;
-          }
-        }
-        break;
-      }
-    }
-
-    const startRow = headerIdx !== -1 ? headerIdx + 1 : 0;
-    if (headerIdx === -1) {
-      const sample = rows[0] || [];
-      if (sample.length >= 3 && /^\d+$/.test(String(sample[0]).trim())) {
-        colCall = 0; colName = 1; colRa = 2;
-        if (sample.length >= 4 && /^[0-9xX]{1,2}$/.test(String(sample[3]).trim())) colDigit = 3;
-      } else {
-        colName = 0; colRa = 1;
-        if (sample.length >= 3 && /^[0-9xX]{1,2}$/.test(String(sample[2]).trim())) colDigit = 2;
-      }
-    }
-
-    const extracted = [];
-    for (let i = startRow; i < rows.length; i++) {
-      const row = rows[i] || [];
-      const rawName = String(row[colName] ?? '').trim();
-      let rawRa = String(row[colRa] ?? '').trim().replace(/\./g, '').replace(/\s+/g, '');
-      if (!rawName || !rawRa) continue;
-
-      let digit = '';
-      if (colDigit !== -1 && row[colDigit] != null) {
-        digit = String(row[colDigit]).trim().toUpperCase().replace(/[^0-9X]/g, '');
-      }
-
-      let fullRa = (digit && !rawRa.includes('-')) ? `${rawRa}-${digit}` : rawRa;
-      const uf = (colUf !== -1 && row[colUf]) ? String(row[colUf]).trim().toUpperCase() : '';
-      if (uf && uf !== 'SP' && !fullRa.includes('/')) fullRa = `${fullRa}/${uf}`;
-
-      const callNum = (colCall !== -1 && row[colCall]) ? parseInt(String(row[colCall]).replace(/\D/g, ''), 10) : (extracted.length + 1);
-      extracted.push({
-        callNum: Number.isFinite(callNum) ? callNum : (extracted.length + 1),
-        name: rawName.toUpperCase(),
-        ra: fullRa
-      });
-    }
-    return extracted;
-  }
-
-  function parseCsvTextToMatrix(text) {
-    const cleanText = String(text || '').replace(/^\uFEFF/, '');
-    const firstLine = cleanText.split(/\r?\n/)[0] || '';
-    const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
-    return cleanText.split(/\r?\n/).filter(l => l.trim().length > 0).map(line => {
-      const result = [];
-      let cur = '', inQuotes = false;
-      for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        if (ch === '"') inQuotes = !inQuotes;
-        else if (ch === sep && !inQuotes) { result.push(cur.trim()); cur = ''; }
-        else cur += ch;
-      }
-      result.push(cur.trim());
-      return result;
+  if (document.body) {
+    observer.observe(document.body, { childList: true, subtree: true });
+  } else {
+    document.addEventListener('DOMContentLoaded', () => {
+      observer.observe(document.body, { childList: true, subtree: true });
     });
   }
 
-  document.addEventListener('click', function (e) {
-    const btn = e.target?.closest('button, label, a');
-    if (!btn) return;
-    if (!(btn.textContent || '').toLowerCase().includes('importar alunos')) return;
-
-    e.preventDefault();
-    e.stopImmediatePropagation();
-
-    const school = getActiveSchoolSafe();
-    if (!school || !Array.isArray(school.classes) || !school.classes.length) {
-      alert('Cadastre e selecione uma turma antes de importar alunos.');
-      return;
-    }
-
-    const scope = btn.closest('div[style], section, .floating-window') || document;
-    const classSel = Array.from(scope.querySelectorAll('select')).find(s => s.offsetParent !== null) || document.getElementById('studentsClassSelect');
-    const cls = school.classes.find(c => String(c.id) === String(classSel?.value)) || school.classes[0];
-
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.csv,.xlsx,.xls';
-    input.onchange = function (ev) {
-      const file = ev.target?.files?.[0];
-      if (!file) return;
-
-      const processMatrix = (matrix) => {
-        const imported = extractStudentRowsFromMatrix(matrix);
-        if (!imported.length) {
-          alert('Nenhum aluno encontrado na planilha. Verifique se há colunas "Nome" e "RA" (e "Dígito").');
-          return;
-        }
-        if (!Array.isArray(cls.students)) cls.students = [];
-
-        let replaceExisting = false;
-        if (cls.students.length > 0) {
-          replaceExisting = confirm(
-            `Encontrados ${imported.length} aluno(s) com RA + Dígito (ex: ${imported[0].name} • RA: ${imported[0].ra}).\n\n` +
-            `Clique em OK para SUBSTITUIR a lista da turma "${cls.name}" (mantendo fotos já salvas)\n` +
-            `ou CANCELAR para atualizar/mesclar com os existentes.`
-          );
-        }
-
-        if (replaceExisting) {
-          const oldStudents = cls.students.slice();
-          cls.students = imported.map((item, idx) => {
-            const baseRa = item.ra.split('-')[0];
-            const prev = oldStudents.find(o => String(o.ra || '').startsWith(baseRa) || (o.name || '').toUpperCase() === item.name);
-            return {
-              id: prev?.id || ('stu_' + Date.now() + '_' + idx),
-              callNum: item.callNum || (idx + 1),
-              name: item.name,
-              ra: item.ra,
-              photoUrl: prev?.photoUrl || ''
-            };
-          });
-        } else {
-          imported.forEach((item, idx) => {
-            const baseRa = item.ra.split('-')[0];
-            const existing = cls.students.find(o => String(o.ra || '').startsWith(baseRa) || (o.name || '').toUpperCase() === item.name);
-            if (existing) { existing.ra = item.ra; existing.name = item.name; }
-            else cls.students.push({ id: 'stu_' + Date.now() + '_' + idx, callNum: item.callNum || (cls.students.length + 1), name: item.name, ra: item.ra });
-          });
-        }
-
-        window.saveAppState();
-        if (typeof window.renderClassesView === 'function') window.renderClassesView();
-        window.renderCardsView();
-        alert(`Importação concluída! ${imported.length} aluno(s) carregado(s) com RA e dígito na turma "${cls.name}".`);
-      };
-
-      if (file.name.toLowerCase().endsWith('.csv')) {
-        const reader = new FileReader();
-        reader.onload = (rEv) => processMatrix(parseCsvTextToMatrix(rEv.target.result));
-        reader.readAsText(file, 'UTF-8');
-      } else if (typeof XLSX !== 'undefined') {
-        const reader = new FileReader();
-        reader.onload = (rEv) => {
-          const wb = XLSX.read(new Uint8Array(rEv.target.result), { type: 'array' });
-          processMatrix(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' }));
-        };
-        reader.readAsArrayBuffer(file);
-      }
-    };
-    input.click();
-  }, true);
-
   // ------------------------------------------------------------------------
-  // 8. BARRA DE BACKUP RÁPIDO (.JSON)
+  // 6. BARRA DE BACKUP RÁPIDO (.JSON)
   // ------------------------------------------------------------------------
   function mountBackupBar() {
     if (document.getElementById('sigeQuickBackupBar') || !document.body) return;
 
     window.exportSigeBackupFile = function () {
       const state = window.appState || findBestSavedState();
-      if (!state || !state.schools?.length) { alert('Nenhuma escola cadastrada para exportar.'); return; }
+      if (!state || !state.schools?.length) {
+        alert('Nenhuma escola cadastrada para exportar ainda.');
+        return;
+      }
       const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -1107,14 +1150,19 @@
         reader.onload = function (ev) {
           try {
             const parsed = JSON.parse(ev.target.result);
-            if (!parsed || !Array.isArray(parsed.schools)) { alert('Arquivo JSON inválido.'); return; }
+            if (!parsed || !Array.isArray(parsed.schools)) {
+              alert('Arquivo JSON inválido.');
+              return;
+            }
             window.appState = parsed;
             const serialized = JSON.stringify(parsed);
             localStorage.setItem(SAFE_STORAGE_KEY, serialized);
             localStorage.setItem(BACKUP_STORAGE_KEY, serialized);
             alert(`Backup restaurado com sucesso! (${parsed.schools.length} escola(s)).`);
             location.reload();
-          } catch (err) { alert('Erro ao ler backup: ' + err.message); }
+          } catch (err) {
+            alert('Erro ao ler backup: ' + err.message);
+          }
         };
         reader.readAsText(file);
       };
@@ -1134,4 +1182,276 @@
 
   if (document.body) mountBackupBar();
   else document.addEventListener('DOMContentLoaded', mountBackupBar);
+})();
+
+// ==========================================================================
+// IMPORTADOR INTELIGENTE DE ALUNOS (CSV / XLSX • SED-SP: RA + DÍGITO + E-MAILS)
+// ==========================================================================
+
+(function enhanceStudentCsvXlsxImporter() {
+  if (window.__sigeStudentImporterPatched) return;
+  window.__sigeStudentImporterPatched = true;
+
+  function normalizeHeader(h) {
+    return String(h || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function extractStudentRowsFromMatrix(rows) {
+    if (!Array.isArray(rows) || !rows.length) return [];
+
+    let headerIdx = -1;
+    let colCall = -1;
+    let colName = -1;
+    let colRa = -1;
+    let colDigit = -1;
+    let colUf = -1;
+    let emailCols = [];
+
+    for (let r = 0; r < Math.min(rows.length, 15); r++) {
+      const row = rows[r] || [];
+      const normRow = row.map(normalizeHeader);
+      const foundName = normRow.findIndex(c => c === 'nome' || c.includes('nome do aluno') || c.includes('estudante'));
+      const foundRa = normRow.findIndex(c => c === 'ra' || c === 'registro do aluno' || (c.includes('ra') && !c.includes('dig') && !c.includes('data') && !c.includes('hora') && !c.includes('mail')));
+
+      if (foundName !== -1 && foundRa !== -1) {
+        headerIdx = r;
+        colName = foundName;
+        colRa = foundRa;
+        colCall = normRow.findIndex(c => c === 'n' || c === 'no' || c === 'numero' || c.includes('chamada'));
+        colDigit = normRow.findIndex((c, idx) => idx !== colRa && (c.includes('dig') || c === 'dv' || c === 'd'));
+        colUf = normRow.findIndex(c => c === 'uf' || c === 'estado');
+
+        normRow.forEach((c, idx) => {
+          if (c.includes('mail') || c.includes('google') || c.includes('microsoft') || c.includes('educacao')) {
+            emailCols.push(idx);
+          }
+        });
+
+        if (colDigit === -1 && colRa + 1 < row.length) {
+          const nextHeader = normRow[colRa + 1];
+          const sampleNext = String(rows[r + 1]?.[colRa + 1] || '').trim();
+          if ((!nextHeader || nextHeader.length <= 4) && /^[0-9xX]{1,2}$/.test(sampleNext)) {
+            colDigit = colRa + 1;
+          }
+        }
+        break;
+      }
+    }
+
+    const startRow = headerIdx !== -1 ? headerIdx + 1 : 0;
+    if (headerIdx === -1) {
+      const sample = rows[0] || [];
+      if (sample.length >= 3 && /^\d+$/.test(String(sample[0]).trim())) {
+        colCall = 0;
+        colName = 1;
+        colRa = 2;
+        if (sample.length >= 4 && /^[0-9xX]{1,2}$/.test(String(sample[3]).trim())) {
+          colDigit = 3;
+        }
+      } else {
+        colName = 0;
+        colRa = 1;
+        if (sample.length >= 3 && /^[0-9xX]{1,2}$/.test(String(sample[2]).trim())) {
+          colDigit = 2;
+        }
+      }
+      sample.forEach((cell, idx) => {
+        if (String(cell || '').includes('@')) emailCols.push(idx);
+      });
+    }
+
+    const extracted = [];
+    for (let i = startRow; i < rows.length; i++) {
+      const row = rows[i] || [];
+      const rawName = String(row[colName] ?? '').trim();
+      let rawRa = String(row[colRa] ?? '').trim();
+      if (!rawName || !rawRa) continue;
+
+      rawRa = rawRa.replace(/\./g, '').replace(/\s+/g, '');
+
+      let digit = '';
+      if (colDigit !== -1 && row[colDigit] != null) {
+        digit = String(row[colDigit]).trim().toUpperCase().replace(/[^0-9X]/g, '');
+      }
+
+      let fullRa = rawRa;
+      if (digit && !rawRa.includes('-')) {
+        fullRa = `${rawRa}-${digit}`;
+      }
+
+      const uf = (colUf !== -1 && row[colUf]) ? String(row[colUf]).trim().toUpperCase() : '';
+      if (uf && uf !== 'SP' && !fullRa.includes('/')) {
+        fullRa = `${fullRa}/${uf}`;
+      }
+
+      const emails = [];
+      const colsToScan = emailCols.length ? emailCols : row.map((_, idx) => idx);
+      colsToScan.forEach(cIdx => {
+        const cellVal = String(row[cIdx] ?? '').trim();
+        if (!cellVal.includes('@')) return;
+        cellVal
+          .split(/[;,\s]+/)
+          .map(e => e.trim().toLowerCase())
+          .filter(e => e.includes('@') && e.includes('.'))
+          .forEach(mail => {
+            if (!emails.includes(mail)) emails.push(mail);
+          });
+      });
+
+      const callNum = (colCall !== -1 && row[colCall]) ? parseInt(String(row[colCall]).replace(/\D/g, ''), 10) : (extracted.length + 1);
+
+      extracted.push({
+        callNum: Number.isFinite(callNum) ? callNum : (extracted.length + 1),
+        name: rawName.toUpperCase(),
+        ra: fullRa,
+        email: emails[0] || '',
+        emails: emails.slice(0, 2)
+      });
+    }
+
+    return extracted;
+  }
+
+  function parseCsvTextToMatrix(text) {
+    const cleanText = String(text || '').replace(/^\uFEFF/, '');
+    const firstLine = cleanText.split(/\r?\n/)[0] || '';
+    const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+
+    return cleanText
+      .split(/\r?\n/)
+      .filter(line => line.trim().length > 0)
+      .map(line => {
+        const result = [];
+        let cur = '';
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === sep && !inQuotes) {
+            result.push(cur.trim());
+            cur = '';
+          } else {
+            cur += ch;
+          }
+        }
+        result.push(cur.trim());
+        return result;
+      });
+  }
+
+  document.addEventListener('click', function (e) {
+    const btn = e.target?.closest('button, label, a');
+    if (!btn) return;
+    const txt = (btn.textContent || '').toLowerCase();
+    if (!txt.includes('importar alunos')) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    const school = typeof getSchool === 'function' ? getSchool() : (window.appState?.schools?.[0] || null);
+    if (!school || !Array.isArray(school.classes) || !school.classes.length) {
+      alert('Cadastre e selecione uma turma antes de importar alunos.');
+      return;
+    }
+
+    const scope = btn.closest('div[style], section, .floating-window') || document;
+    const classSel = Array.from(scope.querySelectorAll('select')).find(s => s.offsetParent !== null) || document.getElementById('studentsClassSelect');
+    const selectedClassId = classSel?.value || school.classes[0].id;
+    const cls = school.classes.find(c => String(c.id) === String(selectedClassId)) || school.classes[0];
+
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,.xlsx,.xls';
+    input.onchange = function (ev) {
+      const file = ev.target?.files?.[0];
+      if (!file) return;
+
+      const processMatrix = (matrix) => {
+        const imported = extractStudentRowsFromMatrix(matrix);
+        if (!imported.length) {
+          alert('Nenhum aluno encontrado na planilha. Verifique se há colunas "Nome" e "RA" (e "Dígito" / "E-mail").');
+          return;
+        }
+
+        if (!Array.isArray(cls.students)) cls.students = [];
+
+        let replaceExisting = false;
+        if (cls.students.length > 0) {
+          replaceExisting = confirm(
+            `Foram encontrados ${imported.length} aluno(s) (ex: ${imported[0].name} • RA: ${imported[0].ra}${imported[0].email ? ' • ' + imported[0].email : ''}).\n\n` +
+            `Clique em OK para SUBSTITUIR a lista atual da turma "${cls.name}" (atualizando RA com dígito e e-mails)\n` +
+            `ou em CANCELAR para apenas atualizar/adicionar aos existentes.`
+          );
+        }
+
+        if (replaceExisting) {
+          const oldStudents = cls.students.slice();
+          cls.students = imported.map((item, idx) => {
+            const baseRa = item.ra.split('-')[0];
+            const prev = oldStudents.find(o => String(o.ra || '').startsWith(baseRa) || (o.name || '').toUpperCase() === item.name);
+            return {
+              id: prev?.id || ('stu_' + Date.now() + '_' + idx),
+              callNum: item.callNum || (idx + 1),
+              name: item.name,
+              ra: item.ra,
+              email: item.email || prev?.email || '',
+              emails: item.emails.length ? item.emails : (prev?.emails || []),
+              photoUrl: prev?.photoUrl || ''
+            };
+          });
+        } else {
+          imported.forEach((item, idx) => {
+            const baseRa = item.ra.split('-')[0];
+            const existing = cls.students.find(o => String(o.ra || '').startsWith(baseRa) || (o.name || '').toUpperCase() === item.name);
+            if (existing) {
+              existing.ra = item.ra;
+              existing.name = item.name;
+              if (item.email) existing.email = item.email;
+              if (item.emails.length) existing.emails = item.emails;
+            } else {
+              cls.students.push({
+                id: 'stu_' + Date.now() + '_' + idx,
+                callNum: item.callNum || (cls.students.length + 1),
+                name: item.name,
+                ra: item.ra,
+                email: item.email || '',
+                emails: item.emails || []
+              });
+            }
+          });
+        }
+
+        if (typeof window.saveAppState === 'function') window.saveAppState();
+        if (typeof window.renderClassesView === 'function') window.renderClassesView();
+        if (typeof window.renderCardsView === 'function') window.renderCardsView();
+        if (typeof window.syncHomeDashboardCards === 'function') window.syncHomeDashboardCards();
+
+        alert(`Importação concluída! ${imported.length} aluno(s) carregado(s) com RA, dígito e e-mails na turma "${cls.name}".`);
+      };
+
+      const isCsv = file.name.toLowerCase().endsWith('.csv');
+      if (isCsv) {
+        const reader = new FileReader();
+        reader.onload = (rEv) => processMatrix(parseCsvTextToMatrix(rEv.target.result));
+        reader.readAsText(file, 'UTF-8');
+      } else if (typeof XLSX !== 'undefined') {
+        const reader = new FileReader();
+        reader.onload = (rEv) => {
+          const wb = XLSX.read(new Uint8Array(rEv.target.result), { type: 'array' });
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+          processMatrix(matrix);
+        };
+        reader.readAsArrayBuffer(file);
+      } else {
+        alert('Biblioteca XLSX não carregada. Salve a planilha como CSV (separado por ponto e vírgula) e importe novamente.');
+      }
+    };
+    input.click();
+  }, true);
 })();
