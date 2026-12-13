@@ -969,18 +969,20 @@
       </div>
     </div>
   </div>
-
-  <!-- SCRIPTS NA ORDEM EXATA DE DEPENDÊNCIA -->
-  <script src="./service-db.js?v=56"></script>
-  <script src="./service-auth.js?v=56"></script>
-  <script src="./service-inventory.js?v=56"></script>
-  <script src="./service-loans.js?v=56"></script>
-  <script src="./service-bookings.js?v=56"></script>
-  <script src="./service-custody.js?v=56"></script>
-  <script src="./service-labels.js?v=56"></script>
-  <script src="./service-reports.js?v=56"></script>
-  <script src="./app.js?v=56"></script>
-  <script src="./floating-windows.js?v=56"></script>
-  <script src="./service-cards.js?v=56"></script>
+<script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
+    }
+  </script>
+  <script src="./service-db.js?v=58"></script>
+  <script src="./service-auth.js?v=58"></script>
+  <script src="./service-inventory.js?v=58"></script>
+  <script src="./service-loans.js?v=58"></script>
+  <script src="./service-bookings.js?v=58"></script>
+  <script src="./service-custody.js?v=58"></script>
+  <script src="./service-labels.js?v=58"></script>
+  <script src="./service-reports.js?v=58"></script>
+  <script src="./app.js?v=58"></script>
+  <script src="./floating-windows.js?v=58"></script>
+  <script src="./service-cards.js?v=58"></script>
 </body>
-</html>
