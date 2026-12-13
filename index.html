@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech v61 • Gestão Inteligente de Equipamentos Escolares</title>
+  <title>SIGE-Tech v62 • Gestão Inteligente de Equipamentos Escolares</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon-app.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=61" />
-  <link rel="stylesheet" href="./floating-windows.css?v=61" />
+  <link rel="stylesheet" href="./style.css?v=62" />
+  <link rel="stylesheet" href="./floating-windows.css?v=62" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -588,14 +588,17 @@
               <div class="form-group">
                 <label>Brasão Oficial SP (Cabeçalho Esquerdo)</label>
                 <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'brasaoUrl')" />
+                <button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="removeSingleSchoolCardAsset('brasaoUrl')">🗑️ Remover / Usar Padrão SP</button>
               </div>
               <div class="form-group">
-                <label>Logo SEDUC-SP (Rodapé)</label>
+                <label>Logo SEDUC-SP (Rodapé Esquerdo)</label>
                 <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'seducLogoUrl')" />
+                <button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="removeSingleSchoolCardAsset('seducLogoUrl')">🗑️ Remover / Usar Padrão SEDUC</button>
               </div>
               <div class="form-group">
-                <label>Logo Sala do Futuro (Rodapé)</label>
+                <label>Logo Sala do Futuro (Rodapé Direito)</label>
                 <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'salaFuturoLogoUrl')" />
+                <button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" onclick="removeSingleSchoolCardAsset('salaFuturoLogoUrl')">🗑️ Remover / Usar Padrão Sala do Futuro</button>
               </div>
             </div>
             <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -1037,16 +1040,16 @@
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
   </script>
-  <script src="./service-db.js?v=61"></script>
-  <script src="./service-auth.js?v=61"></script>
-  <script src="./service-inventory.js?v=61"></script>
-  <script src="./service-loans.js?v=61"></script>
-  <script src="./service-bookings.js?v=61"></script>
-  <script src="./service-custody.js?v=61"></script>
-  <script src="./service-labels.js?v=61"></script>
-  <script src="./service-reports.js?v=61"></script>
-  <script src="./app.js?v=61"></script>
-  <script src="./floating-windows.js?v=61"></script>
-  <script src="./service-cards.js?v=61"></script>
+  <script src="./service-db.js?v=62"></script>
+  <script src="./service-auth.js?v=62"></script>
+  <script src="./service-inventory.js?v=62"></script>
+  <script src="./service-loans.js?v=62"></script>
+  <script src="./service-bookings.js?v=62"></script>
+  <script src="./service-custody.js?v=62"></script>
+  <script src="./service-labels.js?v=62"></script>
+  <script src="./service-reports.js?v=62"></script>
+  <script src="./app.js?v=62"></script>
+  <script src="./floating-windows.js?v=62"></script>
+  <script src="./service-cards.js?v=62"></script>
 </body>
 </html>
