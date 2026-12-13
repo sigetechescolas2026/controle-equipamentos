@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech v56 • Gestão Inteligente de Equipamentos Escolares</title>
+  <title>SIGE-Tech v58 • Gestão Inteligente de Equipamentos Escolares</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon-app.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=56" />
-  <link rel="stylesheet" href="./floating-windows.css?v=56" />
+  <link rel="stylesheet" href="./style.css?v=58" />
+  <link rel="stylesheet" href="./floating-windows.css?v=58" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -53,10 +53,10 @@
       <div id="authFeedbackBox" class="auth-feedback hidden"></div>
 
       <!-- FORMULÁRIO DE LOGIN -->
-      <form id="loginForm" onsubmit="handleLoginSubmit(event)">
+      <form id="loginForm" onsubmit="event.preventDefault(); if (typeof handleLoginSubmit === 'function') handleLoginSubmit(event); return false;">
         <div class="form-group">
           <label for="loginEmail">Usuário ou E-mail Institucional</label>
-          <input type="text" id="loginEmail" placeholder="admin ou seu.nome@prof.educacao.sp.gov.br" required />
+          <input type="text" id="loginEmail" placeholder="Ex: admin ou usuario@prof.educacao.sp.gov.br" required />
         </div>
         <div class="form-group">
           <label for="loginPassword">Senha de Acesso</label>
@@ -69,14 +69,14 @@
       </form>
 
       <!-- FORMULÁRIO DE AUTOCADASTRO DOCENTE -->
-      <form id="registerForm" class="hidden" onsubmit="handlePublicRegisterSubmit(event)">
+      <form id="registerForm" class="hidden" onsubmit="event.preventDefault(); if (typeof handlePublicRegisterSubmit === 'function') handlePublicRegisterSubmit(event); return false;">
         <div class="form-group">
           <label for="regName">Nome Completo</label>
-         <input type="text" id="regName" placeholder="Ex: Prof. João da Silva" required />
+          <input type="text" id="regName" placeholder="Ex: Prof. João da Silva" required />
         </div>
         <div class="form-group">
           <label for="regEmail">E-mail Institucional</label>
-          <input type="email" id="regEmail" placeholder="nome@prof.educacao.sp.gov.br" required />
+          <input type="email" id="regEmail" placeholder="Ex: usuario@prof.educacao.sp.gov.br" required />
         </div>
         <div class="form-row">
           <div class="form-group">
@@ -95,7 +95,7 @@
         </div>
         <div class="form-group">
           <label for="regPassword">Crie uma Senha Forte (mín. 8 chars, A-Z, a-z, 0-9, símbolo)</label>
-          <input type="password" id="regPassword" placeholder="Ex: Escola@2026" required />
+          <input type="password" id="regPassword" placeholder="Ex: Senha@2026" required />
         </div>
         <button type="submit" class="btn btn-success btn-block">Concluir Cadastro</button>
       </form>
@@ -255,7 +255,7 @@
               </div>
               <div class="form-group">
                 <label for="roomTeacherInput">Professor(a) Responsável</label>
-                <input type="text" id="roomTeacherInput" placeholder="Nome do docente" />
+                <input type="text" id="roomTeacherInput" placeholder="Ex: Nome do docente" />
               </div>
             </div>
 
@@ -528,18 +528,21 @@
                 <select id="studentsClassSelect" onchange="renderStudentsTableForSelectedClass()"></select>
               </div>
               <div class="form-group">
-                <button type="button" class="btn btn-success">📥 Importar Alunos (XLSX/CSV)</button>
+                <label class="btn btn-success" style="cursor:pointer;margin:0;width:100%;">
+                  📥 Importar Alunos (XLSX/CSV)
+                  <input type="file" id="importStudentsFileInput" accept=".csv,.xlsx,.xls" style="display:none;" onchange="importStudentsSpreadsheet(event)" />
+                </label>
               </div>
             </div>
 
             <form class="form-row" onsubmit="addStudentToSelectedClass(event)" style="align-items:flex-end;margin-bottom:14px;">
               <div class="form-group">
                 <label for="newStudentNameInput">Nome Completo do Aluno</label>
-                <input type="text" id="newStudentNameInput" placeholder="Nome completo" />
+                <input type="text" id="newStudentNameInput" placeholder="Ex: Maria Oliveira Santos" />
               </div>
               <div class="form-group">
                 <label for="newStudentRaInput">RA (com Dígito)</label>
-                <input type="text" id="newStudentRaInput" placeholder="Ex: 114816877-1" />
+                <input type="text" id="newStudentRaInput" placeholder="Ex: 000000000-0" />
               </div>
               <div class="form-group">
                 <button type="submit" class="btn btn-primary">➕ Adicionar Aluno</button>
@@ -679,34 +682,34 @@
             <div class="form-row">
               <div class="form-group">
                 <label for="schoolIdentityName">Nome da Escola</label>
-                <input type="text" id="schoolIdentityName" />
+                <input type="text" id="schoolIdentityName" placeholder="Ex: E.E. Modelo Estadual" />
               </div>
               <div class="form-group">
                 <label for="schoolIdentityCie">Código CIE</label>
-                <input type="text" id="schoolIdentityCie" />
+                <input type="text" id="schoolIdentityCie" placeholder="Ex: 000000" />
               </div>
               <div class="form-group">
                 <label for="schoolIdentityDe">Diretoria de Ensino</label>
-                <input type="text" id="schoolIdentityDe" />
+                <input type="text" id="schoolIdentityDe" placeholder="Ex: Diretoria Regional de Ensino" />
               </div>
             </div>
             <div class="form-row">
               <div class="form-group">
                 <label for="schoolIdentityCity">Município</label>
-                <input type="text" id="schoolIdentityCity" />
+                <input type="text" id="schoolIdentityCity" placeholder="Ex: São Paulo" />
               </div>
               <div class="form-group">
                 <label for="schoolIdentityPhone">Telefone</label>
-                <input type="text" id="schoolIdentityPhone" />
+                <input type="text" id="schoolIdentityPhone" placeholder="Ex: (11) 0000-0000" />
               </div>
               <div class="form-group">
                 <label for="schoolIdentityEmail">E-mail</label>
-                <input type="text" id="schoolIdentityEmail" />
+                <input type="text" id="schoolIdentityEmail" placeholder="Ex: e000000a@educacao.sp.gov.br" />
               </div>
             </div>
             <div class="form-group">
               <label for="schoolIdentityAddress">Endereço</label>
-              <input type="text" id="schoolIdentityAddress" />
+              <input type="text" id="schoolIdentityAddress" placeholder="Ex: Rua Exemplo, 100 - Centro" />
             </div>
             <button type="button" class="btn btn-success" onclick="saveSchoolIdentity()">💾 Salvar Dados da Escola</button>
           </div>
@@ -724,7 +727,7 @@
   <div id="firstAccessModal" class="modal-backdrop hidden">
     <div class="modal-card">
       <h3 id="firstAccessModalTitle">🔐 Defina sua Nova Senha Forte</h3>
-      <p class="muted-hint" style="margin:8px 0 14px 0;">Mínimo de 8 caracteres com letra maiúscula, letra minúscula, número e símbolo (ex: <code>Sige@2026</code>).</p>
+      <p class="muted-hint" style="margin:8px 0 14px 0;">Mínimo de 8 caracteres com letra maiúscula, letra minúscula, número e símbolo (ex: <code>Senha@2026</code>).</p>
       <div class="form-group">
         <label for="firstAccessNewPwd">Nova Senha Forte</label>
         <input type="password" id="firstAccessNewPwd" />
@@ -776,36 +779,36 @@
       <div class="form-row" style="margin-top:12px;">
         <div class="form-group">
           <label for="newSchoolName">Nome da Escola *</label>
-          <input type="text" id="newSchoolName" placeholder="Ex: E.E. MARIA ZILDA GAMBA NATEL II" />
+          <input type="text" id="newSchoolName" placeholder="Ex: E.E. Modelo Estadual" />
         </div>
         <div class="form-group">
           <label for="newSchoolCie">Código CIE *</label>
-          <input type="text" id="newSchoolCie" placeholder="Ex: 011805" />
+          <input type="text" id="newSchoolCie" placeholder="Ex: 000000" />
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
           <label for="newSchoolDe">Diretoria de Ensino *</label>
-          <input type="text" id="newSchoolDe" placeholder="Ex: Taboão da Serra" />
+          <input type="text" id="newSchoolDe" placeholder="Ex: Diretoria Regional de Ensino" />
         </div>
         <div class="form-group">
           <label for="newSchoolCity">Município</label>
-          <input type="text" id="newSchoolCity" />
+          <input type="text" id="newSchoolCity" placeholder="Ex: São Paulo" />
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
           <label for="newSchoolPhone">Telefone</label>
-          <input type="text" id="newSchoolPhone" />
+          <input type="text" id="newSchoolPhone" placeholder="Ex: (11) 0000-0000" />
         </div>
         <div class="form-group">
           <label for="newSchoolEmail">E-mail</label>
-          <input type="text" id="newSchoolEmail" />
+          <input type="text" id="newSchoolEmail" placeholder="Ex: e000000a@educacao.sp.gov.br" />
         </div>
       </div>
       <div class="form-group">
         <label for="newSchoolAddress">Endereço</label>
-        <input type="text" id="newSchoolAddress" />
+        <input type="text" id="newSchoolAddress" placeholder="Ex: Rua Exemplo, 100 - Centro" />
       </div>
 
       <div id="newSchoolMasterSection" style="border-top:1px solid #e2e8f0;padding-top:10px;margin-top:10px;">
@@ -813,15 +816,15 @@
         <div class="form-row" style="margin-top:8px;">
           <div class="form-group">
             <label for="newSchoolMasterName">Nome do Responsável *</label>
-            <input type="text" id="newSchoolMasterName" />
+            <input type="text" id="newSchoolMasterName" placeholder="Ex: Nome Completo do PROATI" />
           </div>
           <div class="form-group">
             <label for="newSchoolMasterEmail">E-mail de Login *</label>
-            <input type="email" id="newSchoolMasterEmail" />
+            <input type="email" id="newSchoolMasterEmail" placeholder="Ex: usuario@prof.educacao.sp.gov.br" />
           </div>
           <div class="form-group">
             <label for="newSchoolMasterPwd">Senha Forte *</label>
-            <input type="password" id="newSchoolMasterPwd" placeholder="Ex: Escola@2026" />
+            <input type="password" id="newSchoolMasterPwd" placeholder="Ex: Senha@2026" />
           </div>
         </div>
       </div>
@@ -842,11 +845,11 @@
       <div class="form-row" style="margin-top:10px;">
         <div class="form-group">
           <label for="userNameInput">Nome Completo</label>
-          <input type="text" id="userNameInput" />
+          <input type="text" id="userNameInput" placeholder="Ex: Nome Completo do Servidor" />
         </div>
         <div class="form-group">
           <label for="userEmailInput">E-mail Institucional</label>
-          <input type="email" id="userEmailInput" />
+          <input type="email" id="userEmailInput" placeholder="Ex: usuario@prof.educacao.sp.gov.br" />
         </div>
       </div>
       <div class="form-row">
@@ -862,12 +865,12 @@
         </div>
         <div class="form-group">
           <label for="userSubjectInput">Disciplina</label>
-          <input type="text" id="userSubjectInput" />
+          <input type="text" id="userSubjectInput" placeholder="Ex: Língua Portuguesa" />
         </div>
       </div>
       <div class="form-group">
-        <label for="userPasswordInput">Senha (deixe vazio para manter ou usar padrão Sige@2026)</label>
-        <input type="password" id="userPasswordInput" />
+        <label for="userPasswordInput">Senha (deixe vazio para manter ou usar padrão Senha@2026)</label>
+        <input type="password" id="userPasswordInput" placeholder="Ex: Senha@2026" />
       </div>
       <div id="userAllowedClassesBox" class="form-group">
         <label>Turmas Permitidas</label>
@@ -892,11 +895,11 @@
       <div class="form-row" style="margin-top:10px;">
         <div class="form-group">
           <label for="eqNumInput">Número</label>
-          <input type="number" id="eqNumInput" />
+          <input type="number" id="eqNumInput" placeholder="Ex: 1" />
         </div>
         <div class="form-group">
           <label for="eqPatrimonyInput">Patrimônio / QR *</label>
-          <input type="text" id="eqPatrimonyInput" />
+          <input type="text" id="eqPatrimonyInput" placeholder="Ex: 000001" />
         </div>
       </div>
       <div class="form-row">
@@ -924,20 +927,20 @@
       <div class="form-row">
         <div class="form-group">
           <label for="eqBrandInput">Marca</label>
-          <input type="text" id="eqBrandInput" />
+          <input type="text" id="eqBrandInput" placeholder="Ex: Samsung / Lenovo" />
         </div>
         <div class="form-group">
           <label for="eqModelInput">Modelo</label>
-          <input type="text" id="eqModelInput" />
+          <input type="text" id="eqModelInput" placeholder="Ex: Chromebook 4" />
         </div>
       </div>
       <div class="form-group">
         <label for="eqSerialInput">Número de Série</label>
-        <input type="text" id="eqSerialInput" />
+        <input type="text" id="eqSerialInput" placeholder="Ex: S/N 00000000" />
       </div>
       <div class="form-group">
         <label for="eqNotesInput">Observações</label>
-        <input type="text" id="eqNotesInput" />
+        <input type="text" id="eqNotesInput" placeholder="Ex: Carrinho 01" />
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" onclick="closeModal('equipModal')">Cancelar</button>
@@ -952,7 +955,7 @@
       <h3>🎓 Nova Turma</h3>
       <div class="form-group" style="margin-top:10px;">
         <label for="newClassNameInput">Nome da Turma</label>
-        <input type="text" id="newClassNameInput" placeholder="Ex: 1ª série F" />
+        <input type="text" id="newClassNameInput" placeholder="Ex: 1ª Série A - EM" />
       </div>
       <div class="form-group">
         <label for="newClassPeriodSelect">Período</label>
@@ -969,7 +972,9 @@
       </div>
     </div>
   </div>
-<script>
+
+  <!-- SCRIPTS NA ORDEM EXATA DE DEPENDÊNCIA -->
+  <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
@@ -986,3 +991,4 @@
   <script src="./floating-windows.js?v=58"></script>
   <script src="./service-cards.js?v=58"></script>
 </body>
+</html>
