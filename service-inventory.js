@@ -1,5 +1,5 @@
 // ==========================================================================
-// service-inventory.js — SIGE-Tech v53 (Inventário Geral, Turmas & Alunos)
+// service-inventory.js — SIGE-Tech v60 (Inventário Geral, Turmas & Alunos)
 // ==========================================================================
 
 function normalizeHeaderKey(str) {
@@ -10,7 +10,6 @@ function normalizeHeaderKey(str) {
     .replace(/[^a-z0-9]/g, '');
 }
 
-// Normaliza qualquer variação de status (funcionando, disponivel, manutencao, extraviado, etc.)
 function normalizeEquipStatus(rawStatus) {
   const key = normalizeHeaderKey(rawStatus);
   if (!key || key === 'todos' || key === 'all') return 'todos';
@@ -21,6 +20,26 @@ function normalizeEquipStatus(rawStatus) {
   if (['posse', 'termodeposse', 'cautela', 'custodia'].includes(key)) return 'posse';
   if (['baixado', 'inativo', 'descartado', 'sucata'].includes(key)) return 'baixado';
   return key;
+}
+
+function formatFullRa(raRaw, digitRaw) {
+  let ra = String(raRaw || '').trim().replace(/^RA[:\s]*/i, '');
+  let dig = String(digitRaw || '').trim().toUpperCase();
+  if (!ra) return '';
+  if (ra.includes('-')) return ra.toUpperCase();
+  if (dig) return `${ra}-${dig}`;
+  return ra;
+}
+
+function buildStudentInstitutionalEmail(fullRa, explicitEmail) {
+  const cleanEmail = String(explicitEmail || '').trim().toLowerCase();
+  if (cleanEmail && cleanEmail.includes('@')) return cleanEmail;
+  const digitsOnly = String(fullRa || '').replace(/[^0-9xX]/g, '').toLowerCase();
+  if (digitsOnly.length >= 6) {
+    const padded = digitsOnly.padStart(10, '0');
+    return `${padded}sp@al.educacao.sp.gov.br`;
+  }
+  return '';
 }
 
 function detectCsvDelimiter(text) {
@@ -111,7 +130,7 @@ function matrixToNormalizedObjects(matrix, expectedKeys) {
   for (let r = startRow; r < matrix.length; r++) {
     const cells = matrix[r] || [];
     if (!cells.some(c => String(c || '').trim() !== '')) continue;
-    const obj = { _rawCells: cells.map(c => String(c ?? '').trim()) };
+    const obj = { _rawCells: cells.map(c => String(c ?? '').trim()), _headers: headers };
     headers.forEach((h, idx) => {
       obj[h] = String(cells[idx] ?? '').trim();
     });
@@ -120,39 +139,17 @@ function matrixToNormalizedObjects(matrix, expectedKeys) {
   return result;
 }
 
-// Garante que os selects de filtro e modal tenham as opções corretas e eventos ligados
 function ensureInventoryFilterSetup() {
-  const statusSelect = document.getElementById('invStatusFilter') ||
-    document.querySelector('#view-inventory select, #view-inventario select');
-
+  const statusSelect = document.getElementById('invStatusFilter');
   if (statusSelect && !statusSelect.dataset.bound) {
     statusSelect.dataset.bound = '1';
     statusSelect.addEventListener('change', () => window.renderInventoryView());
   }
 
-  const searchInput = document.getElementById('invSearchInput') ||
-    document.querySelector('#view-inventory input[type="search"], #view-inventory input[type="text"]');
-
+  const searchInput = document.getElementById('invSearchInput');
   if (searchInput && !searchInput.dataset.bound) {
     searchInput.dataset.bound = '1';
     searchInput.addEventListener('input', () => window.renderInventoryView());
-  }
-
-  // Garante que o select dentro do modal de equipamento tenha as opções Funcionando, Manutenção e Extraviado
-  const eqStatusSel = document.getElementById('eqStatusInput');
-  if (eqStatusSel && !eqStatusSel.dataset.optionsSynced) {
-    eqStatusSel.dataset.optionsSynced = '1';
-    const hasExtraviado = Array.from(eqStatusSel.options).some(o => normalizeEquipStatus(o.value) === 'extraviado');
-    if (!hasExtraviado) {
-      eqStatusSel.innerHTML = `
-        <option value="disponivel">✅ Funcionando (Disponível OK)</option>
-        <option value="em_uso">🏫 Em Uso (Sala de Aula)</option>
-        <option value="posse">📋 Termo de Posse / Cautela</option>
-        <option value="manutencao">🛠️ Em Manutenção</option>
-        <option value="extraviado">🚨 Extraviado</option>
-        <option value="baixado">📦 Baixado / Inativo</option>
-      `;
-    }
   }
 }
 
@@ -173,43 +170,9 @@ window.renderInventoryView = function () {
   const tbody = document.getElementById('inventoryTableBody');
   if (!tbody) return;
 
-  const searchEl = document.getElementById('invSearchInput') ||
-    document.querySelector('#view-inventory input[type="search"], #view-inventory input[type="text"]');
-  const filterEl = document.getElementById('invStatusFilter') ||
-    document.querySelector('#view-inventory select, #view-inventario select');
-
-  const q = (searchEl?.value || '').trim().toLowerCase();
-  const rawFilter = filterEl?.value || 'todos';
-  const stFilter = normalizeEquipStatus(rawFilter);
+  const q = (document.getElementById('invSearchInput')?.value || '').trim().toLowerCase();
+  const stFilter = normalizeEquipStatus(document.getElementById('invStatusFilter')?.value || 'todos');
   const isAdmin = isCurrentUserAdmin();
-
-  // Contadores por status (atualiza badges/KPIs se existirem no HTML)
-  const counts = {
-    total: s.equipments.length,
-    disponivel: 0,
-    manutencao: 0,
-    extraviado: 0,
-    em_uso: 0,
-    posse: 0,
-    baixado: 0
-  };
-
-  s.equipments.forEach(eq => {
-    const norm = normalizeEquipStatus(eq.status || 'disponivel');
-    if (counts[norm] !== undefined) counts[norm]++;
-    else counts.disponivel++;
-  });
-
-  const setStatText = (ids, val) => {
-    ids.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = String(val);
-    });
-  };
-  setStatText(['invCountTotal', 'kpiTotalEquipments'], counts.total);
-  setStatText(['invCountFuncionando', 'invCountDisponivel', 'kpiAvailableEquipments'], counts.disponivel);
-  setStatText(['invCountManutencao', 'kpiMaintenanceEquipments'], counts.manutencao);
-  setStatText(['invCountExtraviado', 'kpiLostEquipments'], counts.extraviado);
 
   let list = s.equipments.slice();
   if (stFilter !== 'todos') {
@@ -227,7 +190,7 @@ window.renderInventoryView = function () {
   }
 
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="muted-hint" style="text-align:center;padding:16px;">Nenhum equipamento encontrado para o filtro selecionado (Funcionando: ${counts.disponivel} • Manutenção: ${counts.manutencao} • Extraviado: ${counts.extraviado}).</td></tr>`;
+    tbody.innerHTML = '<tr><td colspan="7" class="muted-hint" style="text-align:center;padding:16px;">Nenhum equipamento encontrado para o filtro selecionado.</td></tr>';
     return;
   }
 
@@ -251,7 +214,7 @@ window.renderInventoryView = function () {
       <td><small>${escapeHtml(eq.serial || '-')}</small></td>
       <td>
         ${isAdmin ? `
-          <select class="form-control form-control-sm" style="min-width:165px;padding:3px 6px;font-size:12px;" onchange="quickChangeEquipmentStatus('${eq.id}', this.value)">
+          <select style="min-width:165px;padding:4px 6px;font-size:12px;" onchange="quickChangeEquipmentStatus('${eq.id}', this.value)">
             <option value="disponivel" ${normStatus === 'disponivel' ? 'selected' : ''}>✅ Funcionando</option>
             <option value="em_uso" ${normStatus === 'em_uso' ? 'selected' : ''}>🏫 Em Uso (Sala)</option>
             <option value="posse" ${normStatus === 'posse' ? 'selected' : ''}>📋 Termo de Posse</option>
@@ -277,26 +240,20 @@ window.quickChangeEquipmentStatus = function (equipId, newStatus) {
   if (!s) return;
   const eq = (s.equipments || []).find(e => String(e.id) === String(equipId));
   if (!eq) return;
-
   eq.status = normalizeEquipStatus(newStatus);
-  if (typeof appendAuditLog === 'function') {
-    appendAuditLog('EQUIPAMENTO_STATUS', eq.patrimony, '', s.name, `Status alterado para ${eq.status}`);
-  }
+  if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_STATUS', eq.patrimony, '', s.name, `Status alterado para ${eq.status}`);
   if (typeof saveAppState === 'function') saveAppState();
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
   if (typeof notify === 'function') notify(`Status do equipamento #${eq.num} atualizado!`, 'success');
 };
 
 window.openEquipModal = function (equipId = '') {
-  ensureInventoryFilterSetup();
   const s = getSchool();
   if (!s) { alert('Cadastre ou selecione uma Unidade Escolar primeiro.'); return; }
   if (!Array.isArray(s.equipments)) s.equipments = [];
 
-  const editIdEl = document.getElementById('editEquipIdInput');
-  if (editIdEl) editIdEl.value = equipId || '';
-  const titleEl = document.getElementById('equipModalTitle');
-  if (titleEl) titleEl.textContent = equipId ? '✏️ Editar Equipamento' : '💻 Cadastrar Novo Equipamento';
+  document.getElementById('editEquipIdInput').value = equipId || '';
+  document.getElementById('equipModalTitle').textContent = equipId ? '✏️ Editar Equipamento' : '💻 Cadastrar Novo Equipamento';
 
   if (equipId) {
     const eq = s.equipments.find(e => String(e.id) === String(equipId));
@@ -339,15 +296,11 @@ window.saveEquipment = function () {
   const status = normalizeEquipStatus(document.getElementById('eqStatusInput')?.value || 'disponivel');
   const notes = (document.getElementById('eqNotesInput')?.value || '').trim();
 
-  if (!patrimony) {
-    alert('Informe o número de Patrimônio ou Código QR do equipamento.');
-    return;
-  }
+  if (!patrimony) { alert('Informe o número de Patrimônio ou Código QR.'); return; }
 
   if (editId) {
     const eq = s.equipments.find(e => String(e.id) === String(editId));
     if (eq) Object.assign(eq, { num, patrimony, category, brand, model, serial, status, notes });
-    if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_EDITADO', patrimony, '', s.name, `${category} ${brand} ${model}`);
   } else {
     if (s.equipments.some(e => String(e.patrimony).toLowerCase() === patrimony.toLowerCase())) {
       alert('Já existe um equipamento cadastrado com este Patrimônio/QR.');
@@ -358,7 +311,6 @@ window.saveEquipment = function () {
       num, patrimony, category, brand, model, serial, status, notes,
       createdAt: new Date().toISOString()
     });
-    if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_CADASTRADO', patrimony, '', s.name, `${category} #${num}`);
   }
 
   if (typeof saveAppState === 'function') saveAppState();
@@ -374,86 +326,43 @@ window.deleteEquipment = function (equipId) {
   if (!eq) return;
   if (!confirm(`Excluir o equipamento #${eq.num} (${eq.patrimony}) do inventário?`)) return;
   s.equipments = s.equipments.filter(e => String(e.id) !== String(equipId));
-  if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_EXCLUIDO', eq.patrimony, '', s.name, 'Removido do inventário');
   if (typeof saveAppState === 'function') saveAppState();
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-  if (typeof notify === 'function') notify('Equipamento removido.', 'warning');
 };
 
 window.importEquipmentsSpreadsheet = function (event) {
   const file = event?.target?.files?.[0];
   const s = getSchool();
-  if (!file) return;
-  if (!s) {
-    alert('Selecione ou cadastre uma Unidade Escolar antes de importar.');
-    if (event.target) event.target.value = '';
-    return;
-  }
+  if (!file || !s) return;
 
   const reader = new FileReader();
   reader.onload = function (e) {
     try {
       const matrix = readSpreadsheetToMatrix(file, e.target.result);
-      const equipKeys = [
-        'patrimonio', 'nopatrimonio', 'numpatrimonio', 'numeropatrimonio',
-        'identificador', 'identificacao', 'etiqueta', 'chapa', 'plaqueta',
-        'bem', 'nobem', 'numbem', 'ativo', 'tombo', 'tombamento', 'registro',
-        'codigo', 'cod', 'qr', 'qrcode', 'id',
-        'numero', 'num', 'n', 'categoria', 'tipo', 'equipamento',
-        'marca', 'fabricante', 'modelo', 'serie', 'serial', 'numeroserie', 'sn',
-        'status', 'situacao', 'estado'
-      ];
+      const equipKeys = ['patrimonio', 'numero', 'num', 'categoria', 'marca', 'modelo', 'serie', 'serial', 'status'];
       const rows = matrixToNormalizedObjects(matrix, equipKeys);
-
       if (!Array.isArray(s.equipments)) s.equipments = [];
       let added = 0;
-      let duplicated = 0;
       let nextNum = s.equipments.reduce((m, x) => Math.max(m, Number(x.num) || 0), 0) + 1;
 
       rows.forEach((r, idx) => {
-        const nonEmptyCells = (r._rawCells || []).filter(Boolean);
-        if (!nonEmptyCells.length) return;
+        const raw = (r._rawCells || []).filter(Boolean);
+        if (!raw.length) return;
+        const serialVal = (r.serie || r.serial || r.numeroserie || '').trim();
+        let pat = (r.patrimonio || r.nopatrimonio || r.codigo || r.qr || '').trim() || serialVal || raw[0];
+        if (!pat || s.equipments.some(x => String(x.patrimony).toLowerCase() === pat.toLowerCase())) return;
 
-        const serialVal = (
-          r.serie || r.serial || r.numeroserie || r.noserie || r.numserie || r.sn || r.servicetag || ''
-        ).trim();
-
-        let pat = (
-          r.patrimonio || r.nopatrimonio || r.numpatrimonio || r.numeropatrimonio ||
-          r.identificador || r.identificacao || r.etiqueta || r.chapa || r.plaqueta ||
-          r.bem || r.nobem || r.numbem || r.ativo || r.tombo || r.tombamento || r.registro ||
-          r.codigo || r.cod || r.qr || r.qrcode || r.id || ''
-        ).trim();
-
-        if (!pat) {
-          if (serialVal) {
-            pat = serialVal;
-          } else if (nonEmptyCells.length >= 2 && /^\d+$/.test(nonEmptyCells[0]) && nonEmptyCells[0].length <= 3) {
-            pat = nonEmptyCells[1];
-          } else {
-            pat = nonEmptyCells[0];
-          }
-        }
-
-        if (!pat) return;
-
-        if (s.equipments.some(x => String(x.patrimony).toLowerCase() === pat.toLowerCase())) {
-          duplicated++;
-          return;
-        }
-
-        const rawStatus = r.status || r.situacao || r.estado || 'disponivel';
-        const parsedNum = Number(String(r.numero || r.num || r.n || r.item || '').replace(/\D/g, ''));
+        const parsedNum = Number(String(r.numero || r.num || '').replace(/\D/g, ''));
         s.equipments.push({
           id: 'eq_' + Date.now() + '_' + idx + '_' + added,
           num: parsedNum > 0 ? parsedNum : nextNum++,
           patrimony: pat,
-          category: (r.categoria || r.tipo || r.equipamento || r.descricao || 'Chromebook').trim(),
-          brand: (r.marca || r.fabricante || '').trim(),
+          category: (r.categoria || r.tipo || 'Chromebook').trim(),
+          brand: (r.marca || '').trim(),
           model: (r.modelo || '').trim(),
           serial: serialVal,
-          status: normalizeEquipStatus(rawStatus),
-          notes: (r.observacao || r.observacoes || r.obs || r.local || r.sala || '').trim(),
+          status: normalizeEquipStatus(r.status || 'disponivel'),
+          notes: (r.observacao || r.obs || '').trim(),
           createdAt: new Date().toISOString()
         });
         added++;
@@ -461,17 +370,8 @@ window.importEquipmentsSpreadsheet = function (event) {
 
       if (typeof saveAppState === 'function') saveAppState();
       if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-
-      if (added === 0) {
-        const preview = rows.length ? JSON.stringify(rows[0]._rawCells) : 'Arquivo sem linhas legíveis';
-        alert(`Nenhum novo equipamento importado.\n• Duplicados ignorados: ${duplicated}\n• Total de linhas lidas: ${rows.length}\n• Amostra da 1ª linha: ${preview}`);
-      } else {
-        const msg = `${added} equipamento(s) importado(s)${duplicated ? ` (${duplicated} duplicado(s) ignorado(s))` : ''}!`;
-        if (typeof notify === 'function') notify(msg, 'success');
-        else alert(msg);
-      }
+      if (typeof notify === 'function') notify(`${added} equipamento(s) importado(s)!`, 'success');
     } catch (err) {
-      console.error('Erro na importação de equipamentos:', err);
       alert('Erro ao importar equipamentos: ' + err.message);
     } finally {
       if (event.target) event.target.value = '';
@@ -481,7 +381,7 @@ window.importEquipmentsSpreadsheet = function (event) {
 };
 
 // ==========================================================================
-// TURMAS & ALUNOS
+// TURMAS & ALUNOS (RA + DÍGITO + E-MAIL INSTITUCIONAL)
 // ==========================================================================
 window.renderClassesView = function () {
   const s = getSchool();
@@ -529,25 +429,31 @@ window.renderStudentsTableForSelectedClass = function () {
   const classId = document.getElementById('studentsClassSelect')?.value || '';
   if (!tbody) return;
   if (!s || !classId) {
-    tbody.innerHTML = '<tr><td colspan="4" class="muted-hint" style="text-align:center;padding:14px;">Selecione uma turma acima para visualizar os alunos.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="muted-hint" style="text-align:center;padding:14px;">Selecione uma turma acima para visualizar os alunos.</td></tr>';
     return;
   }
   const cls = (s.classes || []).find(c => String(c.id) === String(classId));
   const students = cls?.students || [];
   if (!students.length) {
-    tbody.innerHTML = '<tr><td colspan="4" class="muted-hint" style="text-align:center;padding:14px;">Nenhum aluno cadastrado nesta turma.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="muted-hint" style="text-align:center;padding:14px;">Nenhum aluno cadastrado nesta turma.</td></tr>';
     return;
   }
-  tbody.innerHTML = students.map((st, idx) => `
-    <tr>
-      <td>${st.callNum || idx + 1}</td>
-      <td><strong>${escapeHtml(st.name)}</strong></td>
-      <td><code>${escapeHtml(st.ra || '-')}</code></td>
-      <td>
-        <button type="button" class="btn btn-danger btn-sm" onclick="removeStudentFromClass('${cls.id}', '${st.id}')">Remover</button>
-      </td>
-    </tr>
-  `).join('');
+  tbody.innerHTML = students.map((st, idx) => {
+    const fullRa = formatFullRa(st.ra, st.digit);
+    const email = st.email || buildStudentInstitutionalEmail(fullRa, '');
+    return `
+      <tr>
+        <td>${st.callNum || idx + 1}</td>
+        <td><strong>${escapeHtml(st.name)}</strong></td>
+        <td><code>${escapeHtml(fullRa || '-')}</code></td>
+        <td><small>${escapeHtml(email || '-')}</small></td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openEditStudentModal('${cls.id}', '${st.id}')">Editar</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="removeStudentFromClass('${cls.id}', '${st.id}')">Remover</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
 };
 
 window.openNewClassModal = function () {
@@ -585,22 +491,68 @@ window.addStudentToSelectedClass = function (event) {
   if (!cls) { alert('Selecione uma turma antes de adicionar alunos.'); return; }
 
   const name = (document.getElementById('newStudentNameInput')?.value || '').trim();
-  const ra = (document.getElementById('newStudentRaInput')?.value || '').trim();
-  if (!name || !ra) { alert('Informe o Nome Completo e o RA do aluno.'); return; }
+  const raInput = (document.getElementById('newStudentRaInput')?.value || '').trim();
+  const emailInput = (document.getElementById('newStudentEmailInput')?.value || '').trim();
+  if (!name || !raInput) { alert('Informe o Nome Completo e o RA com Dígito do aluno.'); return; }
+
+  const fullRa = formatFullRa(raInput, '');
+  const email = buildStudentInstitutionalEmail(fullRa, emailInput);
 
   if (!Array.isArray(cls.students)) cls.students = [];
   cls.students.push({
     id: 'stu_' + Date.now(),
     callNum: cls.students.length + 1,
     name,
-    ra
+    ra: fullRa,
+    email
   });
 
   if (typeof saveAppState === 'function') saveAppState();
   document.getElementById('newStudentNameInput').value = '';
   document.getElementById('newStudentRaInput').value = '';
+  if (document.getElementById('newStudentEmailInput')) document.getElementById('newStudentEmailInput').value = '';
   renderClassesView();
   if (typeof notify === 'function') notify('Aluno adicionado à turma!', 'success');
+};
+
+window.openEditStudentModal = function (classId, studentId) {
+  const s = getSchool();
+  const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
+  const st = (cls?.students || []).find(x => String(x.id) === String(studentId));
+  if (!st) return;
+
+  const fullRa = formatFullRa(st.ra, st.digit);
+  document.getElementById('editStudentClassIdInput').value = cls.id;
+  document.getElementById('editStudentIdInput').value = st.id;
+  document.getElementById('editStudentNameInput').value = st.name || '';
+  document.getElementById('editStudentRaInput').value = fullRa || '';
+  document.getElementById('editStudentEmailInput').value = st.email || buildStudentInstitutionalEmail(fullRa, '');
+  openModal('editStudentModal');
+};
+
+window.saveEditedStudent = function () {
+  const s = getSchool();
+  const classId = document.getElementById('editStudentClassIdInput')?.value || '';
+  const studentId = document.getElementById('editStudentIdInput')?.value || '';
+  const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
+  const st = (cls?.students || []).find(x => String(x.id) === String(studentId));
+  if (!st) return;
+
+  const name = (document.getElementById('editStudentNameInput')?.value || '').trim();
+  const raVal = (document.getElementById('editStudentRaInput')?.value || '').trim();
+  const emailVal = (document.getElementById('editStudentEmailInput')?.value || '').trim();
+  if (!name || !raVal) { alert('Nome e RA são obrigatórios.'); return; }
+
+  st.name = name;
+  st.ra = formatFullRa(raVal, '');
+  st.digit = '';
+  st.email = buildStudentInstitutionalEmail(st.ra, emailVal);
+
+  if (typeof saveAppState === 'function') saveAppState();
+  closeModal('editStudentModal');
+  renderClassesView();
+  if (typeof renderCardsView === 'function') renderCardsView();
+  if (typeof notify === 'function') notify('Dados do aluno atualizados!', 'success');
 };
 
 window.removeStudentFromClass = function (classId, studentId) {
@@ -628,56 +580,82 @@ window.importStudentsSpreadsheet = function (event) {
   reader.onload = function (e) {
     try {
       const matrix = readSpreadsheetToMatrix(file, e.target.result);
-      const studentKeys = ['nome', 'aluno', 'nomedoaluno', 'estudante', 'ra', 'matricula', 'chamada', 'numero', 'n'];
+      const studentKeys = ['nome', 'aluno', 'nomedoaluno', 'estudante', 'ra', 'matricula', 'digito', 'dig', 'dv', 'email', 'chamada', 'numero', 'n'];
       const rows = matrixToNormalizedObjects(matrix, studentKeys);
 
       if (!Array.isArray(cls.students)) cls.students = [];
       let added = 0;
+      let updated = 0;
 
       rows.forEach((r, idx) => {
         const raw = r._rawCells || [];
         let name = (r.nome || r.nomedoaluno || r.aluno || r.estudante || '').trim();
-        let ra = (r.ra || r.matricula || r.registroaluno || '').trim();
+        let raBase = (r.ra || r.matricula || r.registroaluno || '').trim();
+        let digito = (r.digito || r.dig || r.dv || r.digitodora || r.digra || '').trim();
+        let emailRaw = (r.email || r.emailinstitucional || r.emailaluno || r.correio || '').trim();
 
         if (!name) {
-          name = raw.find(cell => cell && isNaN(Number(cell.replace(/[-.\s]/g, ''))) && cell.length >= 3) || '';
+          name = raw.find(cell => cell && !cell.includes('@') && isNaN(Number(cell.replace(/[-.\s]/g, ''))) && cell.length >= 3) || '';
         }
-        if (!ra) {
-          ra = raw.find(cell => cell && cell !== name && /\d{4,}/.test(cell)) || '';
+
+        if (!raBase) {
+          const raIdx = raw.findIndex(cell => cell && cell !== name && /^\d{6,12}(-[0-9xX])?$/.test(cell.trim()));
+          if (raIdx >= 0) {
+            raBase = raw[raIdx].trim();
+            // Verifica se a célula imediatamente seguinte é o dígito (1 caractere: 0-9 ou X)
+            if (!digito && !raBase.includes('-') && raw[raIdx + 1] && /^[0-9xX]$/.test(raw[raIdx + 1].trim())) {
+              digito = raw[raIdx + 1].trim();
+            }
+          }
+        } else if (!digito && !raBase.includes('-')) {
+          // Procura coluna adjacente ao RA no array bruto caso o cabeçalho do dígito estivesse vazio
+          const raPos = raw.findIndex(c => c.trim() === raBase);
+          if (raPos >= 0 && raw[raPos + 1] && /^[0-9xX]$/.test(raw[raPos + 1].trim())) {
+            digito = raw[raPos + 1].trim();
+          }
+        }
+
+        if (!emailRaw) {
+          emailRaw = raw.find(cell => cell && cell.includes('@')) || '';
         }
 
         if (!name || ['nome', 'aluno', 'nomedoaluno', 'estudante'].includes(normalizeHeaderKey(name))) return;
 
-        const digito = (r.digito || r.dig || r.digitodora || '').trim();
-        if (ra && digito && !ra.includes('-')) {
-          ra = `${ra}-${digito}`;
-        }
-
         const callNum = Number(String(r.chamada || r.numero || r.num || r.n || '').replace(/\D/g, '')) || (cls.students.length + 1);
-        const finalRa = ra || `S/RA-${callNum}`;
+        const fullRa = formatFullRa(raBase, digito) || `S/RA-${callNum}`;
+        const finalEmail = buildStudentInstitutionalEmail(fullRa, emailRaw);
 
-        const alreadyExists = cls.students.some(st =>
-          (ra && String(st.ra).toLowerCase() === finalRa.toLowerCase()) ||
-          String(st.name).toLowerCase() === name.toLowerCase()
+        // Se o aluno já existe (mesmo nome ou mesma raiz de RA), atualiza com Dígito e E-mail!
+        const raRoot = fullRa.split('-')[0];
+        const existing = cls.students.find(st =>
+          String(st.name).toLowerCase() === name.toLowerCase() ||
+          (raRoot && String(st.ra).split('-')[0] === raRoot)
         );
-        if (alreadyExists) return;
 
-        cls.students.push({
-          id: 'stu_' + Date.now() + '_' + idx + '_' + added,
-          callNum,
-          name,
-          ra: finalRa
-        });
-        added++;
+        if (existing) {
+          existing.ra = fullRa;
+          existing.email = finalEmail || existing.email;
+          if (callNum) existing.callNum = callNum;
+          updated++;
+        } else {
+          cls.students.push({
+            id: 'stu_' + Date.now() + '_' + idx + '_' + added,
+            callNum,
+            name,
+            ra: fullRa,
+            email: finalEmail
+          });
+          added++;
+        }
       });
 
       if (typeof saveAppState === 'function') saveAppState();
       renderClassesView();
-      const msg = `${added} aluno(s) importado(s) com sucesso!`;
-      if (typeof notify === 'function') notify(msg, added > 0 ? 'success' : 'warning');
+      if (typeof renderCardsView === 'function') renderCardsView();
+      const msg = `Importação concluída: ${added} novo(s), ${updated} atualizado(s) com Dígito/E-mail!`;
+      if (typeof notify === 'function') notify(msg, 'success');
       else alert(msg);
     } catch (err) {
-      console.error('Erro na importação de alunos:', err);
       alert('Erro ao importar alunos: ' + err.message);
     } finally {
       if (event.target) event.target.value = '';
