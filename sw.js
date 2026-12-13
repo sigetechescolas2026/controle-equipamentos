@@ -1,5 +1,8 @@
-// SIGE-Tech v53 Service Worker (Estratégia Network-First para evitar cache obsoleto)
-const CACHE_NAME = 'sigetech-v53-cache-r1';
+// ==========================================================================
+// sw.js — SIGE-Tech v56 Service Worker (Network-First + Limpeza de Cache)
+// ==========================================================================
+
+const CACHE_NAME = 'sigetech-v56-cache-r1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -7,14 +10,15 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
   event.respondWith(
     fetch(event.request)
       .then((res) => {
