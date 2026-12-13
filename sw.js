@@ -1,8 +1,8 @@
 // ==========================================================================
-// sw.js — SIGE-Tech v56 Service Worker (Network-First + Limpeza de Cache)
+// sw.js — SIGE-Tech v57 Service Worker (Blindado contra TypeError Response)
 // ==========================================================================
 
-const CACHE_NAME = 'sigetech-v56-cache-r1';
+const CACHE_NAME = 'sigetech-v57-cache-r1';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -18,6 +18,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  if (!event.request.url.startsWith('http')) return;
 
   event.respondWith(
     fetch(event.request)
@@ -28,6 +29,18 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') {
+          const indexCached = await caches.match('./index.html');
+          if (indexCached) return indexCached;
+        }
+        return new Response('Offline / Recurso indisponível no momento.', {
+          status: 503,
+          statusText: 'Service Unavailable',
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+        });
+      })
   );
 });
