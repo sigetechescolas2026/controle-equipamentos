@@ -1,6 +1,5 @@
 // ==========================================================================
-// floating-windows.js — Opção 3: Janelas Flutuantes Modulares + Dock Inferior
-// Versão Blindada v2 (Detecta botão Sair dinamicamente + Downgrade 1 clique)
+// floating-windows.js — SIGE-Tech v56 (Janelas Flutuantes Modulares + Dock)
 // ==========================================================================
 
 (function () {
@@ -73,10 +72,36 @@
     if (!btn) return;
     if (isFloatingActive()) {
       btn.innerHTML = '↩️ Modo Clássico';
-      btn.title = 'Fazer downgrade imediato para o layout clássico de tela única';
+      btn.title = 'Alternar para o layout clássico de tela única';
     } else {
       btn.innerHTML = '🪟 Janelas Flutuantes';
-      btn.title = 'Ativar layout de Janelas Flutuantes (Opção 3)';
+      btn.title = 'Ativar layout de Janelas Flutuantes';
+    }
+  }
+
+  function refreshSpecificView(viewName, targetSec) {
+    if (typeof window.refreshAllTablesAndViews === 'function') {
+      try { window.refreshAllTablesAndViews(); } catch (e) {}
+    }
+    if (viewName === 'loans') {
+      if (typeof window.syncClassroomControlWindow === 'function') {
+        try { window.syncClassroomControlWindow(targetSec); } catch (e) {}
+      }
+      if (typeof window.renderLoansView === 'function') {
+        try { window.renderLoansView(); } catch (e) {}
+      }
+    } else if (viewName === 'classes') {
+      if (typeof window.renderClassesView === 'function') {
+        try { window.renderClassesView(); } catch (e) {}
+      }
+    } else if (viewName === 'cards') {
+      if (typeof window.renderCardsView === 'function') {
+        try { window.renderCardsView(targetSec); } catch (e) {}
+      }
+    } else if (viewName === 'inventory') {
+      if (typeof window.renderInventoryView === 'function') {
+        try { window.renderInventoryView(); } catch (e) {}
+      }
     }
   }
 
@@ -180,6 +205,7 @@
       sec.style.zIndex = wm.zCounter;
       document.querySelectorAll('.view-section.sige-floating-win').forEach(el => el.classList.remove('sige-win-focused'));
       sec.classList.add('sige-win-focused');
+      refreshSpecificView(viewName, sec);
     }
     renderDock();
   };
@@ -261,9 +287,17 @@
           sec.style.top = '';
           sec.style.zIndex = '';
         });
-        if (typeof originalSwitchView === 'function') return originalSwitchView(viewName);
+        if (typeof originalSwitchView === 'function') {
+          const res = originalSwitchView(viewName);
+          refreshSpecificView(viewName, document.getElementById('view-' + viewName));
+          return res;
+        }
         document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
-        document.getElementById('view-' + viewName)?.classList.remove('hidden');
+        const target = document.getElementById('view-' + viewName);
+        if (target) {
+          target.classList.remove('hidden');
+          refreshSpecificView(viewName, target);
+        }
         return;
       }
 
@@ -305,10 +339,6 @@
         b.classList.toggle('active', b.dataset.view === viewName || wm.openWindows.includes(b.dataset.view));
       });
 
-      if (typeof window.refreshAllTablesAndViews === 'function') {
-        try { window.refreshAllTablesAndViews(); } catch (e) {}
-      }
-
       window.focusFloatingWindow(viewName);
     };
   }
@@ -324,13 +354,13 @@
       renderDock();
       updateLayoutToggleButton();
       window.switchView(lastView);
-      if (typeof window.showToast === 'function') window.showToast('Downgrade aplicado: Layout Clássico ativado.', 'info');
+      if (typeof window.showToast === 'function') window.showToast('Layout Clássico ativado.', 'info');
     } else {
       wm.mode = 'floating';
       localStorage.setItem(MODE_STORAGE_KEY, 'floating');
       updateLayoutToggleButton();
       window.switchView('home');
-      if (typeof window.showToast === 'function') window.showToast('Layout Janelas Flutuantes (Opção 3) ativado!', 'success');
+      if (typeof window.showToast === 'function') window.showToast('Layout Janelas Flutuantes ativado!', 'success');
     }
   };
 
