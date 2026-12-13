@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech v58 • Gestão Inteligente de Equipamentos Escolares</title>
+  <title>SIGE-Tech v60 • Gestão Inteligente de Equipamentos Escolares</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon-app.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=58" />
-  <link rel="stylesheet" href="./floating-windows.css?v=58" />
+  <link rel="stylesheet" href="./style.css?v=60" />
+  <link rel="stylesheet" href="./floating-windows.css?v=60" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -197,12 +197,12 @@
             <div class="quick-module-card" onclick="switchView('classes')">
               <span class="qm-icon">🎓</span>
               <strong>Turmas &amp; Alunos</strong>
-              <small>Cadastro de turmas e importação SED-SP (CSV/XLSX)</small>
+              <small>Cadastro de turmas, RA com dígito, e-mail e importação SED-SP</small>
             </div>
             <div class="quick-module-card" onclick="switchView('cards')">
               <span class="qm-icon">🪪</span>
               <strong>Carteirinhas Estudantis</strong>
-              <small>Emissão CR-80 Frente e Verso com QR Code RA</small>
+              <small>Emissão CR-80 Frente e Verso com Brasão SP e QR Code RA</small>
             </div>
             <div class="quick-module-card" onclick="switchView('inventory')">
               <span class="qm-icon">📦</span>
@@ -227,7 +227,7 @@
             <div class="quick-module-card" onclick="switchView('admin')">
               <span class="qm-icon">⚙️</span>
               <strong>Administração</strong>
-              <small>Unidades escolares, usuários, nuvem e configurações</small>
+              <small>Unidades escolares, usuários, brasões/logos e nuvem</small>
             </div>
           </div>
         </section>
@@ -536,16 +536,20 @@
             </div>
 
             <form class="form-row" onsubmit="addStudentToSelectedClass(event)" style="align-items:flex-end;margin-bottom:14px;">
-              <div class="form-group">
-                <label for="newStudentNameInput">Nome Completo do Aluno</label>
-                <input type="text" id="newStudentNameInput" placeholder="Ex: Maria Oliveira Santos" />
+              <div class="form-group" style="flex:2;">
+                <label for="newStudentNameInput">Nome Completo do Aluno *</label>
+                <input type="text" id="newStudentNameInput" placeholder="Ex: Maria Oliveira Santos" required />
               </div>
               <div class="form-group">
-                <label for="newStudentRaInput">RA (com Dígito)</label>
-                <input type="text" id="newStudentRaInput" placeholder="Ex: 000000000-0" />
+                <label for="newStudentRaInput">RA (com Dígito) *</label>
+                <input type="text" id="newStudentRaInput" placeholder="Ex: 000000000-0" required />
               </div>
-              <div class="form-group">
-                <button type="submit" class="btn btn-primary">➕ Adicionar Aluno</button>
+              <div class="form-group" style="flex:1.5;">
+                <label for="newStudentEmailInput">E-mail Institucional</label>
+                <input type="email" id="newStudentEmailInput" placeholder="Ex: 0000000000sp@al.educacao.sp.gov.br" />
+              </div>
+              <div class="form-group" style="flex:0 0 auto;">
+                <button type="submit" class="btn btn-primary">➕ Adicionar</button>
               </div>
             </form>
 
@@ -555,8 +559,9 @@
                   <tr>
                     <th>Nº</th>
                     <th>Nome do Aluno</th>
-                    <th>RA</th>
-                    <th>Ação</th>
+                    <th>RA (com Dígito)</th>
+                    <th>E-mail Institucional</th>
+                    <th>Ações</th>
                   </tr>
                 </thead>
                 <tbody id="studentsTableBody"></tbody>
@@ -569,8 +574,36 @@
         <section id="view-cards" class="view-section hidden">
           <div class="section-header">
             <h2>🪪 Carteirinhas Estudantis (Padrão CR-80)</h2>
-            <button type="button" class="btn btn-success btn-sm" onclick="printStudentCards()">🖨️ Imprimir Turma Completa (A4)</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleCardBrandingPanel()">🖼️ Ajustar Brasão / Logos</button>
+              <button type="button" class="btn btn-success btn-sm" onclick="printStudentCards()">🖨️ Imprimir Turma Completa (A4)</button>
+            </div>
           </div>
+
+          <!-- PAINEL DE AJUSTE DE BRASÃO E LOGOS DA CARTEIRINHA -->
+          <div id="cardBrandingPanel" class="card-box hidden" style="margin-bottom:14px;border-left:4px solid #0d4375;">
+            <h3 style="margin-bottom:6px;">🖼️ Personalização de Brasão e Logotipos das Carteirinhas</h3>
+            <p class="muted-hint" style="margin-bottom:12px;">Envie imagens PNG/SVG/JPG oficiais da sua Unidade Escolar ou do Estado de SP. Elas ficam salvas localmente e saem perfeitas na impressão A4.</p>
+            <div class="form-row">
+              <div class="form-group">
+                <label>Brasão Oficial (Canto Superior Esquerdo da Frente)</label>
+                <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'brasaoUrl')" />
+              </div>
+              <div class="form-group">
+                <label>Logo da Escola / Diretoria (Canto Superior Direito da Frente)</label>
+                <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'schoolLogoUrl')" />
+              </div>
+              <div class="form-group">
+                <label>Logo Institucional do Verso (SEDUC / SIGE-Tech)</label>
+                <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'backLogoUrl')" />
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;">
+              <button type="button" class="btn btn-danger btn-sm" onclick="resetSchoolCardAssets()">Restaurar Padrão Oficial SP</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="toggleCardBrandingPanel()">Concluir Ajustes</button>
+            </div>
+          </div>
+
           <div class="card-box">
             <div class="form-group" style="max-width:360px;">
               <label for="cardsClassSelect">Selecione a Turma</label>
@@ -723,7 +756,7 @@
   <!-- MODAIS DO SISTEMA                                                      -->
   <!-- ====================================================================== -->
 
-  <!-- MODAL PRIMEIRO ACESSO (TROCA OBRIGATÓRIA DE SENHA) -->
+  <!-- MODAL PRIMEIRO ACESSO -->
   <div id="firstAccessModal" class="modal-backdrop hidden">
     <div class="modal-card">
       <h3 id="firstAccessModalTitle">🔐 Defina sua Nova Senha Forte</h3>
@@ -973,22 +1006,47 @@
     </div>
   </div>
 
+  <!-- MODAL EDITAR ALUNO (RA + DÍGITO + E-MAIL) -->
+  <div id="editStudentModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>✏️ Editar Dados do Aluno</h3>
+      <input type="hidden" id="editStudentClassIdInput" />
+      <input type="hidden" id="editStudentIdInput" />
+      <div class="form-group" style="margin-top:10px;">
+        <label for="editStudentNameInput">Nome Completo *</label>
+        <input type="text" id="editStudentNameInput" />
+      </div>
+      <div class="form-group">
+        <label for="editStudentRaInput">RA (com Dígito) *</label>
+        <input type="text" id="editStudentRaInput" placeholder="Ex: 000000000-0" />
+      </div>
+      <div class="form-group">
+        <label for="editStudentEmailInput">E-mail Institucional</label>
+        <input type="email" id="editStudentEmailInput" placeholder="Ex: 0000000000sp@al.educacao.sp.gov.br" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('editStudentModal')">Cancelar</button>
+        <button type="button" class="btn btn-primary" onclick="saveEditedStudent()">Salvar Alterações</button>
+      </div>
+    </div>
+  </div>
+
   <!-- SCRIPTS NA ORDEM EXATA DE DEPENDÊNCIA -->
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
   </script>
-  <script src="./service-db.js?v=58"></script>
-  <script src="./service-auth.js?v=58"></script>
-  <script src="./service-inventory.js?v=58"></script>
-  <script src="./service-loans.js?v=58"></script>
-  <script src="./service-bookings.js?v=58"></script>
-  <script src="./service-custody.js?v=58"></script>
-  <script src="./service-labels.js?v=58"></script>
-  <script src="./service-reports.js?v=58"></script>
-  <script src="./app.js?v=58"></script>
-  <script src="./floating-windows.js?v=58"></script>
-  <script src="./service-cards.js?v=58"></script>
+  <script src="./service-db.js?v=60"></script>
+  <script src="./service-auth.js?v=60"></script>
+  <script src="./service-inventory.js?v=60"></script>
+  <script src="./service-loans.js?v=60"></script>
+  <script src="./service-bookings.js?v=60"></script>
+  <script src="./service-custody.js?v=60"></script>
+  <script src="./service-labels.js?v=60"></script>
+  <script src="./service-reports.js?v=60"></script>
+  <script src="./app.js?v=60"></script>
+  <script src="./floating-windows.js?v=60"></script>
+  <script src="./service-cards.js?v=60"></script>
 </body>
 </html>
