@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech v60 • Gestão Inteligente de Equipamentos Escolares</title>
+  <title>SIGE-Tech v61 • Gestão Inteligente de Equipamentos Escolares</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon-app.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=60" />
-  <link rel="stylesheet" href="./floating-windows.css?v=60" />
+  <link rel="stylesheet" href="./style.css?v=61" />
+  <link rel="stylesheet" href="./floating-windows.css?v=61" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -586,16 +586,16 @@
             <p class="muted-hint" style="margin-bottom:12px;">Envie imagens PNG/SVG/JPG oficiais da sua Unidade Escolar ou do Estado de SP. Elas ficam salvas localmente e saem perfeitas na impressão A4.</p>
             <div class="form-row">
               <div class="form-group">
-                <label>Brasão Oficial (Canto Superior Esquerdo da Frente)</label>
+                <label>Brasão Oficial SP (Cabeçalho Esquerdo)</label>
                 <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'brasaoUrl')" />
               </div>
               <div class="form-group">
-                <label>Logo da Escola / Diretoria (Canto Superior Direito da Frente)</label>
-                <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'schoolLogoUrl')" />
+                <label>Logo SEDUC-SP (Rodapé)</label>
+                <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'seducLogoUrl')" />
               </div>
               <div class="form-group">
-                <label>Logo Institucional do Verso (SEDUC / SIGE-Tech)</label>
-                <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'backLogoUrl')" />
+                <label>Logo Sala do Futuro (Rodapé)</label>
+                <input type="file" accept="image/*" onchange="uploadSchoolCardAsset(event, 'salaFuturoLogoUrl')" />
               </div>
             </div>
             <div style="display:flex;gap:8px;justify-content:flex-end;">
@@ -1037,16 +1037,16 @@
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
   </script>
-  <script src="./service-db.js?v=60"></script>
-  <script src="./service-auth.js?v=60"></script>
-  <script src="./service-inventory.js?v=60"></script>
-  <script src="./service-loans.js?v=60"></script>
-  <script src="./service-bookings.js?v=60"></script>
-  <script src="./service-custody.js?v=60"></script>
-  <script src="./service-labels.js?v=60"></script>
-  <script src="./service-reports.js?v=60"></script>
-  <script src="./app.js?v=60"></script>
-  <script src="./floating-windows.js?v=60"></script>
-  <script src="./service-cards.js?v=60"></script>
+  <script src="./service-db.js?v=61"></script>
+  <script src="./service-auth.js?v=61"></script>
+  <script src="./service-inventory.js?v=61"></script>
+  <script src="./service-loans.js?v=61"></script>
+  <script src="./service-bookings.js?v=61"></script>
+  <script src="./service-custody.js?v=61"></script>
+  <script src="./service-labels.js?v=61"></script>
+  <script src="./service-reports.js?v=61"></script>
+  <script src="./app.js?v=61"></script>
+  <script src="./floating-windows.js?v=61"></script>
+  <script src="./service-cards.js?v=61"></script>
 </body>
 </html>
