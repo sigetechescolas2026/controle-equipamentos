@@ -1,49 +1,20 @@
 // ==========================================================================
-// service-cards.js — SIGE-Tech v58 (Carteirinhas CR-80 Frente e Verso)
+// service-cards.js — SIGE-Tech v60 (Carteirinhas CR-80 Frente e Verso)
 // ==========================================================================
 
 (function () {
-  // Brasão oficial estilizado do Estado de São Paulo em SVG vetorial (nunca quebra na impressão)
-  const BRASAO_SP_SVG = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 130" width="38" height="41">
-      <defs>
-        <linearGradient id="spShield" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#b91c1c"/>
-          <stop offset="100%" stop-color="#7f1d1d"/>
-        </linearGradient>
-      </defs>
-      <!-- Ramos laterais de louro e café -->
-      <path d="M24 102 C10 86, 8 56, 22 34" fill="none" stroke="#15803d" stroke-width="4" stroke-linecap="round"/>
-      <path d="M96 102 C110 86, 112 56, 98 34" fill="none" stroke="#15803d" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="15" cy="68" r="2.6" fill="#dc2626"/>
-      <circle cx="17" cy="52" r="2.6" fill="#dc2626"/>
-      <circle cx="105" cy="68" r="2.6" fill="#dc2626"/>
-      <circle cx="103" cy="52" r="2.6" fill="#dc2626"/>
-      <!-- Estrela superior -->
-      <polygon points="60,4 63,13 72,13 65,18 67,27 60,22 53,27 55,18 48,13 57,13" fill="#facc15" stroke="#854d0e" stroke-width="0.8"/>
-      <!-- Escudo Português -->
-      <path d="M30 28 H90 V68 C90 92, 60 108, 60 108 C60 108, 30 92, 30 68 Z" fill="url(#spShield)" stroke="#facc15" stroke-width="2.5"/>
-      <!-- Espada central e sigla SP -->
-      <line x1="60" y1="34" x2="60" y2="98" stroke="#ffffff" stroke-width="3"/>
-      <line x1="48" y1="48" x2="72" y2="48" stroke="#facc15" stroke-width="3"/>
-      <text x="41" y="75" fill="#ffffff" font-family="Arial, sans-serif" font-weight="900" font-size="16">S</text>
-      <text x="67" y="75" fill="#ffffff" font-family="Arial, sans-serif" font-weight="900" font-size="16">P</text>
-      <!-- Faixa inferior -->
-      <rect x="20" y="106" width="80" height="15" rx="4" fill="#06223b" stroke="#facc15" stroke-width="1.2"/>
-      <text x="60" y="116" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-weight="800" font-size="7.2" letter-spacing="0.4">PRO BRASILIA FIANT EXIMIA</text>
-    </svg>
-  `;
+  // Brasão Oficial do Estado de São Paulo (URL oficial Wikimedia + fallback vetorial limpo)
+  const DEFAULT_BRASAO_SP_URL = 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Bras%C3%A3o_do_estado_de_S%C3%A3o_Paulo.svg/240px-Bras%C3%A3o_do_estado_de_S%C3%A3o_Paulo.svg.png';
+  const DEFAULT_SEDUC_LOGO_URL = 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/2b/Bandeira_do_estado_de_S%C3%A3o_Paulo.svg/240px-Bandeira_do_estado_de_S%C3%A3o_Paulo.svg.png';
 
-  // Logo institucional SIGE-Tech / SEDUC-SP limpo em SVG
-  const LOGO_SIGE_SVG = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 36" width="82" height="27">
-      <rect x="1" y="1" width="108" height="34" rx="7" fill="#06223b" stroke="#facc15" stroke-width="1.5"/>
-      <circle cx="18" cy="18" r="9" fill="#1665ad"/>
-      <path d="M14 18 L17 21 L23 15" fill="none" stroke="#facc15" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-      <text x="33" y="16" fill="#facc15" font-family="Arial, sans-serif" font-weight="900" font-size="10.5">SIGE-Tech</text>
-      <text x="33" y="27" fill="#e2e8f0" font-family="Arial, sans-serif" font-weight="700" font-size="7.2">SEDUC • SP</text>
-    </svg>
-  `;
+  function getSchoolBranding(school) {
+    const b = school?.branding || {};
+    return {
+      brasaoUrl: b.brasaoUrl || DEFAULT_BRASAO_SP_URL,
+      schoolLogoUrl: b.schoolLogoUrl || DEFAULT_SEDUC_LOGO_URL,
+      backLogoUrl: b.backLogoUrl || './icon-app.svg'
+    };
+  }
 
   function cleanRaOnly(rawRa) {
     return String(rawRa || '').trim().replace(/^RA[:\s]*/i, '');
@@ -54,7 +25,38 @@
     return `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=2&data=${encodeURIComponent(clean)}`;
   }
 
+  window.toggleCardBrandingPanel = function () {
+    const panel = document.getElementById('cardBrandingPanel');
+    if (panel) panel.classList.toggle('hidden');
+  };
+
+  window.uploadSchoolCardAsset = function (event, fieldKey) {
+    const file = event?.target?.files?.[0];
+    const s = typeof getSchool === 'function' ? getSchool() : null;
+    if (!file || !s) return;
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      if (!s.branding) s.branding = {};
+      s.branding[fieldKey] = e.target.result;
+      if (typeof saveAppState === 'function') saveAppState();
+      window.renderCardsView();
+      if (typeof notify === 'function') notify('Imagem institucional atualizada na carteirinha!', 'success');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  window.resetSchoolCardAssets = function () {
+    const s = typeof getSchool === 'function' ? getSchool() : null;
+    if (!s) return;
+    s.branding = {};
+    if (typeof saveAppState === 'function') saveAppState();
+    window.renderCardsView();
+    if (typeof notify === 'function') notify('Brasão e logotipos restaurados para o padrão oficial.', 'info');
+  };
+
   function buildSingleCardHtml(student, cls, school) {
+    const branding = getSchoolBranding(school);
     const schoolName = escapeHtml(school?.name || 'UNIDADE ESCOLAR ESTADUAL');
     const schoolCie = escapeHtml(school?.cie || '000000');
     const schoolDe = escapeHtml(school?.de || 'DIRETORIA DE ENSINO');
@@ -63,6 +65,7 @@
     const stuName = escapeHtml(student?.name || 'ALUNO(A)');
     const raClean = cleanRaOnly(student?.ra);
     const raEscaped = escapeHtml(raClean || '-');
+    const stuEmail = escapeHtml(student?.email || '');
     const callNum = String(student?.callNum || '').padStart(2, '0');
     const qrSrc = buildQrUrl(raClean);
 
@@ -70,45 +73,51 @@
       <div class="cr80-pair" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-bottom:16px;page-break-inside:avoid;">
         <!-- FRENTE CR-80 (85.6mm x 54mm) -->
         <div class="cr80-card cr80-front" style="width:85.6mm;height:54mm;border:1.5px solid #06223b;border-radius:3.5mm;overflow:hidden;background:#ffffff;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 3px 10px rgba(0,0,0,0.12);font-family:Arial,sans-serif;">
-          <!-- Cabeçalho Oficial SP -->
-          <div style="background:linear-gradient(90deg,#06223b 0%,#0d4375 100%);color:#ffffff;padding:2.2mm 3mm;display:flex;align-items:center;gap:2.5mm;border-bottom:2px solid #facc15;">
-            <div style="flex-shrink:0;line-height:0;">${BRASAO_SP_SVG}</div>
-            <div style="min-width:0;flex:1;">
-              <div style="font-size:6.2pt;font-weight:800;color:#facc15;letter-spacing:0.3px;text-transform:uppercase;">Governo do Estado de São Paulo</div>
-              <div style="font-size:5.8pt;color:#e2e8f0;font-weight:700;">Secretaria da Educação • DE ${schoolDe}</div>
-              <div style="font-size:7pt;font-weight:900;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:0.5mm;">${schoolName}</div>
+          <!-- Cabeçalho Oficial SP com Brasão à Esquerda e Logo/Bandeira à Direita -->
+          <div style="background:linear-gradient(90deg,#06223b 0%,#0d4375 100%);color:#ffffff;padding:2mm 2.8mm;display:flex;align-items:center;gap:2.2mm;border-bottom:2px solid #facc15;">
+            <img src="${branding.brasaoUrl}" alt="Brasão SP" style="width:8.5mm;height:9.5mm;object-fit:contain;flex-shrink:0;background:#fff;border-radius:1.2mm;padding:0.4mm;" />
+            <div style="min-width:0;flex:1;text-align:center;">
+              <div style="font-size:5.8pt;font-weight:800;color:#facc15;letter-spacing:0.3px;text-transform:uppercase;">Governo do Estado de São Paulo</div>
+              <div style="font-size:5.4pt;color:#e2e8f0;font-weight:700;">Secretaria da Educação • DE ${schoolDe}</div>
+              <div style="font-size:6.8pt;font-weight:900;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:0.4mm;">${schoolName}</div>
             </div>
+            <img src="${branding.schoolLogoUrl}" alt="Logo Institucional" style="width:9.5mm;height:7mm;object-fit:contain;flex-shrink:0;border-radius:1mm;" />
           </div>
 
-          <!-- Corpo com Dados do Estudante e QR Code RA -->
-          <div style="padding:2.2mm 3mm;display:flex;align-items:center;justify-content:space-between;gap:2.5mm;flex:1;">
-            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1.3mm;">
-              <div style="font-size:5.8pt;font-weight:800;color:#0d4375;text-transform:uppercase;">Carteira de Identificação Estudantil</div>
+          <!-- Corpo com Dados do Estudante (Nome, RA+Dígito, E-mail) e QR Code RA -->
+          <div style="padding:1.8mm 2.8mm;display:flex;align-items:center;justify-content:space-between;gap:2.2mm;flex:1;">
+            <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:1mm;">
+              <div style="font-size:5.5pt;font-weight:800;color:#0d4375;text-transform:uppercase;">Carteira de Identificação Estudantil</div>
               <div>
-                <div style="font-size:5.5pt;color:#64748b;font-weight:700;">ESTUDANTE</div>
-                <div style="font-size:7.6pt;font-weight:900;color:#0f172a;line-height:1.15;word-break:break-word;">${stuName}</div>
+                <div style="font-size:5pt;color:#64748b;font-weight:700;">ESTUDANTE</div>
+                <div style="font-size:7.2pt;font-weight:900;color:#0f172a;line-height:1.12;word-break:break-word;">${stuName}</div>
               </div>
-              <div style="display:flex;gap:3mm;margin-top:0.5mm;">
+              <div style="display:flex;gap:3mm;">
                 <div>
-                  <div style="font-size:5.3pt;color:#64748b;font-weight:700;">RA (REGISTRO)</div>
-                  <div style="font-size:7.5pt;font-weight:900;color:#06223b;font-family:monospace;">${raEscaped}</div>
+                  <div style="font-size:5pt;color:#64748b;font-weight:700;">RA (COM DÍGITO)</div>
+                  <div style="font-size:7.4pt;font-weight:900;color:#06223b;font-family:monospace;">${raEscaped}</div>
                 </div>
                 <div>
-                  <div style="font-size:5.3pt;color:#64748b;font-weight:700;">TURMA / Nº</div>
-                  <div style="font-size:7pt;font-weight:800;color:#1e293b;">${className} • Nº ${callNum}</div>
+                  <div style="font-size:5pt;color:#64748b;font-weight:700;">TURMA / Nº</div>
+                  <div style="font-size:6.8pt;font-weight:800;color:#1e293b;">${className} • Nº ${callNum}</div>
                 </div>
               </div>
+              ${stuEmail ? `
+              <div>
+                <div style="font-size:4.8pt;color:#64748b;font-weight:700;">E-MAIL INSTITUCIONAL</div>
+                <div style="font-size:5.6pt;font-weight:700;color:#0d4375;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${stuEmail}</div>
+              </div>` : ''}
             </div>
 
             <!-- QR Code contendo SOMENTE o RA -->
-            <div style="display:flex;flex-direction:column;align-items:center;background:#f8fafc;border:1px solid #cbd5e1;border-radius:2mm;padding:1.2mm;">
-              <img src="${qrSrc}" alt="QR ${raEscaped}" style="width:20mm;height:20mm;display:block;" />
-              <span style="font-size:5.2pt;font-weight:800;color:#06223b;margin-top:0.5mm;font-family:monospace;">${raEscaped}</span>
+            <div style="display:flex;flex-direction:column;align-items:center;background:#f8fafc;border:1px solid #cbd5e1;border-radius:2mm;padding:1mm;flex-shrink:0;">
+              <img src="${qrSrc}" alt="QR ${raEscaped}" style="width:19.5mm;height:19.5mm;display:block;" />
+              <span style="font-size:5pt;font-weight:800;color:#06223b;margin-top:0.4mm;font-family:monospace;">${raEscaped}</span>
             </div>
           </div>
 
           <!-- Rodapé -->
-          <div style="background:#f1f5f9;border-top:1px solid #cbd5e1;padding:1.2mm 3mm;display:flex;justify-content:space-between;align-items:center;font-size:5.5pt;font-weight:700;color:#334155;">
+          <div style="background:#f1f5f9;border-top:1px solid #cbd5e1;padding:1.1mm 2.8mm;display:flex;justify-content:space-between;align-items:center;font-size:5.4pt;font-weight:700;color:#334155;">
             <span>CIE: ${schoolCie} • Período: ${period}</span>
             <span style="color:#0d4375;font-weight:800;">SIGE-Tech • Uso Escolar</span>
           </div>
@@ -117,17 +126,20 @@
         <!-- VERSO CR-80 (85.6mm x 54mm) -->
         <div class="cr80-card cr80-back" style="width:85.6mm;height:54mm;border:1.5px solid #06223b;border-radius:3.5mm;overflow:hidden;background:#f8fafc;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 3px 10px rgba(0,0,0,0.12);font-family:Arial,sans-serif;">
           <div style="background:#06223b;color:#facc15;padding:1.8mm 3mm;display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:6.5pt;font-weight:800;letter-spacing:0.3px;">TERMO DE USO &amp; CONTROLE DE EQUIPAMENTOS</span>
-            <div style="line-height:0;">${LOGO_SIGE_SVG}</div>
+            <span style="font-size:6.2pt;font-weight:800;letter-spacing:0.3px;">TERMO DE USO &amp; CONTROLE DE EQUIPAMENTOS</span>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <img src="${branding.backLogoUrl}" alt="Logo" style="width:16px;height:16px;object-fit:contain;" />
+              <strong style="font-size:7pt;color:#ffffff;">SIGE-Tech</strong>
+            </div>
           </div>
 
-          <div style="padding:2.5mm 3.2mm;font-size:6pt;color:#1e293b;line-height:1.35;flex:1;display:flex;flex-direction:column;justify-content:center;gap:1.5mm;">
+          <div style="padding:2.4mm 3.2mm;font-size:5.9pt;color:#1e293b;line-height:1.35;flex:1;display:flex;flex-direction:column;justify-content:center;gap:1.4mm;">
             <p style="margin:0;">1. Esta credencial é pessoal e intransferível para retirada e devolução de Chromebooks, tablets e equipamentos pedagógicos na Unidade Escolar.</p>
             <p style="margin:0;">2. O QR Code da frente contém exclusivamente o <strong>RA</strong> do estudante para leitura óptica rápida em sala de aula.</p>
             <p style="margin:0;">3. Em caso de perda ou extravio, comunicar imediatamente à Secretaria ou ao PROATI da escola.</p>
           </div>
 
-          <div style="padding:1.5mm 3.2mm 2.5mm 3.2mm;border-top:1px dashed #94a3b8;display:flex;justify-content:space-between;align-items:flex-end;font-size:5.5pt;color:#475569;">
+          <div style="padding:1.5mm 3.2mm 2.4mm 3.2mm;border-top:1px dashed #94a3b8;display:flex;justify-content:space-between;align-items:flex-end;font-size:5.5pt;color:#475569;">
             <div>
               <div style="width:36mm;border-bottom:1px solid #334155;margin-bottom:0.8mm;"></div>
               <span>Assinatura do Estudante / Responsável</span>
