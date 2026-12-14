@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech v64 • Gestão Inteligente de Equipamentos Escolares</title>
+  <title>SIGE-Tech v65 • Gestão Inteligente de Equipamentos Escolares</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon-app.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=64" />
-  <link rel="stylesheet" href="./floating-windows.css?v=64" />
+  <link rel="stylesheet" href="./style.css?v=65" />
+  <link rel="stylesheet" href="./floating-windows.css?v=65" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -754,7 +754,7 @@
                   <img id="schoolIdentityBrasaoPreview" src="" alt="Brasão" style="width:44px;height:44px;object-fit:contain;background:#071930;border-radius:6px;padding:4px;border:1px solid #cbd5e1;" />
                   <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0;position:relative;overflow:hidden;">
                     🖼️ Escolher Brasão/Logo
-                    <input type="file" accept="image/*" style="position:absolute;inset:0;opacity:0;cursor:pointer;" onchange="uploadSchoolCardAsset(event, 'brasaoUrl')" />
+                    <input type="file" accept="image/*" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:10;font-size:100px;" onchange="uploadSchoolCardAsset(event, 'brasaoUrl')" />
                   </label>
                   <button type="button" class="btn btn-outline btn-sm" onclick="removeSingleSchoolCardAsset('brasaoUrl')">🗑️ Usar Padrão SP</button>
                 </div>
@@ -865,7 +865,7 @@
           <div style="display:flex;align-items:center;gap:8px;">
             <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0;position:relative;overflow:hidden;">
               🖼️ Anexar Brasão
-              <input type="file" id="newSchoolBrasaoInput" accept="image/*" style="position:absolute;inset:0;opacity:0;cursor:pointer;" onchange="handleModalSchoolBrasaoSelect(event)" />
+              <input type="file" id="newSchoolBrasaoInput" accept="image/*" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:10;font-size:100px;" onchange="handleModalSchoolBrasaoSelect(event)" />
             </label>
             <span id="newSchoolBrasaoStatus" style="font-size:11px;color:#475569;">Padrão SP</span>
           </div>
@@ -1065,16 +1065,16 @@
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
   </script>
-  <script src="./service-db.js?v=64"></script>
-  <script src="./service-auth.js?v=64"></script>
-  <script src="./service-inventory.js?v=64"></script>
-  <script src="./service-loans.js?v=64"></script>
-  <script src="./service-bookings.js?v=64"></script>
-  <script src="./service-custody.js?v=64"></script>
-  <script src="./service-labels.js?v=64"></script>
-  <script src="./service-reports.js?v=64"></script>
-  <script src="./app.js?v=64"></script>
-  <script src="./floating-windows.js?v=64"></script>
-  <script src="./service-cards.js?v=64"></script>
+  <script src="./service-db.js?v=65"></script>
+  <script src="./service-auth.js?v=65"></script>
+  <script src="./service-inventory.js?v=65"></script>
+  <script src="./service-loans.js?v=65"></script>
+  <script src="./service-bookings.js?v=65"></script>
+  <script src="./service-custody.js?v=65"></script>
+  <script src="./service-labels.js?v=65"></script>
+  <script src="./service-reports.js?v=65"></script>
+  <script src="./app.js?v=65"></script>
+  <script src="./floating-windows.js?v=65"></script>
+  <script src="./service-cards.js?v=65"></script>
 </body>
 </html>
