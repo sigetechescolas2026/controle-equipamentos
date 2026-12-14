@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech v62 • Gestão Inteligente de Equipamentos Escolares</title>
+  <title>SIGE-Tech v64 • Gestão Inteligente de Equipamentos Escolares</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon-app.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="./style.css?v=62" />
-  <link rel="stylesheet" href="./floating-windows.css?v=62" />
+  <link rel="stylesheet" href="./style.css?v=64" />
+  <link rel="stylesheet" href="./floating-windows.css?v=64" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -743,9 +743,22 @@
                 <input type="text" id="schoolIdentityEmail" placeholder="Ex: e000000a@educacao.sp.gov.br" />
               </div>
             </div>
-            <div class="form-group">
-              <label for="schoolIdentityAddress">Endereço</label>
-              <input type="text" id="schoolIdentityAddress" placeholder="Ex: Rua Exemplo, 100 - Centro" />
+            <div class="form-row" style="align-items:center;">
+              <div class="form-group" style="flex:2;">
+                <label for="schoolIdentityAddress">Endereço</label>
+                <input type="text" id="schoolIdentityAddress" placeholder="Ex: Rua Exemplo, 100 - Centro" />
+              </div>
+              <div class="form-group" style="flex:1.5;">
+                <label>Brasão / Logo da Escola (Carteirinhas e Documentos)</label>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <img id="schoolIdentityBrasaoPreview" src="" alt="Brasão" style="width:44px;height:44px;object-fit:contain;background:#071930;border-radius:6px;padding:4px;border:1px solid #cbd5e1;" />
+                  <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0;position:relative;overflow:hidden;">
+                    🖼️ Escolher Brasão/Logo
+                    <input type="file" accept="image/*" style="position:absolute;inset:0;opacity:0;cursor:pointer;" onchange="uploadSchoolCardAsset(event, 'brasaoUrl')" />
+                  </label>
+                  <button type="button" class="btn btn-outline btn-sm" onclick="removeSingleSchoolCardAsset('brasaoUrl')">🗑️ Usar Padrão SP</button>
+                </div>
+              </div>
             </div>
             <button type="button" class="btn btn-success" onclick="saveSchoolIdentity()">💾 Salvar Dados da Escola</button>
           </div>
@@ -842,9 +855,21 @@
           <input type="text" id="newSchoolEmail" placeholder="Ex: e000000a@educacao.sp.gov.br" />
         </div>
       </div>
-      <div class="form-group">
-        <label for="newSchoolAddress">Endereço</label>
-        <input type="text" id="newSchoolAddress" placeholder="Ex: Rua Exemplo, 100 - Centro" />
+      <div class="form-row" style="align-items:center;">
+        <div class="form-group" style="flex:2;">
+          <label for="newSchoolAddress">Endereço</label>
+          <input type="text" id="newSchoolAddress" placeholder="Ex: Rua Exemplo, 100 - Centro" />
+        </div>
+        <div class="form-group" style="flex:1.5;">
+          <label>Brasão / Logo da Escola</label>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0;position:relative;overflow:hidden;">
+              🖼️ Anexar Brasão
+              <input type="file" id="newSchoolBrasaoInput" accept="image/*" style="position:absolute;inset:0;opacity:0;cursor:pointer;" onchange="handleModalSchoolBrasaoSelect(event)" />
+            </label>
+            <span id="newSchoolBrasaoStatus" style="font-size:11px;color:#475569;">Padrão SP</span>
+          </div>
+        </div>
       </div>
 
       <div id="newSchoolMasterSection" style="border-top:1px solid #e2e8f0;padding-top:10px;margin-top:10px;">
@@ -1040,16 +1065,16 @@
       navigator.serviceWorker.getRegistrations().then(regs => regs.forEach(r => r.unregister()));
     }
   </script>
-  <script src="./service-db.js?v=62"></script>
-  <script src="./service-auth.js?v=62"></script>
-  <script src="./service-inventory.js?v=62"></script>
-  <script src="./service-loans.js?v=62"></script>
-  <script src="./service-bookings.js?v=62"></script>
-  <script src="./service-custody.js?v=62"></script>
-  <script src="./service-labels.js?v=62"></script>
-  <script src="./service-reports.js?v=62"></script>
-  <script src="./app.js?v=62"></script>
-  <script src="./floating-windows.js?v=62"></script>
-  <script src="./service-cards.js?v=62"></script>
+  <script src="./service-db.js?v=64"></script>
+  <script src="./service-auth.js?v=64"></script>
+  <script src="./service-inventory.js?v=64"></script>
+  <script src="./service-loans.js?v=64"></script>
+  <script src="./service-bookings.js?v=64"></script>
+  <script src="./service-custody.js?v=64"></script>
+  <script src="./service-labels.js?v=64"></script>
+  <script src="./service-reports.js?v=64"></script>
+  <script src="./app.js?v=64"></script>
+  <script src="./floating-windows.js?v=64"></script>
+  <script src="./service-cards.js?v=64"></script>
 </body>
 </html>
