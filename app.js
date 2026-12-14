@@ -1,24 +1,24 @@
 // ==========================================================================
-// app.js — SIGE-Tech (Orquestrador de Vistas, Brasão Escolar & Logo Carteirinhas)
+// app.js — SIGE-Tech (Orquestrador de Vistas, Brasão SP, SEDUC-SP & Sala do Futuro)
 // ==========================================================================
 
 /**
- * 1. BRASÃO OFICIAL DO ESTADO DE SÃO PAULO (PADRÃO DA ESCOLA)
+ * 1. BRASÃO OFICIAL DO ESTADO DE SÃO PAULO (PADRÃO DA ESCOLA E CARTEIRINHAS)
  */
 window.DEFAULT_SP_CREST_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 300" width="260" height="300">
-  <polygon points="130,8 142,42 178,42 149,63 160,97 130,76 100,97 111,63 82,42 118,42" fill="#94a3b8" stroke="#1e293b" stroke-width="3"/>
-  <polygon points="130,8 130,76 160,97 149,63 178,42 142,42" fill="#cbd5e1"/>
+  <polygon points="130,8 142,42 178,42 149,63 160,97 130,76 100,97 111,63 82,42 118,42" fill="#facc15" stroke="#1e293b" stroke-width="3"/>
+  <polygon points="130,8 130,76 160,97 149,63 178,42 142,42" fill="#fde047"/>
   <path d="M68,90 C32,125 32,195 75,232" fill="none" stroke="#15803d" stroke-width="11" stroke-linecap="round"/>
   <path d="M192,90 C228,125 228,195 185,232" fill="none" stroke="#15803d" stroke-width="11" stroke-linecap="round"/>
-  <circle cx="48" cy="130" r="6" fill="#eab308"/><circle cx="44" cy="162" r="6" fill="#eab308"/><circle cx="54" cy="195" r="6" fill="#eab308"/>
-  <circle cx="212" cy="130" r="6" fill="#eab308"/><circle cx="216" cy="162" r="6" fill="#eab308"/><circle cx="206" cy="195" r="6" fill="#eab308"/>
+  <circle cx="48" cy="130" r="6" fill="#dc2626"/><circle cx="44" cy="162" r="6" fill="#dc2626"/><circle cx="54" cy="195" r="6" fill="#dc2626"/>
+  <circle cx="212" cy="130" r="6" fill="#dc2626"/><circle cx="216" cy="162" r="6" fill="#dc2626"/><circle cx="206" cy="195" r="6" fill="#dc2626"/>
   <path d="M68,85 H192 V175 C192,216 130,244 130,244 C130,244 68,216 68,175 Z" fill="#dc2626" stroke="#1e293b" stroke-width="4"/>
   <text x="95" y="148" font-family="Georgia, serif" font-size="54" font-weight="bold" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" text-anchor="middle">S</text>
   <text x="165" y="148" font-family="Georgia, serif" font-size="54" font-weight="bold" fill="#ffffff" stroke="#1e293b" stroke-width="1.5" text-anchor="middle">P</text>
   <rect x="125" y="102" width="10" height="82" rx="2" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/>
   <polygon points="125,102 130,90 135,102" fill="#f8fafc" stroke="#1e293b" stroke-width="2"/>
-  <rect x="112" y="184" width="36" height="7" rx="2" fill="#e2e8f0" stroke="#1e293b" stroke-width="2"/>
+  <rect x="112" y="184" width="36" height="7" rx="2" fill="#facc15" stroke="#1e293b" stroke-width="2"/>
   <rect x="126" y="191" width="8" height="16" fill="#cbd5e1" stroke="#1e293b" stroke-width="2"/>
   <path d="M24,236 Q130,266 236,236 L228,266 Q130,294 32,266 Z" fill="#dc2626" stroke="#1e293b" stroke-width="3"/>
   <text x="130" y="264" font-family="Arial, sans-serif" font-size="12.5" font-weight="bold" fill="#ffffff" letter-spacing="0.8" text-anchor="middle">PRO BRASILIA FIANT EXIMIA</text>
@@ -26,7 +26,21 @@ window.DEFAULT_SP_CREST_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 `);
 
 /**
- * 2. LOGOTIPO OFICIAL "SALA DO FUTURO" CODIFICADO EM SVG (EXCLUSIVO DO VERSO / RODAPÉ DIREITO)
+ * 2. LOGOTIPO OFICIAL SECRETARIA DA EDUCAÇÃO - GOVERNO DO ESTADO DE SÃO PAULO
+ */
+window.DEFAULT_SEDUC_SP_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 430 88" width="430" height="88">
+  <text x="6" y="36" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="800" fill="#ffffff" letter-spacing="0.4">SECRETARIA</text>
+  <text x="6" y="64" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="800" fill="#ffffff" letter-spacing="0.4">DA EDUCAÇÃO</text>
+  <polygon points="176,14 198,14 214,44 198,74 176,74 192,44" fill="#dc2626"/>
+  <polygon points="202,14 214,14 230,44 214,74 202,74 218,44" fill="#facc15"/>
+  <text x="242" y="40" font-family="Arial, Helvetica, sans-serif" font-size="25" font-weight="900" fill="#ffffff" letter-spacing="0.6">SÃO PAULO</text>
+  <text x="242" y="63" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#facc15" letter-spacing="1.1">GOVERNO DO ESTADO</text>
+</svg>
+`);
+
+/**
+ * 3. LOGOTIPO OFICIAL "SALA DO FUTURO" (EXCLUSIVO DO VERSO / RODAPÉ DIREITO)
  */
 window.DEFAULT_SALA_FUTURO_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
