@@ -1,5 +1,5 @@
 // ==========================================================================
-// service-cards.js — SIGE-Tech v68 (Identidade SP Grafite/Vermelho + Sala do Futuro no Verso)
+// service-cards.js — SIGE-Tech (Layout Original Azul-Marinho + Brasão SP + Sala do Futuro no Verso)
 // ==========================================================================
 
 (function () {
@@ -24,59 +24,131 @@
     }
   }
 
-  function generateDefaultFallbackAssets() {
+  function generateDefaultPngAssets() {
     if (cachedDefaultAssets) return cachedDefaultAssets;
 
-    const brasaoFallback = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 180">
-        <path d="M30,30 H130 V95 C130,135 80,160 80,160 C80,160 30,135 30,95 Z" fill="#dc2626" stroke="#18181b" stroke-width="5"/>
-        <text x="60" y="95" font-family="Georgia,serif" font-size="42" font-weight="bold" fill="#fff" text-anchor="middle">S</text>
-        <text x="100" y="95" font-family="Georgia,serif" font-size="42" font-weight="bold" fill="#fff" text-anchor="middle">P</text>
-      </svg>
-    `);
+    // 1. BRASÃO OFICIAL DO ESTADO DE SÃO PAULO (Fallback caso app.js ainda não carregou)
+    const cBrasao = document.createElement('canvas');
+    cBrasao.width = 160;
+    cBrasao.height = 175;
+    const ctxB = cBrasao.getContext('2d');
 
-    const seducFallback = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 84">
-        <text x="4" y="34" font-family="Arial,sans-serif" font-size="21" font-weight="800" fill="#18181b">SECRETARIA</text>
-        <text x="4" y="61" font-family="Arial,sans-serif" font-size="21" font-weight="800" fill="#18181b">DA EDUCAÇÃO</text>
-        <polygon points="154,14 176,14 191,42 176,70 154,70 169,42" fill="#dc2626"/>
-        <text x="216" y="38" font-family="Arial,sans-serif" font-size="24" font-weight="900" fill="#18181b">SÃO PAULO</text>
-        <text x="216" y="60" font-family="Arial,sans-serif" font-size="13.5" font-weight="700" fill="#52525b">GOVERNO DO ESTADO</text>
-      </svg>
-    `);
+    ctxB.strokeStyle = '#22c55e';
+    ctxB.lineWidth = 7;
+    ctxB.lineCap = 'round';
+    ctxB.beginPath();
+    ctxB.moveTo(34, 134);
+    ctxB.bezierCurveTo(10, 108, 10, 66, 32, 40);
+    ctxB.stroke();
 
-    const salaFuturoFallback = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
-        <circle cx="80" cy="45" r="18" fill="#e11d1d"/>
-        <circle cx="160" cy="45" r="18" fill="#e11d1d"/>
-        <text x="120" y="165" font-family="Arial,sans-serif" font-size="36" font-weight="900" fill="#09090b" text-anchor="middle">SALA DO</text>
-        <text x="120" y="210" font-family="Arial,sans-serif" font-size="38" font-weight="900" fill="#09090b" text-anchor="middle">FUTURO</text>
-      </svg>
-    `);
+    ctxB.beginPath();
+    ctxB.moveTo(126, 134);
+    ctxB.bezierCurveTo(150, 108, 150, 66, 128, 40);
+    ctxB.stroke();
 
-    cachedDefaultAssets = { brasaoFallback, seducFallback, salaFuturoFallback };
+    ctxB.fillStyle = '#ef4444';
+    [[19, 88], [22, 64], [141, 88], [138, 64]].forEach(([x, y]) => {
+      ctxB.beginPath();
+      ctxB.arc(x, y, 4.5, 0, Math.PI * 2);
+      ctxB.fill();
+    });
+
+    ctxB.fillStyle = '#facc15';
+    ctxB.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a1 = (i * 72 - 90) * Math.PI / 180;
+      const a2 = (i * 72 + 36 - 90) * Math.PI / 180;
+      ctxB.lineTo(80 + Math.cos(a1) * 16, 19 + Math.sin(a1) * 16);
+      ctxB.lineTo(80 + Math.cos(a2) * 7, 19 + Math.sin(a2) * 7);
+    }
+    ctxB.closePath();
+    ctxB.fill();
+
+    ctxB.fillStyle = '#c81e1e';
+    ctxB.strokeStyle = '#ffffff';
+    ctxB.lineWidth = 4;
+    ctxB.beginPath();
+    ctxB.moveTo(40, 38);
+    ctxB.lineTo(120, 38);
+    ctxB.lineTo(120, 88);
+    ctxB.quadraticCurveTo(120, 122, 80, 140);
+    ctxB.quadraticCurveTo(40, 122, 40, 88);
+    ctxB.closePath();
+    ctxB.fill();
+    ctxB.stroke();
+
+    ctxB.strokeStyle = '#ffffff';
+    ctxB.lineWidth = 5;
+    ctxB.beginPath();
+    ctxB.moveTo(80, 44);
+    ctxB.lineTo(80, 130);
+    ctxB.stroke();
+
+    ctxB.strokeStyle = '#facc15';
+    ctxB.lineWidth = 5;
+    ctxB.beginPath();
+    ctxB.moveTo(60, 64);
+    ctxB.lineTo(100, 64);
+    ctxB.stroke();
+
+    ctxB.fillStyle = '#ffffff';
+    ctxB.font = '900 24px Arial, sans-serif';
+    ctxB.textAlign = 'center';
+    ctxB.fillText('S', 61, 102);
+    ctxB.fillText('P', 99, 102);
+
+    ctxB.fillStyle = '#071930';
+    ctxB.strokeStyle = '#facc15';
+    ctxB.lineWidth = 2;
+    ctxB.fillRect(14, 140, 132, 24);
+    ctxB.strokeRect(14, 140, 132, 24);
+    ctxB.fillStyle = '#ffffff';
+    ctxB.font = '800 9.5px Arial, sans-serif';
+    ctxB.fillText('PRO BRASILIA FIANT EXIMIA', 80, 155);
+
+    const brasaoPng = cBrasao.toDataURL('image/png');
+
+    // 2. LOGO SALA DO FUTURO (Fallback caso app.js ainda não carregou)
+    const cSala = document.createElement('canvas');
+    cSala.width = 230;
+    cSala.height = 64;
+    const ctxF = cSala.getContext('2d');
+    ctxF.fillStyle = '#ef4444';
+    ctxF.beginPath();
+    ctxF.arc(20, 19, 6, 0, Math.PI * 2);
+    ctxF.fill();
+    ctxF.beginPath();
+    ctxF.arc(42, 19, 6, 0, Math.PI * 2);
+    ctxF.fill();
+    ctxF.fillStyle = '#0f172a';
+    ctxF.font = '900 18px Arial, sans-serif';
+    ctxF.fillText('SALA DO', 64, 27);
+    ctxF.fillText('FUTURO', 64, 49);
+    const salaFuturoPng = cSala.toDataURL('image/png');
+
+    cachedDefaultAssets = { brasaoPng, salaFuturoPng };
     return cachedDefaultAssets;
   }
 
   function getSchoolBranding(school) {
-    const defaults = generateDefaultFallbackAssets();
+    const defaults = generateDefaultPngAssets();
 
+    // Prioriza sempre o Brasão oficial de SP ou o Brasão personalizado da escola
     const brasaoUrl = typeof window.getSchoolCrestDataUrl === 'function'
       ? window.getSchoolCrestDataUrl(school)
-      : (school?.crestLogo || school?.branding?.brasaoUrl || school?.brasaoUrl || defaults.brasaoFallback);
+      : (school?.crestLogo || school?.branding?.brasaoUrl || school?.brasaoUrl || window.DEFAULT_SP_CREST_SVG || defaults.brasaoPng);
 
-    const seducLogoUrl = school?.branding?.seducLogoUrl || window.DEFAULT_SEDUC_SP_SVG || defaults.seducFallback;
-
+    // Logo Sala do Futuro (exclusivo para o verso, rodapé direito)
     let salaFuturoLogoUrl = '';
     if (school?.cardLogoHidden) {
       salaFuturoLogoUrl = '';
     } else if (typeof window.getStudentCardLogoDataUrl === 'function') {
       salaFuturoLogoUrl = window.getStudentCardLogoDataUrl(school);
     } else {
-      salaFuturoLogoUrl = school?.cardLogo || school?.branding?.salaFuturoLogoUrl || defaults.salaFuturoFallback;
+      salaFuturoLogoUrl = school?.cardLogo || school?.branding?.salaFuturoLogoUrl || window.DEFAULT_SALA_FUTURO_SVG || defaults.salaFuturoPng;
     }
 
-    return { brasaoUrl, seducLogoUrl, salaFuturoLogoUrl };
+    return { brasaoUrl, salaFuturoLogoUrl };
   }
 
   function safePersistState(onSuccessMsg) {
@@ -199,7 +271,7 @@
       const img = new Image();
       img.onload = function () {
         const canvas = document.createElement('canvas');
-        const maxW = 180;
+        const maxW = 200;
         const scale = Math.min(1, maxW / img.width);
         canvas.width = Math.max(1, Math.round(img.width * scale));
         canvas.height = Math.max(1, Math.round(img.height * scale));
@@ -208,7 +280,7 @@
 
         const prevPhoto = stu.photoUrl;
         const isPng = String(file.type || '').toLowerCase() === 'image/png' || /\.png$/i.test(file.name || '');
-        stu.photoUrl = isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.84);
+        stu.photoUrl = isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.85);
 
         if (!safePersistState(`Foto de ${stu.name} salva na carteirinha!`)) {
           stu.photoUrl = prevPhoto;
@@ -224,10 +296,16 @@
     reader.readAsDataURL(file);
   }
 
-  window.handleStudentPhotoNativeInput = function (event, classId, studentId) {
-    if (event && typeof event.stopPropagation === 'function') {
-      event.stopPropagation();
+  window.triggerStudentPhotoPicker = function (btnEl) {
+    const wrapper = btnEl?.closest('.sige-photo-actions');
+    const fileInput = wrapper?.querySelector('.sige-student-photo-file');
+    if (fileInput) {
+      fileInput.value = '';
+      fileInput.click();
     }
+  };
+
+  window.handleStudentPhotoNativeInput = function (event, classId, studentId) {
     const file = event?.target?.files?.[0];
     if (!file) return;
     processAndSaveStudentPhoto(file, classId, studentId, event.target);
@@ -244,65 +322,6 @@
     safePersistState(`Foto de ${stu.name} removida.`);
     window.renderCardsView();
   };
-
-  document.addEventListener('change', function (e) {
-    const target = e.target;
-    if (target && target.classList && target.classList.contains('sige-student-photo-file')) {
-      e.stopPropagation();
-      const file = target.files && target.files[0];
-      const classId = target.getAttribute('data-class-id');
-      const studentId = target.getAttribute('data-student-id');
-      if (file && classId && studentId) {
-        processAndSaveStudentPhoto(file, classId, studentId, target);
-      }
-    }
-  }, true);
-
-  document.addEventListener('mousedown', function (e) {
-    const target = e.target;
-    if (!target || !target.closest) return;
-    if (
-      target.classList?.contains('sige-student-photo-file') ||
-      target.closest('.sige-photo-upload-trigger') ||
-      target.closest('.sige-remove-photo-btn') ||
-      target.closest('.sige-print-single-btn')
-    ) {
-      e.stopPropagation();
-    }
-  }, true);
-
-  document.addEventListener('click', function (e) {
-    const target = e.target;
-    if (!target || !target.closest) return;
-
-    const removeBtn = target.closest('.sige-remove-photo-btn');
-    if (removeBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const classId = removeBtn.getAttribute('data-class-id');
-      const studentId = removeBtn.getAttribute('data-student-id');
-      if (classId && studentId) {
-        window.removeStudentPhoto(classId, studentId);
-      }
-      return;
-    }
-
-    const printBtn = target.closest('.sige-print-single-btn');
-    if (printBtn) {
-      e.preventDefault();
-      e.stopPropagation();
-      const classId = printBtn.getAttribute('data-class-id');
-      const studentId = printBtn.getAttribute('data-student-id');
-      if (classId && studentId) {
-        window.printSingleStudentCard(classId, studentId);
-      }
-      return;
-    }
-
-    if (target.classList?.contains('sige-student-photo-file') || target.closest('.sige-photo-upload-trigger')) {
-      e.stopPropagation();
-    }
-  }, true);
 
   function cleanRaOnly(rawRa) {
     let v = String(rawRa || '').trim();
@@ -343,18 +362,20 @@
   }
 
   /**
-   * FRENTE DA CARTEIRINHA CR-80 (856x540) — Identidade SP (Preto/Grafite/Vermelho + Cabeçalho Branco Oficial)
-   * Regra: NÃO exibe o logo Sala do Futuro na frente (somente Brasão SP + Secretaria da Educação).
+   * FRENTE CR-80 (856x540) — Layout Original Azul-Marinho (#1e3a8a -> #0f172a)
+   * - Brasão oficial de SP (ou personalizado da escola) no canto superior esquerdo
+   * - SEM logo da Secretaria da Educação no topo
+   * - SEM logo Sala do Futuro na frente
    */
   window.buildStudentCardFrontSvg = function (student, cls, school) {
     const uid = String(student?.id || Math.random().toString(36).slice(2, 9)).replace(/[^a-zA-Z0-9_-]/g, '');
     const branding = getSchoolBranding(school);
-    const schoolName = escapeHtml((school?.name || 'E.E. NOME DA ESCOLA ESTADUAL').toUpperCase());
+    const schoolName = escapeHtml((school?.name || 'UNIDADE ESCOLAR ESTADUAL').toUpperCase());
     const schoolCie = escapeHtml(school?.cie || '000000');
     const className = escapeHtml(cls?.name || 'TURMA');
     const period = escapeHtml(cls?.period || 'Manhã');
     const callNum = escapeHtml(String(student?.callNum || '-'));
-    const stuName = escapeHtml((student?.name || 'NOME DO ALUNO').toUpperCase());
+    const stuName = escapeHtml((student?.name || 'ESTUDANTE').toUpperCase());
     const raClean = cleanRaOnly(student?.ra);
     const raDisplay = escapeHtml(raClean || '000000000-0');
     const emails = buildInstitutionalEmails(student, raClean);
@@ -363,10 +384,10 @@
     const hasPhoto = !!(student?.photoUrl && String(student.photoUrl).trim());
 
     const defaultPhotoSvg = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="176" height="224">
-        <rect width="176" height="224" fill="#27272a"/>
-        <text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="26" fill="#a1a1aa">📷</text>
-        <text x="50%" y="60%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="14" font-weight="bold" fill="#a1a1aa">FOTO 3X4</text>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="184" height="236">
+        <rect width="184" height="236" fill="#1e293b"/>
+        <text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="28" fill="#94a3b8">📷</text>
+        <text x="50%" y="60%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="14" font-weight="bold" fill="#94a3b8">FOTO 3X4</text>
       </svg>`
     );
     const photoHref = hasPhoto ? student.photoUrl : defaultPhotoSvg;
@@ -374,90 +395,78 @@
     return `
 <svg class="sige-carteirinha-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 540" style="width:100%;height:100%;display:block;">
   <defs>
-    <clipPath id="clip-cartao-${uid}">
-      <rect width="856" height="540" rx="20" ry="20" />
-    </clipPath>
     <clipPath id="clip-foto-${uid}">
-      <rect x="48" y="186" width="176" height="224" rx="12" ry="12" />
+      <rect x="48" y="148" width="184" height="236" rx="12" ry="12" />
     </clipPath>
     <linearGradient id="bg-grad-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#18181b" />
-      <stop offset="100%" stop-color="#09090b" />
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="100%" stop-color="#0f172a" />
     </linearGradient>
     <pattern id="grid-pattern-${uid}" width="40" height="40" patternUnits="userSpaceOnUse">
       <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.04"/>
     </pattern>
   </defs>
 
-  <g clip-path="url(#clip-cartao-${uid})">
-    <!-- Fundo Escuro Base -->
-    <rect width="856" height="540" fill="url(#bg-grad-${uid})" />
-    <rect width="856" height="540" fill="url(#grid-pattern-${uid})" />
-    <circle cx="810" cy="180" r="240" fill="#dc2626" fill-opacity="0.14" />
+  <!-- Fundo Base Azul-Marinho -->
+  <rect width="856" height="540" rx="20" ry="20" fill="url(#bg-grad-${uid})" />
+  <rect width="856" height="540" rx="20" ry="20" fill="url(#grid-pattern-${uid})" />
 
-    <!-- CABEÇALHO OFICIAL BRANCO (Brasão SP + Secretaria da Educação SP) -->
-    <g>
-      <rect x="0" y="0" width="856" height="114" fill="#ffffff" />
-      <image x="48" y="14" width="72" height="86" preserveAspectRatio="xMidYMid meet" href="${branding.brasaoUrl}" />
-      <rect x="138" y="24" width="2" height="66" fill="#e4e4e7" />
-      <image x="156" y="16" width="330" height="82" preserveAspectRatio="xMidYMid meet" href="${branding.seducLogoUrl}" />
-      <text x="808" y="52" fill="#18181b" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold" text-anchor="end" letter-spacing="1">IDENTIFICAÇÃO</text>
-      <text x="808" y="74" fill="#dc2626" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="bold" text-anchor="end" letter-spacing="1">ESTUDANTIL</text>
-    </g>
+  <!-- Elementos Gráficos Decorativos -->
+  <circle cx="810" cy="60" r="240" fill="#3b82f6" fill-opacity="0.12" />
+  <path d="M0 0 H856 V112 H0 Z" fill="#ffffff" fill-opacity="0.06" />
+  <rect x="48" y="110" width="760" height="2" fill="#60a5fa" fill-opacity="0.4" />
 
-    <!-- Faixa Vermelha Divisória -->
-    <rect x="0" y="114" width="856" height="6" fill="#dc2626" />
+  <!-- Cabeçalho Institucional (Apenas Brasão SP + Nome da Escola + Subtítulo) -->
+  <g>
+    <rect x="46" y="20" width="62" height="72" rx="10" fill="#ffffff" />
+    <image x="50" y="24" width="54" height="64" preserveAspectRatio="xMidYMid meet" href="${branding.brasaoUrl}" />
 
-    <!-- Faixa com o Nome da Escola Cadastrada -->
-    <g>
-      <rect x="0" y="120" width="856" height="44" fill="#ffffff" fill-opacity="0.06" />
-      <text x="48" y="148" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="bold" letter-spacing="0.8">${schoolName.slice(0, 48)}</text>
-      <text x="808" y="148" fill="#fca5a5" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="bold" text-anchor="end">CIE: ${schoolCie}</text>
-    </g>
+    <text x="124" y="52" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" letter-spacing="0.4">${schoolName.slice(0, 44)}</text>
+    <text x="124" y="78" fill="#93c5fd" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="bold" letter-spacing="1.6">CARTEIRA ESTUDANTIL • CIE: ${schoolCie} • ${currentYear}</text>
+  </g>
 
-    <!-- Moldura e Foto 3x4 do Aluno -->
-    <g>
-      <rect x="44" y="182" width="184" height="232" rx="14" ry="14" fill="#dc2626" fill-opacity="0.5" />
-      <image x="48" y="186" width="176" height="224" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip-foto-${uid})" href="${photoHref}" />
-    </g>
+  <!-- Moldura e Foto 3x4 do Aluno -->
+  <g>
+    <rect x="44" y="144" width="192" height="244" rx="14" ry="14" fill="#60a5fa" fill-opacity="0.3" />
+    <image x="48" y="148" width="184" height="236" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip-foto-${uid})" href="${photoHref}" />
+  </g>
 
-    <!-- Campos Dinâmicos de Texto -->
-    <g font-family="Arial, Helvetica, sans-serif">
-      <text x="256" y="204" fill="#fca5a5" font-size="12" font-weight="bold" letter-spacing="1">NOME COMPLETO DO ALUNO</text>
-      <text x="256" y="230" fill="#ffffff" font-size="22" font-weight="bold">${stuName.slice(0, 36)}</text>
+  <!-- Campos Dinâmicos de Texto -->
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="268" y="166" fill="#93c5fd" font-size="13" font-weight="bold" letter-spacing="1">NOME COMPLETO</text>
+    <text x="268" y="194" fill="#ffffff" font-size="22" font-weight="bold">${stuName.slice(0, 35)}</text>
 
-      <text x="256" y="272" fill="#fca5a5" font-size="12" font-weight="bold" letter-spacing="1">TURMA / PERÍODO / CHAMADA</text>
-      <text x="256" y="296" fill="#f4f4f5" font-size="18">${className} • ${period} • Nº ${callNum}</text>
+    <text x="268" y="236" fill="#93c5fd" font-size="13" font-weight="bold" letter-spacing="1">TURMA / PERÍODO</text>
+    <text x="268" y="262" fill="#f8fafc" font-size="18.5" font-weight="bold">${className} • ${period} (Nº ${callNum})</text>
 
-      <text x="256" y="338" fill="#fca5a5" font-size="12" font-weight="bold" letter-spacing="1">RA / MATRÍCULA</text>
-      <text x="256" y="362" fill="#ffffff" font-size="18" font-weight="bold">${raDisplay}/SP</text>
+    <text x="268" y="306" fill="#93c5fd" font-size="13" font-weight="bold" letter-spacing="1">MATRÍCULA (RA)</text>
+    <text x="268" y="332" fill="#ffffff" font-size="19.5" font-weight="bold">${raDisplay} / SP</text>
 
-      <text x="478" y="338" fill="#fca5a5" font-size="12" font-weight="bold" letter-spacing="1">VALIDADE</text>
-      <text x="478" y="362" fill="#ffffff" font-size="18" font-weight="bold">12/${currentYear}</text>
+    <text x="495" y="306" fill="#93c5fd" font-size="13" font-weight="bold" letter-spacing="1">VALIDADE</text>
+    <text x="495" y="332" fill="#ffffff" font-size="19.5" font-weight="bold">12/${currentYear}</text>
 
-      <text x="256" y="396" fill="#fca5a5" font-size="11.5" font-weight="bold" letter-spacing="0.8">E-MAIL INSTITUCIONAL (GOOGLE / MICROSOFT)</text>
-      <text x="256" y="416" fill="#e4e4e7" font-size="13">${escapeHtml(emails.googleEmail).slice(0, 46)}</text>
-      <text x="256" y="434" fill="#a1a1aa" font-size="13">${escapeHtml(emails.msEmail).slice(0, 46)}</text>
-    </g>
+    <text x="268" y="372" fill="#93c5fd" font-size="12" font-weight="bold" letter-spacing="0.8">E-MAIL GOOGLE / MICROSOFT</text>
+    <text x="268" y="394" fill="#e2e8f0" font-size="13.5">${escapeHtml(emails.googleEmail).slice(0, 46)}</text>
+    <text x="268" y="414" fill="#cbd5e1" font-size="13.5">${escapeHtml(emails.msEmail).slice(0, 46)}</text>
+  </g>
 
-    <!-- Área Reservada para QR Code (116x116) -->
-    <g transform="translate(692, 294)">
-      <rect x="0" y="0" width="116" height="116" rx="10" ry="10" fill="#ffffff" />
-      <image x="8" y="8" width="100" height="100" preserveAspectRatio="xMidYMid meet" href="${qrSrc}" />
-    </g>
+  <!-- Área Reservada para QR Code (120x120) -->
+  <g transform="translate(688, 268)">
+    <rect x="0" y="0" width="120" height="120" rx="10" ry="10" fill="#ffffff" />
+    <image x="10" y="10" width="100" height="100" preserveAspectRatio="xMidYMid meet" href="${qrSrc}" />
+  </g>
 
-    <!-- Faixa de Rodapé Vermelha -->
-    <g>
-      <rect x="0" y="468" width="856" height="72" fill="#dc2626" />
-      <text x="48" y="510" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold">Documento pessoal e intransferível. Válido mediante apresentação de documento oficial com foto.</text>
-    </g>
+  <!-- Faixa de Rodapé -->
+  <g>
+    <path d="M0 456 H856 V520 Q856 540 836 540 H20 Q0 540 0 520 Z" fill="#000000" fill-opacity="0.32" />
+    <text x="48" y="504" fill="#cbd5e1" font-family="Arial, Helvetica, sans-serif" font-size="13.5">Documento pessoal e intransferível • Sistema SIGE-Tech • Secretaria da Educação SP</text>
   </g>
 </svg>`;
   };
 
   /**
-   * VERSO DA CARTEIRINHA CR-80 (856x540)
-   * Regra: Exibe o logotipo "SALA DO FUTURO" EXCLUSIVAMENTE aqui, no rodapé do lado direito.
+   * VERSO CR-80 (856x540) — Layout Original Azul-Marinho
+   * - Logo "Sala do Futuro" aparece EXCLUSIVAMENTE no verso, no rodapé do lado direito
    */
   window.buildStudentCardBackSvg = function (cls, school) {
     const uid = String(cls?.id || Math.random().toString(36).slice(2, 9)).replace(/[^a-zA-Z0-9_-]/g, '');
@@ -467,58 +476,51 @@
     return `
 <svg class="sige-carteirinha-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 540" style="width:100%;height:100%;display:block;">
   <defs>
-    <clipPath id="clip-back-${uid}">
-      <rect width="856" height="540" rx="20" ry="20" />
-    </clipPath>
     <linearGradient id="bg-back-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#18181b" />
-      <stop offset="100%" stop-color="#09090b" />
+      <stop offset="0%" stop-color="#1e3a8a" />
+      <stop offset="100%" stop-color="#0f172a" />
     </linearGradient>
     <pattern id="grid-back-${uid}" width="40" height="40" patternUnits="userSpaceOnUse">
       <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.04"/>
     </pattern>
   </defs>
 
-  <g clip-path="url(#clip-back-${uid})">
-    <rect width="856" height="540" fill="url(#bg-back-${uid})" />
-    <rect width="856" height="540" fill="url(#grid-back-${uid})" />
-    <circle cx="810" cy="180" r="240" fill="#dc2626" fill-opacity="0.14" />
+  <rect width="856" height="540" rx="20" ry="20" fill="url(#bg-back-${uid})" />
+  <rect width="856" height="540" rx="20" ry="20" fill="url(#grid-back-${uid})" />
+  <path d="M0 0 H856 V96 H0 Z" fill="#ffffff" fill-opacity="0.06" />
+  <rect x="48" y="94" width="760" height="2" fill="#60a5fa" fill-opacity="0.4" />
 
-    <!-- Cabeçalho do Verso -->
-    <rect x="0" y="0" width="856" height="92" fill="#ffffff" fill-opacity="0.06" />
-    <rect x="0" y="92" width="856" height="5" fill="#dc2626" />
-    <text x="48" y="58" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" letter-spacing="0.8">REGRAS DE USO DO EQUIPAMENTO ESCOLAR</text>
-    <text x="808" y="58" fill="#fca5a5" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="end">${currentYear}</text>
+  <!-- Cabeçalho do Verso -->
+  <text x="48" y="60" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" letter-spacing="0.8">REGRAS DE USO DO EQUIPAMENTO ESCOLAR</text>
+  <text x="808" y="60" fill="#93c5fd" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="end">${currentYear}</text>
 
-    <!-- Lista de Regras -->
-    <g font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#f4f4f5">
-      <circle cx="58" cy="148" r="5" fill="#dc2626" />
-      <text x="76" y="154"><tspan font-weight="bold" fill="#fca5a5">Uso pedagógico:</tspan> utilizar o equipamento exclusivamente para atividades escolares orientadas.</text>
+  <!-- Lista de Regras -->
+  <g font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#f1f5f9">
+    <circle cx="58" cy="148" r="5" fill="#60a5fa" />
+    <text x="76" y="154"><tspan font-weight="bold" fill="#93c5fd">Uso pedagógico:</tspan> utilizar o equipamento exclusivamente para atividades escolares orientadas.</text>
 
-      <circle cx="58" cy="210" r="5" fill="#dc2626" />
-      <text x="76" y="216"><tspan font-weight="bold" fill="#fca5a5">Cuidado e conservação:</tspan> não remover etiquetas patrimoniais e manter o aparelho limpo.</text>
+    <circle cx="58" cy="212" r="5" fill="#60a5fa" />
+    <text x="76" y="218"><tspan font-weight="bold" fill="#93c5fd">Cuidado e conservação:</tspan> não remover etiquetas patrimoniais e manter o aparelho limpo.</text>
 
-      <circle cx="58" cy="272" r="5" fill="#dc2626" />
-      <text x="76" y="278"><tspan font-weight="bold" fill="#fca5a5">Devolução obrigatória:</tspan> devolver o equipamento ao término da aula no mesmo estado.</text>
+    <circle cx="58" cy="276" r="5" fill="#60a5fa" />
+    <text x="76" y="282"><tspan font-weight="bold" fill="#93c5fd">Devolução obrigatória:</tspan> devolver o equipamento ao término da aula no mesmo estado.</text>
 
-      <circle cx="58" cy="334" r="5" fill="#dc2626" />
-      <text x="76" y="340"><tspan font-weight="bold" fill="#fca5a5">Avaria ou extravio:</tspan> comunicar imediatamente o professor, a Gestão Escolar ou o PROATI.</text>
+    <circle cx="58" cy="340" r="5" fill="#60a5fa" />
+    <text x="76" y="346"><tspan font-weight="bold" fill="#93c5fd">Avaria ou extravio:</tspan> comunicar imediatamente o professor, a Gestão Escolar ou o PROATI.</text>
 
-      <circle cx="58" cy="396" r="5" fill="#dc2626" />
-      <text x="76" y="402"><tspan font-weight="bold" fill="#fca5a5">Identificação pessoal:</tspan> esta carteirinha é individual e intransferível.</text>
-    </g>
+    <circle cx="58" cy="404" r="5" fill="#60a5fa" />
+    <text x="76" y="410"><tspan font-weight="bold" fill="#93c5fd">Identificação pessoal:</tspan> esta carteirinha é individual e intransferível.</text>
+  </g>
 
-    <!-- Rodapé Vermelho do Verso + Logo Sala do Futuro EXCLUSIVAMENTE no lado direito -->
-    <g>
-      <rect x="0" y="454" width="856" height="86" fill="#dc2626" />
-      <text x="48" y="492" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold">Governo do Estado de São Paulo • Secretaria da Educação</text>
-      <text x="48" y="516" fill="#fecaca" font-family="Arial, Helvetica, sans-serif" font-size="12.5">Sistema SIGE-Tech • Controle Patrimonial e Identificação Estudantil</text>
-      ${branding.salaFuturoLogoUrl
-        ? `<rect x="736" y="460" width="74" height="74" rx="10" fill="#ffffff" />
-           <image x="741" y="465" width="64" height="64" preserveAspectRatio="xMidYMid meet" href="${branding.salaFuturoLogoUrl}" />`
-        : ''
-      }
-    </g>
+  <!-- Rodapé do Verso + Logo Sala do Futuro EXCLUSIVO no canto direito -->
+  <g>
+    <path d="M0 456 H856 V520 Q856 540 836 540 H20 Q0 540 0 520 Z" fill="#000000" fill-opacity="0.32" />
+    <text x="48" y="504" fill="#cbd5e1" font-family="Arial, Helvetica, sans-serif" font-size="13.5">Governo do Estado de São Paulo • Secretaria da Educação • SIGE-Tech</text>
+    ${branding.salaFuturoLogoUrl
+      ? `<rect x="742" y="464" width="66" height="66" rx="10" fill="#ffffff" />
+         <image x="746" y="468" width="58" height="58" preserveAspectRatio="xMidYMid meet" href="${branding.salaFuturoLogoUrl}" />`
+      : ''
+    }
   </g>
 </svg>`;
   };
@@ -530,17 +532,17 @@
     const backSvg = window.buildStudentCardBackSvg(cls, school);
 
     const screenToolbarHtml = isPrintMode ? '' : `
-      <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;max-width:182mm;margin:0 auto 6px auto;padding:6px 10px;background:#f4f4f5;border:1px solid #d4d4d8;border-radius:8px;flex-wrap:wrap;gap:8px;">
-        <div style="font-size:12px;font-weight:800;color:#18181b;">
+      <div class="no-print" style="display:flex;justify-content:space-between;align-items:center;max-width:182mm;margin:0 auto 6px auto;padding:6px 10px;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;flex-wrap:wrap;gap:8px;">
+        <div style="font-size:12px;font-weight:800;color:#0f172a;">
           🎓 ${stuName}
         </div>
-        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <label class="sige-photo-upload-trigger" title="Inserir ou alterar foto 3x4 (PNG ou JPEG)" style="position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:4px;background:#18181b;color:#ffffff;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;margin:0;">
-            <span style="pointer-events:none;">📷 ${hasPhoto ? 'Alterar Foto' : 'Inserir Foto 3x4'}</span>
-            <input type="file" accept="image/png,image/jpeg" class="sige-student-photo-file" data-class-id="${cls.id}" data-student-id="${student.id}" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0.001;cursor:pointer;z-index:30;font-size:100px;" />
-          </label>
-          ${hasPhoto ? `<button type="button" class="sige-remove-photo-btn" data-class-id="${cls.id}" data-student-id="${student.id}" title="Excluir foto do aluno" style="background:#dc2626;color:#ffffff;border:none;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;"><span style="pointer-events:none;">🗑️ Excluir Foto</span></button>` : ''}
-          <button type="button" class="sige-print-single-btn" data-class-id="${cls.id}" data-student-id="${student.id}" style="background:#16a34a;color:#ffffff;border:none;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:700;cursor:pointer;"><span style="pointer-events:none;">🖨️ Imprimir Unitário</span></button>
+        <div class="sige-photo-actions" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <input type="file" accept="image/png,image/jpeg" class="sige-student-photo-file" style="display:none;" onchange="window.handleStudentPhotoNativeInput(event, '${cls.id}', '${student.id}')" />
+          <button type="button" onclick="window.triggerStudentPhotoPicker(this)" title="Inserir ou alterar foto 3x4 (PNG ou JPEG)" style="background:#1e3a8a;color:#ffffff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">
+            📷 ${hasPhoto ? 'Alterar Foto' : 'Inserir Foto 3x4'}
+          </button>
+          ${hasPhoto ? `<button type="button" onclick="window.removeStudentPhoto('${cls.id}', '${student.id}')" title="Excluir foto do aluno" style="background:#dc2626;color:#ffffff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">🗑️ Excluir Foto</button>` : ''}
+          <button type="button" onclick="window.printSingleStudentCard('${cls.id}', '${student.id}')" style="background:#16a34a;color:#ffffff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">🖨️ Imprimir Unitário</button>
         </div>
       </div>
     `;
@@ -549,10 +551,12 @@
       <div class="cr80-pair-wrapper" style="margin-bottom:20px;page-break-inside:avoid;">
         ${screenToolbarHtml}
         <div class="cr80-pair" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;">
-          <div class="cr80-card cr80-front" style="width:85.6mm;height:54mm;border-radius:3.5mm;overflow:hidden;box-shadow:0 6px 16px rgba(9,9,11,0.25);">
+          <!-- FRENTE CR-80 (85.6mm x 54mm) -->
+          <div class="cr80-card cr80-front" style="width:85.6mm;height:54mm;border-radius:3.5mm;overflow:hidden;box-shadow:0 6px 16px rgba(15,23,42,0.22);">
             ${frontSvg}
           </div>
-          <div class="cr80-card cr80-back" style="width:85.6mm;height:54mm;border-radius:3.5mm;overflow:hidden;box-shadow:0 6px 16px rgba(9,9,11,0.25);">
+          <!-- VERSO CR-80 (85.6mm x 54mm) -->
+          <div class="cr80-card cr80-back" style="width:85.6mm;height:54mm;border-radius:3.5mm;overflow:hidden;box-shadow:0 6px 16px rgba(15,23,42,0.22);">
             ${backSvg}
           </div>
         </div>
@@ -629,13 +633,12 @@
           }
           .toolbar {
             padding: 12px 16px;
-            background: #18181b;
+            background: #0f172a;
             color: #ffffff;
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 14px;
-            border-bottom: 3px solid #dc2626;
           }
           @media print {
             .toolbar, .no-print { display: none !important; }
@@ -645,7 +648,7 @@
       <body>
         <div class="toolbar">
           <strong>${escapeHtml(title)}</strong>
-          <button onclick="window.print()" style="padding:8px 18px;background:#dc2626;color:#ffffff;border:none;border-radius:6px;font-weight:900;cursor:pointer;">🖨️ Imprimir Folha A4</button>
+          <button onclick="window.print()" style="padding:8px 18px;background:#3b82f6;color:#ffffff;border:none;border-radius:6px;font-weight:900;cursor:pointer;">🖨️ Imprimir Folha A4</button>
         </div>
         ${cardsHtml}
       </body>
