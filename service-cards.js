@@ -1,5 +1,5 @@
 // ==========================================================================
-// service-cards.js — SIGE-Tech v64 (Brasão na Instituição + Foto Nativa)
+// service-cards.js — SIGE-Tech v65 (Correção Definitiva Foto + Brasão)
 // ==========================================================================
 
 (function () {
@@ -177,6 +177,28 @@
     };
   }
 
+  function safePersistState(onSuccessMsg) {
+    try {
+      const serialized = JSON.stringify(window.appState);
+      localStorage.setItem(window.STORAGE_KEY_SIGE || 'sigetech_state_v53', serialized);
+      if (typeof window.hasSupabase === 'function' && window.hasSupabase()) {
+        window.pushStateToSupabase().catch(() => {});
+      }
+      if (onSuccessMsg && typeof window.notify === 'function') {
+        window.notify(onSuccessMsg, 'success');
+      }
+      return true;
+    } catch (err) {
+      console.error('[SIGE-Tech] Erro ao salvar no localStorage:', err);
+      if (typeof window.notify === 'function') {
+        window.notify('Aviso: armazenamento local cheio! Exporte um backup ou reduza o número de fotos.', 'error');
+      } else {
+        alert('Aviso: armazenamento local do navegador cheio! Faça backup dos dados.');
+      }
+      return false;
+    }
+  }
+
   window.syncSchoolBrasaoPreview = function () {
     const s = typeof getSchool === 'function' ? getSchool() : null;
     const preview = document.getElementById('schoolIdentityBrasaoPreview');
@@ -191,50 +213,64 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = function (e) {
-      pendingModalSchoolBrasao = e.target.result;
-      const statusEl = document.getElementById('newSchoolBrasaoStatus');
-      if (statusEl) statusEl.textContent = '✅ Brasão anexado!';
+      const img = new Image();
+      img.onload = function () {
+        const canvas = document.createElement('canvas');
+        const maxDim = 220;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        pendingModalSchoolBrasao = canvas.toDataURL('image/png');
 
-      const editId = document.getElementById('editSchoolIdInput')?.value;
-      if (editId && typeof appState !== 'undefined' && Array.isArray(appState.schools)) {
-        const targetSchool = appState.schools.find(sc => String(sc.id) === String(editId));
-        if (targetSchool) {
-          if (!targetSchool.branding) targetSchool.branding = {};
-          targetSchool.branding.brasaoUrl = pendingModalSchoolBrasao;
-          if (typeof saveAppState === 'function') saveAppState();
-          window.syncSchoolBrasaoPreview();
-          window.renderCardsView();
+        const statusEl = document.getElementById('newSchoolBrasaoStatus');
+        if (statusEl) statusEl.textContent = '✅ Brasão anexado!';
+
+        const editId = document.getElementById('editSchoolIdInput')?.value;
+        if (editId && typeof appState !== 'undefined' && Array.isArray(appState.schools)) {
+          const targetSchool = appState.schools.find(sc => String(sc.id) === String(editId));
+          if (targetSchool) {
+            if (!targetSchool.branding) targetSchool.branding = {};
+            targetSchool.branding.brasaoUrl = pendingModalSchoolBrasao;
+            safePersistState('Brasão da escola atualizado!');
+            window.syncSchoolBrasaoPreview();
+            window.renderCardsView();
+          }
         }
-      }
+      };
+      img.src = e.target.result;
     };
     reader.readAsDataURL(file);
   };
 
-  const origSaveNewSchool = window.saveNewSchool;
-  if (typeof origSaveNewSchool === 'function') {
-    window.saveNewSchool = function () {
-      const prevCount = (typeof appState !== 'undefined' && Array.isArray(appState.schools)) ? appState.schools.length : 0;
-      const res = origSaveNewSchool.apply(this, arguments);
-      if (pendingModalSchoolBrasao && typeof appState !== 'undefined' && Array.isArray(appState.schools)) {
-        const editId = document.getElementById('editSchoolIdInput')?.value;
-        const target = editId
-          ? appState.schools.find(sc => String(sc.id) === String(editId))
-          : (appState.schools.length > prevCount ? appState.schools[appState.schools.length - 1] : null);
-        if (target) {
-          if (!target.branding) target.branding = {};
-          target.branding.brasaoUrl = pendingModalSchoolBrasao;
-          if (typeof saveAppState === 'function') saveAppState();
+  function bindSaveNewSchoolHook() {
+    if (typeof window.saveNewSchool === 'function' && !window.saveNewSchool._sigeBrasaoHooked) {
+      const origSaveNewSchool = window.saveNewSchool;
+      window.saveNewSchool = function () {
+        const prevCount = (typeof appState !== 'undefined' && Array.isArray(appState.schools)) ? appState.schools.length : 0;
+        const res = origSaveNewSchool.apply(this, arguments);
+        if (pendingModalSchoolBrasao && typeof appState !== 'undefined' && Array.isArray(appState.schools)) {
+          const editId = document.getElementById('editSchoolIdInput')?.value;
+          const target = editId
+            ? appState.schools.find(sc => String(sc.id) === String(editId))
+            : (appState.schools.length > prevCount ? appState.schools[appState.schools.length - 1] : null);
+          if (target) {
+            if (!target.branding) target.branding = {};
+            target.branding.brasaoUrl = pendingModalSchoolBrasao;
+            safePersistState();
+          }
+          pendingModalSchoolBrasao = null;
         }
-        pendingModalSchoolBrasao = null;
-      }
-      window.syncSchoolBrasaoPreview();
-      return res;
-    };
+        window.syncSchoolBrasaoPreview();
+        return res;
+      };
+      window.saveNewSchool._sigeBrasaoHooked = true;
+    }
   }
 
-  // Processa foto selecionada pelo <label><input type="file"> nativo do aluno
-  window.handleStudentPhotoNativeInput = function (event, classId, studentId) {
-    const file = event?.target?.files?.[0];
+  // Processa foto do aluno com redimensionamento leve (160px) para caber dezenas de fotos por turma sem estourar quota
+  function processAndSaveStudentPhoto(file, classId, studentId) {
     const s = typeof getSchool === 'function' ? getSchool() : null;
     if (!file || !s) return;
 
@@ -247,21 +283,64 @@
       const img = new Image();
       img.onload = function () {
         const canvas = document.createElement('canvas');
-        const maxW = 240;
+        const maxW = 160;
         const scale = Math.min(1, maxW / img.width);
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        stu.photoUrl = canvas.toDataURL('image/jpeg', 0.85);
-        if (typeof saveAppState === 'function') saveAppState();
+
+        const prevPhoto = stu.photoUrl;
+        stu.photoUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+        if (!safePersistState(`Foto de ${stu.name} salva na carteirinha!`)) {
+          stu.photoUrl = prevPhoto;
+          return;
+        }
         window.renderCardsView();
-        if (typeof notify === 'function') notify(`Foto de ${stu.name} inserida com sucesso!`, 'success');
       };
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
+  }
+
+  window.handleStudentPhotoNativeInput = function (event, classId, studentId) {
+    if (event && typeof event.stopPropagation === 'function') {
+      event.stopPropagation();
+    }
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    processAndSaveStudentPhoto(file, classId, studentId);
   };
+
+  // Delegação global em fase de captura para garantir que qualquer <input class="sige-student-photo-file"> funcione mesmo após clonagem de DOM
+  document.addEventListener('change', function (e) {
+    const target = e.target;
+    if (target && target.classList && target.classList.contains('sige-student-photo-file')) {
+      e.stopPropagation();
+      const file = target.files && target.files[0];
+      const classId = target.getAttribute('data-class-id');
+      const studentId = target.getAttribute('data-student-id');
+      if (file && classId && studentId) {
+        processAndSaveStudentPhoto(file, classId, studentId);
+      }
+    }
+  }, true);
+
+  // Evita que floating-windows.js engula o clique antes de o <input type="file"> abrir o seletor do sistema operacional
+  document.addEventListener('mousedown', function (e) {
+    const target = e.target;
+    if (target && (target.classList?.contains('sige-student-photo-file') || target.closest?.('.sige-photo-upload-trigger'))) {
+      e.stopPropagation();
+    }
+  }, true);
+
+  document.addEventListener('click', function (e) {
+    const target = e.target;
+    if (target && (target.classList?.contains('sige-student-photo-file') || target.closest?.('.sige-photo-upload-trigger'))) {
+      e.stopPropagation();
+    }
+  }, true);
 
   window.removeStudentPhoto = function (classId, studentId) {
     const s = typeof getSchool === 'function' ? getSchool() : null;
@@ -270,9 +349,8 @@
     const stu = (cls?.students || []).find(st => String(st.id) === String(studentId));
     if (!stu) return;
     delete stu.photoUrl;
-    if (typeof saveAppState === 'function') saveAppState();
+    safePersistState(`Foto de ${stu.name} removida.`);
     window.renderCardsView();
-    if (typeof notify === 'function') notify(`Foto de ${stu.name} removida.`, 'info');
   };
 
   function cleanRaOnly(rawRa) {
@@ -325,34 +403,45 @@
 
     const reader = new FileReader();
     reader.onload = function (e) {
-      if (!s.branding) s.branding = {};
-      s.branding[fieldKey] = e.target.result;
-      if (typeof saveAppState === 'function') saveAppState();
-      window.syncSchoolBrasaoPreview();
-      window.renderCardsView();
-      if (typeof notify === 'function') notify('Imagem atualizada com sucesso!', 'success');
+      const img = new Image();
+      img.onload = function () {
+        const canvas = document.createElement('canvas');
+        const maxDim = 260;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        if (!s.branding) s.branding = {};
+        s.branding[fieldKey] = canvas.toDataURL('image/png');
+        safePersistState('Brasão / logotipo atualizado com sucesso!');
+        window.syncSchoolBrasaoPreview();
+        window.renderCardsView();
+      };
+      img.src = e.target.result;
     };
     reader.readAsDataURL(file);
   };
 
   window.removeSingleSchoolCardAsset = function (fieldKey) {
     const s = typeof getSchool === 'function' ? getSchool() : null;
-    if (!s || !s.branding) return;
-    delete s.branding[fieldKey];
-    if (typeof saveAppState === 'function') saveAppState();
+    if (!s) return;
+    if (s.branding) delete s.branding[fieldKey];
+    if (fieldKey === 'brasaoUrl' && s.brasaoUrl) delete s.brasaoUrl;
+    safePersistState('Imagem removida. Padrão oficial restaurado.');
     window.syncSchoolBrasaoPreview();
     window.renderCardsView();
-    if (typeof notify === 'function') notify('Imagem removida. Padrão oficial restaurado.', 'info');
   };
 
   window.resetSchoolCardAssets = function () {
     const s = typeof getSchool === 'function' ? getSchool() : null;
     if (!s) return;
     s.branding = {};
-    if (typeof saveAppState === 'function') saveAppState();
+    delete s.brasaoUrl;
+    safePersistState('Brasão e logotipos restaurados para o padrão oficial.');
     window.syncSchoolBrasaoPreview();
     window.renderCardsView();
-    if (typeof notify === 'function') notify('Brasão e logotipos restaurados para o padrão oficial.', 'info');
   };
 
   function buildSingleCardHtml(student, cls, school, isPrintMode) {
@@ -370,20 +459,21 @@
     const currentYear = new Date().getFullYear();
 
     const photoHtml = student?.photoUrl
-      ? `<img src="${student.photoUrl}" alt="${stuName}" style="width:100%;height:100%;object-fit:cover;display:block;" />`
-      : `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#cbd5e1;text-align:center;padding:2px;">
+      ? `<img src="${student.photoUrl}" alt="${stuName}" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;" />`
+      : `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#cbd5e1;text-align:center;padding:2px;pointer-events:none;">
            <span style="font-size:13pt;line-height:1;">📷</span>
            <span style="font-size:5.5pt;font-weight:700;margin-top:2px;">Sem Foto</span>
          </div>`;
 
+    // <input type="file"> com opacity:0.001, z-index:30 e font-size:100px garante clique nativo 100% funcional
     const screenButtonsHtml = isPrintMode ? '' : `
-      <div class="no-print" style="display:flex;gap:4px;flex-shrink:0;align-items:center;">
-        <label style="position:relative;overflow:hidden;display:inline-flex;align-items:center;background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.35);border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:700;cursor:pointer;margin:0;">
-          📷 Foto
-          <input type="file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;" onchange="handleStudentPhotoNativeInput(event, '${cls.id}', '${student.id}')" />
+      <div class="no-print" style="display:flex;gap:4px;flex-shrink:0;align-items:center;position:relative;z-index:25;">
+        <label class="sige-photo-upload-trigger" title="Inserir foto do aluno" style="position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.22);color:#ffffff;border:1px solid rgba(255,255,255,0.45);border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:700;cursor:pointer;margin:0;">
+          <span style="pointer-events:none;">📷 Foto</span>
+          <input type="file" accept="image/*" class="sige-student-photo-file" data-class-id="${cls.id}" data-student-id="${student.id}" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0.001;cursor:pointer;z-index:30;font-size:100px;" />
         </label>
-        ${student?.photoUrl ? `<button type="button" onclick="removeStudentPhoto('${cls.id}', '${student.id}')" title="Remover foto" style="background:#dc2626;color:#ffffff;border:none;border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:800;cursor:pointer;">🗑️ Remover</button>` : ''}
-        <button type="button" onclick="printSingleStudentCard('${cls.id}', '${student.id}')" style="background:#16a34a;color:#ffffff;border:none;border-radius:4px;padding:2.5px 7px;font-size:6.5pt;font-weight:800;cursor:pointer;">🖨️ Unitário</button>
+        ${student?.photoUrl ? `<button type="button" onclick="removeStudentPhoto('${cls.id}', '${student.id}')" title="Remover foto" style="background:#dc2626;color:#ffffff;border:none;border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:800;cursor:pointer;position:relative;z-index:25;">🗑️ Remover</button>` : ''}
+        <button type="button" onclick="printSingleStudentCard('${cls.id}', '${student.id}')" style="background:#16a34a;color:#ffffff;border:none;border-radius:4px;padding:2.5px 7px;font-size:6.5pt;font-weight:800;cursor:pointer;position:relative;z-index:25;">🖨️ Unitário</button>
       </div>
     `;
 
@@ -391,12 +481,12 @@
       ? `<div style="position:relative;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;">
            ${photoHtml}
          </div>`
-      : `<label title="Clique para inserir ou alterar foto" style="position:relative;display:block;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;cursor:pointer;margin:0;">
+      : `<label class="sige-photo-upload-trigger" title="Clique para inserir ou alterar foto" style="position:relative;display:block;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;cursor:pointer;margin:0;z-index:25;">
            ${photoHtml}
-           <div class="no-print" style="position:absolute;bottom:0;left:0;right:0;background:rgba(7,25,48,0.88);color:#ffffff;font-size:5.4pt;font-weight:800;text-align:center;padding:2px 0;border-top:1px solid rgba(255,255,255,0.22);">
+           <div class="no-print" style="position:absolute;bottom:0;left:0;right:0;background:rgba(7,25,48,0.88);color:#ffffff;font-size:5.4pt;font-weight:800;text-align:center;padding:2px 0;border-top:1px solid rgba(255,255,255,0.22);pointer-events:none;">
              🖼️ Alterar
            </div>
-           <input type="file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;" onchange="handleStudentPhotoNativeInput(event, '${cls.id}', '${student.id}')" />
+           <input type="file" accept="image/*" class="sige-student-photo-file" data-class-id="${cls.id}" data-student-id="${student.id}" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0.001;cursor:pointer;z-index:30;font-size:100px;" />
          </label>`;
 
     return `
@@ -505,6 +595,7 @@
   }
 
   window.renderCardsView = function () {
+    bindSaveNewSchoolHook();
     window.syncSchoolBrasaoPreview();
     const s = typeof getSchool === 'function' ? getSchool() : null;
     const sel = document.getElementById('cardsClassSelect');
@@ -624,8 +715,14 @@
   };
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => window.syncSchoolBrasaoPreview());
+    document.addEventListener('DOMContentLoaded', () => {
+      bindSaveNewSchoolHook();
+      window.syncSchoolBrasaoPreview();
+    });
   } else {
-    setTimeout(() => window.syncSchoolBrasaoPreview(), 300);
+    setTimeout(() => {
+      bindSaveNewSchoolHook();
+      window.syncSchoolBrasaoPreview();
+    }, 300);
   }
 })();
