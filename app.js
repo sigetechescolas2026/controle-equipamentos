@@ -42,9 +42,6 @@ window.DEFAULT_SALA_FUTURO_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent
 </svg>
 `);
 
-/**
- * Helper genérico para comprimir imagens enviadas sem estourar o localStorage.
- */
 function compressCrestImageFile(file, maxSize = 220) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -86,13 +83,16 @@ window.getSchoolCrestDataUrl = function (school) {
   if (sc && sc.crestLogo && typeof sc.crestLogo === 'string' && sc.crestLogo.startsWith('data:image')) {
     return sc.crestLogo;
   }
+  if (sc && sc.branding?.brasaoUrl && sc.branding.brasaoUrl.startsWith('data:image')) {
+    return sc.branding.brasaoUrl;
+  }
   return window.DEFAULT_SP_CREST_SVG;
 };
 
 window.renderSchoolCrestManagerUI = function () {
   const sc = typeof window.getSchool === 'function' ? window.getSchool() : null;
   const currentSrc = window.getSchoolCrestDataUrl(sc);
-  const hasCustom = !!(sc && sc.crestLogo);
+  const hasCustom = !!(sc && (sc.crestLogo || sc.branding?.brasaoUrl));
 
   document.querySelectorAll('.sige-school-crest-preview').forEach(img => {
     img.src = currentSrc;
@@ -125,7 +125,7 @@ window.renderSchoolCrestManagerUI = function () {
           </span>
         </div>
         <p style="margin:0 0 10px 0;font-size:12px;color:#64748b;">
-          Exibido nos cabeçalhos, relatórios PDF e documentos da escola. Substitua por outra imagem quando necessário sem afetar os cadastros.
+          Exibido nos cabeçalhos, carteirinhas, relatórios PDF e documentos da escola. Substitua por outra imagem quando necessário sem afetar os cadastros.
         </p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0;display:inline-flex;align-items:center;gap:6px;">
@@ -152,9 +152,13 @@ window.handleSchoolCrestUpload = async function (event) {
     return;
   }
   try {
-    sc.crestLogo = await compressCrestImageFile(file, 220);
+    const compressed = await compressCrestImageFile(file, 220);
+    sc.crestLogo = compressed;
+    if (!sc.branding) sc.branding = {};
+    sc.branding.brasaoUrl = compressed;
     if (typeof window.saveAppState === 'function') window.saveAppState();
     window.renderSchoolCrestManagerUI();
+    if (typeof window.renderCardsView === 'function') window.renderCardsView();
     if (typeof window.notify === 'function') window.notify('Brasão/logotipo atualizado com sucesso!', 'success');
   } catch (err) {
     alert('Não foi possível aplicar a imagem: ' + err.message);
@@ -167,8 +171,11 @@ window.restoreDefaultSchoolCrest = function () {
   const sc = typeof window.getSchool === 'function' ? window.getSchool() : null;
   if (!sc) return;
   delete sc.crestLogo;
+  if (sc.branding) delete sc.branding.brasaoUrl;
+  delete sc.brasaoUrl;
   if (typeof window.saveAppState === 'function') window.saveAppState();
   window.renderSchoolCrestManagerUI();
+  if (typeof window.renderCardsView === 'function') window.renderCardsView();
   if (typeof window.notify === 'function') window.notify('Brasão padrão do Estado de São Paulo restaurado!', 'info');
 };
 
@@ -181,16 +188,18 @@ window.getStudentCardLogoDataUrl = function (school) {
   if (sc && sc.cardLogo && typeof sc.cardLogo === 'string' && sc.cardLogo.startsWith('data:image')) {
     return sc.cardLogo;
   }
+  if (sc && sc.branding?.salaFuturoLogoUrl && sc.branding.salaFuturoLogoUrl.startsWith('data:image')) {
+    return sc.branding.salaFuturoLogoUrl;
+  }
   return window.DEFAULT_SALA_FUTURO_SVG;
 };
 
 window.renderCardLogoManagerUI = function () {
   const sc = typeof window.getSchool === 'function' ? window.getSchool() : null;
   const isHidden = !!(sc && sc.cardLogoHidden);
-  const hasCustom = !!(sc && sc.cardLogo && !isHidden);
+  const hasCustom = !!(sc && (sc.cardLogo || sc.branding?.salaFuturoLogoUrl) && !isHidden);
   const currentSrc = window.getStudentCardLogoDataUrl(sc);
 
-  // Atualiza controles existentes em todas as instâncias de #view-cards
   document.querySelectorAll('#view-cards').forEach(view => {
     let bar = view.querySelector('.sige-card-logo-bar');
     if (!bar) {
@@ -223,17 +232,17 @@ window.renderCardLogoManagerUI = function () {
         </div>
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:13px;color:#0f172a;">Logotipo das Carteirinhas</strong>
+            <strong style="font-size:13px;color:#0f172a;">Logotipo das Carteirinhas (Sala do Futuro)</strong>
             <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;${statusStyle}">${statusText}</span>
           </div>
           <p style="margin:2px 0 0 0;font-size:11.5px;color:#64748b;">
-            Exibido automaticamente nas carteirinhas dos alunos. Você pode substituir por outro logo ou excluir quando necessário.
+            Exibido nas carteirinhas digitais e na impressão A4. Você pode substituir por outro logo ou excluir quando necessário.
           </p>
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
         <label class="btn btn-secondary btn-sm" style="cursor:pointer;margin:0;display:inline-flex;align-items:center;gap:5px;">
-          🖼️ ${isHidden ? 'Incluir Outro Logo' : 'Substituir Logo'}
+          🖼️ ${isHidden ? 'Incluir Logo' : 'Substituir Logo'}
           <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" style="display:none;" onchange="window.handleCardLogoUpload(event)">
         </label>
         ${!isHidden ? `
@@ -249,52 +258,6 @@ window.renderCardLogoManagerUI = function () {
       </div>
     `;
   });
-
-  window.injectLogoIntoRenderedCards();
-};
-
-/**
- * Injeta ou remove o logotipo nas carteirinhas já renderizadas no DOM.
- */
-window.injectLogoIntoRenderedCards = function () {
-  const logoSrc = window.getStudentCardLogoDataUrl();
-  const cardSelectors = [
-    '#view-cards .student-card',
-    '#view-cards .id-card',
-    '#view-cards .carteirinha-card',
-    '#cardsPreviewGrid > div',
-    '#cardsContainer > div'
-  ];
-  const cards = document.querySelectorAll(cardSelectors.join(','));
-
-  cards.forEach(card => {
-    // Evita aplicar na barra de controle
-    if (card.classList.contains('sige-card-logo-bar')) return;
-
-    const existingBadge = card.querySelector('.sige-card-sf-logo');
-    if (!logoSrc) {
-      if (existingBadge) existingBadge.remove();
-      return;
-    }
-
-    if (existingBadge) {
-      const img = existingBadge.querySelector('img');
-      if (img && img.src !== logoSrc) img.src = logoSrc;
-      return;
-    }
-
-    // Garante posicionamento relativo no cartão para ancorar o logo no canto superior direito
-    const computedPos = window.getComputedStyle(card).position;
-    if (computedPos === 'static') {
-      card.style.position = 'relative';
-    }
-
-    const logoWrap = document.createElement('div');
-    logoWrap.className = 'sige-card-sf-logo';
-    logoWrap.style.cssText = 'position:absolute;top:10px;right:12px;width:48px;height:48px;background:#ffffff;border-radius:8px;padding:3px;box-shadow:0 1px 4px rgba(0,0,0,0.12);display:flex;align-items:center;justify-content:center;z-index:5;pointer-events:none;';
-    logoWrap.innerHTML = `<img src="${logoSrc}" alt="Sala do Futuro" style="max-width:100%;max-height:100%;object-fit:contain;">`;
-    card.appendChild(logoWrap);
-  });
 };
 
 window.handleCardLogoUpload = async function (event) {
@@ -307,10 +270,14 @@ window.handleCardLogoUpload = async function (event) {
     return;
   }
   try {
-    sc.cardLogo = await compressCrestImageFile(file, 200);
+    const compressed = await compressCrestImageFile(file, 200);
+    sc.cardLogo = compressed;
     sc.cardLogoHidden = false;
+    if (!sc.branding) sc.branding = {};
+    sc.branding.salaFuturoLogoUrl = compressed;
     if (typeof window.saveAppState === 'function') window.saveAppState();
     window.renderCardLogoManagerUI();
+    if (typeof window.renderCardsView === 'function') window.renderCardsView();
     if (typeof window.notify === 'function') window.notify('Logotipo das carteirinhas atualizado!', 'success');
   } catch (err) {
     alert('Erro ao carregar logotipo: ' + err.message);
@@ -325,6 +292,7 @@ window.removeStudentCardLogo = function () {
   sc.cardLogoHidden = true;
   if (typeof window.saveAppState === 'function') window.saveAppState();
   window.renderCardLogoManagerUI();
+  if (typeof window.renderCardsView === 'function') window.renderCardsView();
   if (typeof window.notify === 'function') window.notify('Logotipo removido das carteirinhas.', 'info');
 };
 
@@ -332,9 +300,11 @@ window.restoreDefaultCardLogo = function () {
   const sc = typeof window.getSchool === 'function' ? window.getSchool() : null;
   if (!sc) return;
   delete sc.cardLogo;
+  if (sc.branding) delete sc.branding.salaFuturoLogoUrl;
   sc.cardLogoHidden = false;
   if (typeof window.saveAppState === 'function') window.saveAppState();
   window.renderCardLogoManagerUI();
+  if (typeof window.renderCardsView === 'function') window.renderCardsView();
   if (typeof window.notify === 'function') window.notify('Logotipo "Sala do Futuro" restaurado nas carteirinhas!', 'success');
 };
 
@@ -399,6 +369,7 @@ window.saveSchoolIdentity = function () {
   if (typeof window.populateSchoolSwitcher === 'function') window.populateSchoolSwitcher();
   if (typeof window.renderAdminSchoolsTable === 'function') window.renderAdminSchoolsTable();
   window.renderSchoolCrestManagerUI();
+  if (typeof window.renderCardsView === 'function') window.renderCardsView();
   if (typeof window.notify === 'function') window.notify('Dados institucionais e brasão atualizados!', 'success');
 };
 
@@ -431,13 +402,4 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   window.renderSchoolCrestManagerUI();
   window.renderCardLogoManagerUI();
-
-  // Observa mudanças na aba de carteirinhas para manter o logo sincronizado ao trocar de turma
-  const cardsView = document.getElementById('view-cards');
-  if (cardsView && typeof MutationObserver !== 'undefined') {
-    const obs = new MutationObserver(() => {
-      window.injectLogoIntoRenderedCards();
-    });
-    obs.observe(cardsView, { childList: true, subtree: true });
-  }
 });
