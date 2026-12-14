@@ -1,9 +1,30 @@
 // ==========================================================================
-// service-cards.js — SIGE-Tech v65 (Correção Definitiva Foto + Brasão)
+// service-cards.js — SIGE-Tech v66 (Foto PNG/JPEG + Remoção Definitiva)
 // ==========================================================================
 
 (function () {
   let cachedDefaultAssets = null;
+
+  // Validação estrita: aceita SOMENTE PNG ou JPEG
+  function isValidPngOrJpeg(file) {
+    if (!file) return false;
+    const mime = String(file.type || '').toLowerCase().trim();
+    const name = String(file.name || '').toLowerCase().trim();
+    const validMime = (mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/jpg');
+    const validExt = /\.(png|jpe?g)$/i.test(name);
+    // Se o navegador informar o MIME type, exige image/png ou image/jpeg; se vier vazio, valida pela extensão
+    if (mime) return validMime;
+    return validExt;
+  }
+
+  function alertInvalidImageFormat() {
+    const msg = 'Formato inválido! Selecione apenas uma imagem PNG (.png) ou JPEG (.jpg / .jpeg).';
+    if (typeof window.notify === 'function') {
+      window.notify(msg, 'error');
+    } else {
+      alert(msg);
+    }
+  }
 
   function generateDefaultPngAssets() {
     if (cachedDefaultAssets) return cachedDefaultAssets;
@@ -211,6 +232,11 @@
   window.handleModalSchoolBrasaoSelect = function (event) {
     const file = event?.target?.files?.[0];
     if (!file) return;
+    if (!isValidPngOrJpeg(file)) {
+      event.target.value = '';
+      alertInvalidImageFormat();
+      return;
+    }
     const reader = new FileReader();
     reader.onload = function (e) {
       const img = new Image();
@@ -269,10 +295,17 @@
     }
   }
 
-  // Processa foto do aluno com redimensionamento leve (160px) para caber dezenas de fotos por turma sem estourar quota
-  function processAndSaveStudentPhoto(file, classId, studentId) {
+  // Processa foto do aluno (somente PNG ou JPEG) com redimensionamento leve (160px)
+  function processAndSaveStudentPhoto(file, classId, studentId, inputEl) {
+    if (!file) return;
+    if (!isValidPngOrJpeg(file)) {
+      if (inputEl) inputEl.value = '';
+      alertInvalidImageFormat();
+      return;
+    }
+
     const s = typeof getSchool === 'function' ? getSchool() : null;
-    if (!file || !s) return;
+    if (!s) return;
 
     const cls = (s.classes || []).find(c => String(c.id) === String(classId));
     const stu = (cls?.students || []).find(st => String(st.id) === String(studentId));
@@ -291,13 +324,17 @@
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
         const prevPhoto = stu.photoUrl;
-        stu.photoUrl = canvas.toDataURL('image/jpeg', 0.78);
+        const isPng = String(file.type || '').toLowerCase() === 'image/png' || /\.png$/i.test(file.name || '');
+        stu.photoUrl = isPng ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.82);
 
         if (!safePersistState(`Foto de ${stu.name} salva na carteirinha!`)) {
           stu.photoUrl = prevPhoto;
           return;
         }
         window.renderCardsView();
+      };
+      img.onerror = function () {
+        alertInvalidImageFormat();
       };
       img.src = e.target.result;
     };
@@ -310,37 +347,8 @@
     }
     const file = event?.target?.files?.[0];
     if (!file) return;
-    processAndSaveStudentPhoto(file, classId, studentId);
+    processAndSaveStudentPhoto(file, classId, studentId, event.target);
   };
-
-  // Delegação global em fase de captura para garantir que qualquer <input class="sige-student-photo-file"> funcione mesmo após clonagem de DOM
-  document.addEventListener('change', function (e) {
-    const target = e.target;
-    if (target && target.classList && target.classList.contains('sige-student-photo-file')) {
-      e.stopPropagation();
-      const file = target.files && target.files[0];
-      const classId = target.getAttribute('data-class-id');
-      const studentId = target.getAttribute('data-student-id');
-      if (file && classId && studentId) {
-        processAndSaveStudentPhoto(file, classId, studentId);
-      }
-    }
-  }, true);
-
-  // Evita que floating-windows.js engula o clique antes de o <input type="file"> abrir o seletor do sistema operacional
-  document.addEventListener('mousedown', function (e) {
-    const target = e.target;
-    if (target && (target.classList?.contains('sige-student-photo-file') || target.closest?.('.sige-photo-upload-trigger'))) {
-      e.stopPropagation();
-    }
-  }, true);
-
-  document.addEventListener('click', function (e) {
-    const target = e.target;
-    if (target && (target.classList?.contains('sige-student-photo-file') || target.closest?.('.sige-photo-upload-trigger'))) {
-      e.stopPropagation();
-    }
-  }, true);
 
   window.removeStudentPhoto = function (classId, studentId) {
     const s = typeof getSchool === 'function' ? getSchool() : null;
@@ -349,9 +357,75 @@
     const stu = (cls?.students || []).find(st => String(st.id) === String(studentId));
     if (!stu) return;
     delete stu.photoUrl;
+    stu.photoUrl = '';
     safePersistState(`Foto de ${stu.name} removida.`);
     window.renderCardsView();
   };
+
+  // Delegação global em fase de captura (capture: true) para upload de foto
+  document.addEventListener('change', function (e) {
+    const target = e.target;
+    if (target && target.classList && target.classList.contains('sige-student-photo-file')) {
+      e.stopPropagation();
+      const file = target.files && target.files[0];
+      const classId = target.getAttribute('data-class-id');
+      const studentId = target.getAttribute('data-student-id');
+      if (file && classId && studentId) {
+        processAndSaveStudentPhoto(file, classId, studentId, target);
+      }
+    }
+  }, true);
+
+  // Evita que floating-windows.js engula o mousedown dos botões de foto/remover/imprimir da carteirinha
+  document.addEventListener('mousedown', function (e) {
+    const target = e.target;
+    if (!target || !target.closest) return;
+    if (
+      target.classList?.contains('sige-student-photo-file') ||
+      target.closest('.sige-photo-upload-trigger') ||
+      target.closest('.sige-remove-photo-btn') ||
+      target.closest('.sige-print-single-btn')
+    ) {
+      e.stopPropagation();
+    }
+  }, true);
+
+  // Delegação global em fase de captura para o botão REMOVER FOTO e UNITÁRIO
+  document.addEventListener('click', function (e) {
+    const target = e.target;
+    if (!target || !target.closest) return;
+
+    // 1. Botão Remover Foto
+    const removeBtn = target.closest('.sige-remove-photo-btn');
+    if (removeBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const classId = removeBtn.getAttribute('data-class-id');
+      const studentId = removeBtn.getAttribute('data-student-id');
+      if (classId && studentId) {
+        window.removeStudentPhoto(classId, studentId);
+      }
+      return;
+    }
+
+    // 2. Botão Unitário
+    const printBtn = target.closest('.sige-print-single-btn');
+    if (printBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const classId = printBtn.getAttribute('data-class-id');
+      const studentId = printBtn.getAttribute('data-student-id');
+      if (classId && studentId) {
+        window.printSingleStudentCard(classId, studentId);
+      }
+      return;
+    }
+
+    // 3. Gatilho de upload de foto
+    if (target.classList?.contains('sige-student-photo-file') || target.closest('.sige-photo-upload-trigger')) {
+      e.stopPropagation();
+    }
+  }, true);
 
   function cleanRaOnly(rawRa) {
     let v = String(rawRa || '').trim();
@@ -400,6 +474,11 @@
     const file = event?.target?.files?.[0];
     const s = typeof getSchool === 'function' ? getSchool() : null;
     if (!file || !s) return;
+    if (!isValidPngOrJpeg(file)) {
+      event.target.value = '';
+      alertInvalidImageFormat();
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = function (e) {
@@ -457,23 +536,23 @@
     const emails = buildInstitutionalEmails(student, raClean);
     const qrSrc = buildQrUrl(raClean);
     const currentYear = new Date().getFullYear();
+    const hasPhoto = !!(student?.photoUrl && String(student.photoUrl).trim());
 
-    const photoHtml = student?.photoUrl
+    const photoHtml = hasPhoto
       ? `<img src="${student.photoUrl}" alt="${stuName}" style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;" />`
       : `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;color:#cbd5e1;text-align:center;padding:2px;pointer-events:none;">
            <span style="font-size:13pt;line-height:1;">📷</span>
            <span style="font-size:5.5pt;font-weight:700;margin-top:2px;">Sem Foto</span>
          </div>`;
 
-    // <input type="file"> com opacity:0.001, z-index:30 e font-size:100px garante clique nativo 100% funcional
     const screenButtonsHtml = isPrintMode ? '' : `
-      <div class="no-print" style="display:flex;gap:4px;flex-shrink:0;align-items:center;position:relative;z-index:25;">
-        <label class="sige-photo-upload-trigger" title="Inserir foto do aluno" style="position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.22);color:#ffffff;border:1px solid rgba(255,255,255,0.45);border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:700;cursor:pointer;margin:0;">
+      <div class="no-print" style="display:flex;gap:4px;flex-shrink:0;align-items:center;position:relative;z-index:40;">
+        <label class="sige-photo-upload-trigger" title="Inserir foto (PNG ou JPEG)" style="position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.22);color:#ffffff;border:1px solid rgba(255,255,255,0.45);border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:700;cursor:pointer;margin:0;">
           <span style="pointer-events:none;">📷 Foto</span>
-          <input type="file" accept="image/*" class="sige-student-photo-file" data-class-id="${cls.id}" data-student-id="${student.id}" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0.001;cursor:pointer;z-index:30;font-size:100px;" />
+          <input type="file" accept="image/png,image/jpeg" class="sige-student-photo-file" data-class-id="${cls.id}" data-student-id="${student.id}" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0.001;cursor:pointer;z-index:30;font-size:100px;" />
         </label>
-        ${student?.photoUrl ? `<button type="button" onclick="removeStudentPhoto('${cls.id}', '${student.id}')" title="Remover foto" style="background:#dc2626;color:#ffffff;border:none;border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:800;cursor:pointer;position:relative;z-index:25;">🗑️ Remover</button>` : ''}
-        <button type="button" onclick="printSingleStudentCard('${cls.id}', '${student.id}')" style="background:#16a34a;color:#ffffff;border:none;border-radius:4px;padding:2.5px 7px;font-size:6.5pt;font-weight:800;cursor:pointer;position:relative;z-index:25;">🖨️ Unitário</button>
+        ${hasPhoto ? `<button type="button" class="sige-remove-photo-btn" data-class-id="${cls.id}" data-student-id="${student.id}" title="Excluir foto do aluno" style="background:#dc2626;color:#ffffff;border:1px solid #fca5a5;border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:800;cursor:pointer;position:relative;z-index:50;pointer-events:auto;"><span style="pointer-events:none;">🗑️ Excluir</span></button>` : ''}
+        <button type="button" class="sige-print-single-btn" data-class-id="${cls.id}" data-student-id="${student.id}" style="background:#16a34a;color:#ffffff;border:none;border-radius:4px;padding:2.5px 7px;font-size:6.5pt;font-weight:800;cursor:pointer;position:relative;z-index:50;pointer-events:auto;"><span style="pointer-events:none;">🖨️ Unitário</span></button>
       </div>
     `;
 
@@ -481,12 +560,12 @@
       ? `<div style="position:relative;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;">
            ${photoHtml}
          </div>`
-      : `<label class="sige-photo-upload-trigger" title="Clique para inserir ou alterar foto" style="position:relative;display:block;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;cursor:pointer;margin:0;z-index:25;">
+      : `<label class="sige-photo-upload-trigger" title="Clique para inserir ou alterar foto (PNG ou JPEG)" style="position:relative;display:block;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;cursor:pointer;margin:0;z-index:25;">
            ${photoHtml}
            <div class="no-print" style="position:absolute;bottom:0;left:0;right:0;background:rgba(7,25,48,0.88);color:#ffffff;font-size:5.4pt;font-weight:800;text-align:center;padding:2px 0;border-top:1px solid rgba(255,255,255,0.22);pointer-events:none;">
              🖼️ Alterar
            </div>
-           <input type="file" accept="image/*" class="sige-student-photo-file" data-class-id="${cls.id}" data-student-id="${student.id}" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0.001;cursor:pointer;z-index:30;font-size:100px;" />
+           <input type="file" accept="image/png,image/jpeg" class="sige-student-photo-file" data-class-id="${cls.id}" data-student-id="${student.id}" style="position:absolute;top:0;left:0;width:100%;height:100%;opacity:0.001;cursor:pointer;z-index:30;font-size:100px;" />
          </label>`;
 
     return `
