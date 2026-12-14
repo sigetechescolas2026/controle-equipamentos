@@ -1,10 +1,9 @@
 // ==========================================================================
-// service-cards.js — SIGE-Tech (Layout Original Azul-Marinho + Brasão SP + Sala do Futuro no Verso)
+// service-cards.js — SIGE-Tech (Azul-Marinho + Dourado + Brasão SP + SEDUC-SP + Sala do Futuro no Verso)
 // ==========================================================================
 
 (function () {
-  let cachedDefaultAssets = null;
-
+  // Validação estrita: aceita SOMENTE PNG ou JPEG
   function isValidPngOrJpeg(file) {
     if (!file) return false;
     const mime = String(file.type || '').toLowerCase().trim();
@@ -24,131 +23,26 @@
     }
   }
 
-  function generateDefaultPngAssets() {
-    if (cachedDefaultAssets) return cachedDefaultAssets;
-
-    // 1. BRASÃO OFICIAL DO ESTADO DE SÃO PAULO (Fallback caso app.js ainda não carregou)
-    const cBrasao = document.createElement('canvas');
-    cBrasao.width = 160;
-    cBrasao.height = 175;
-    const ctxB = cBrasao.getContext('2d');
-
-    ctxB.strokeStyle = '#22c55e';
-    ctxB.lineWidth = 7;
-    ctxB.lineCap = 'round';
-    ctxB.beginPath();
-    ctxB.moveTo(34, 134);
-    ctxB.bezierCurveTo(10, 108, 10, 66, 32, 40);
-    ctxB.stroke();
-
-    ctxB.beginPath();
-    ctxB.moveTo(126, 134);
-    ctxB.bezierCurveTo(150, 108, 150, 66, 128, 40);
-    ctxB.stroke();
-
-    ctxB.fillStyle = '#ef4444';
-    [[19, 88], [22, 64], [141, 88], [138, 64]].forEach(([x, y]) => {
-      ctxB.beginPath();
-      ctxB.arc(x, y, 4.5, 0, Math.PI * 2);
-      ctxB.fill();
-    });
-
-    ctxB.fillStyle = '#facc15';
-    ctxB.beginPath();
-    for (let i = 0; i < 5; i++) {
-      const a1 = (i * 72 - 90) * Math.PI / 180;
-      const a2 = (i * 72 + 36 - 90) * Math.PI / 180;
-      ctxB.lineTo(80 + Math.cos(a1) * 16, 19 + Math.sin(a1) * 16);
-      ctxB.lineTo(80 + Math.cos(a2) * 7, 19 + Math.sin(a2) * 7);
-    }
-    ctxB.closePath();
-    ctxB.fill();
-
-    ctxB.fillStyle = '#c81e1e';
-    ctxB.strokeStyle = '#ffffff';
-    ctxB.lineWidth = 4;
-    ctxB.beginPath();
-    ctxB.moveTo(40, 38);
-    ctxB.lineTo(120, 38);
-    ctxB.lineTo(120, 88);
-    ctxB.quadraticCurveTo(120, 122, 80, 140);
-    ctxB.quadraticCurveTo(40, 122, 40, 88);
-    ctxB.closePath();
-    ctxB.fill();
-    ctxB.stroke();
-
-    ctxB.strokeStyle = '#ffffff';
-    ctxB.lineWidth = 5;
-    ctxB.beginPath();
-    ctxB.moveTo(80, 44);
-    ctxB.lineTo(80, 130);
-    ctxB.stroke();
-
-    ctxB.strokeStyle = '#facc15';
-    ctxB.lineWidth = 5;
-    ctxB.beginPath();
-    ctxB.moveTo(60, 64);
-    ctxB.lineTo(100, 64);
-    ctxB.stroke();
-
-    ctxB.fillStyle = '#ffffff';
-    ctxB.font = '900 24px Arial, sans-serif';
-    ctxB.textAlign = 'center';
-    ctxB.fillText('S', 61, 102);
-    ctxB.fillText('P', 99, 102);
-
-    ctxB.fillStyle = '#071930';
-    ctxB.strokeStyle = '#facc15';
-    ctxB.lineWidth = 2;
-    ctxB.fillRect(14, 140, 132, 24);
-    ctxB.strokeRect(14, 140, 132, 24);
-    ctxB.fillStyle = '#ffffff';
-    ctxB.font = '800 9.5px Arial, sans-serif';
-    ctxB.fillText('PRO BRASILIA FIANT EXIMIA', 80, 155);
-
-    const brasaoPng = cBrasao.toDataURL('image/png');
-
-    // 2. LOGO SALA DO FUTURO (Fallback caso app.js ainda não carregou)
-    const cSala = document.createElement('canvas');
-    cSala.width = 230;
-    cSala.height = 64;
-    const ctxF = cSala.getContext('2d');
-    ctxF.fillStyle = '#ef4444';
-    ctxF.beginPath();
-    ctxF.arc(20, 19, 6, 0, Math.PI * 2);
-    ctxF.fill();
-    ctxF.beginPath();
-    ctxF.arc(42, 19, 6, 0, Math.PI * 2);
-    ctxF.fill();
-    ctxF.fillStyle = '#0f172a';
-    ctxF.font = '900 18px Arial, sans-serif';
-    ctxF.fillText('SALA DO', 64, 27);
-    ctxF.fillText('FUTURO', 64, 49);
-    const salaFuturoPng = cSala.toDataURL('image/png');
-
-    cachedDefaultAssets = { brasaoPng, salaFuturoPng };
-    return cachedDefaultAssets;
-  }
-
   function getSchoolBranding(school) {
-    const defaults = generateDefaultPngAssets();
-
-    // Prioriza sempre o Brasão oficial de SP ou o Brasão personalizado da escola
+    // 1. Brasão Oficial do Estado de São Paulo (ou personalizado da escola)
     const brasaoUrl = typeof window.getSchoolCrestDataUrl === 'function'
       ? window.getSchoolCrestDataUrl(school)
-      : (school?.crestLogo || school?.branding?.brasaoUrl || school?.brasaoUrl || window.DEFAULT_SP_CREST_SVG || defaults.brasaoPng);
+      : (school?.crestLogo || school?.branding?.brasaoUrl || school?.brasaoUrl || window.DEFAULT_SP_CREST_SVG || '');
 
-    // Logo Sala do Futuro (exclusivo para o verso, rodapé direito)
+    // 2. Logotipo Secretaria da Educação - Governo do Estado de São Paulo
+    const seducLogoUrl = school?.branding?.seducLogoUrl || window.DEFAULT_SEDUC_SP_SVG || '';
+
+    // 3. Logotipo Sala do Futuro (exclusivo para o verso, rodapé direito)
     let salaFuturoLogoUrl = '';
     if (school?.cardLogoHidden) {
       salaFuturoLogoUrl = '';
     } else if (typeof window.getStudentCardLogoDataUrl === 'function') {
       salaFuturoLogoUrl = window.getStudentCardLogoDataUrl(school);
     } else {
-      salaFuturoLogoUrl = school?.cardLogo || school?.branding?.salaFuturoLogoUrl || window.DEFAULT_SALA_FUTURO_SVG || defaults.salaFuturoPng;
+      salaFuturoLogoUrl = school?.cardLogo || school?.branding?.salaFuturoLogoUrl || window.DEFAULT_SALA_FUTURO_SVG || '';
     }
 
-    return { brasaoUrl, salaFuturoLogoUrl };
+    return { brasaoUrl, seducLogoUrl, salaFuturoLogoUrl };
   }
 
   function safePersistState(onSuccessMsg) {
@@ -251,6 +145,39 @@
     }
   }
 
+  // ==========================================================================
+  // UPLOAD DE FOTO 3x4 DO ALUNO — INPUT GLOBAL ÚNICO FORA DO MODAL (100% IMUNE A BLOQUEIOS)
+  // ==========================================================================
+  let activePhotoTarget = null;
+
+  function ensureGlobalStudentPhotoInput() {
+    let input = document.getElementById('sigeGlobalStudentPhotoInput');
+    if (!input) {
+      input = document.createElement('input');
+      input.type = 'file';
+      input.id = 'sigeGlobalStudentPhotoInput';
+      input.accept = 'image/png,image/jpeg';
+      input.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;';
+      document.body.appendChild(input);
+
+      input.addEventListener('change', function () {
+        const file = input.files && input.files[0];
+        if (!file || !activePhotoTarget) return;
+        const { classId, studentId } = activePhotoTarget;
+        activePhotoTarget = null;
+        processAndSaveStudentPhoto(file, classId, studentId, input);
+      });
+    }
+    return input;
+  }
+
+  window.openStudentPhotoDialog = function (classId, studentId) {
+    activePhotoTarget = { classId: String(classId), studentId: String(studentId) };
+    const input = ensureGlobalStudentPhotoInput();
+    input.value = '';
+    input.click();
+  };
+
   function processAndSaveStudentPhoto(file, classId, studentId, inputEl) {
     if (!file) return;
     if (!isValidPngOrJpeg(file)) {
@@ -295,21 +222,6 @@
     };
     reader.readAsDataURL(file);
   }
-
-  window.triggerStudentPhotoPicker = function (btnEl) {
-    const wrapper = btnEl?.closest('.sige-photo-actions');
-    const fileInput = wrapper?.querySelector('.sige-student-photo-file');
-    if (fileInput) {
-      fileInput.value = '';
-      fileInput.click();
-    }
-  };
-
-  window.handleStudentPhotoNativeInput = function (event, classId, studentId) {
-    const file = event?.target?.files?.[0];
-    if (!file) return;
-    processAndSaveStudentPhoto(file, classId, studentId, event.target);
-  };
 
   window.removeStudentPhoto = function (classId, studentId) {
     const s = typeof getSchool === 'function' ? getSchool() : null;
@@ -362,9 +274,11 @@
   }
 
   /**
-   * FRENTE CR-80 (856x540) — Layout Original Azul-Marinho (#1e3a8a -> #0f172a)
-   * - Brasão oficial de SP (ou personalizado da escola) no canto superior esquerdo
-   * - SEM logo da Secretaria da Educação no topo
+   * FRENTE CR-80 (856x540) — Paleta Original Azul-Marinho (#1e3a8a -> #0f172a) + Dourado (#facc15)
+   * - Brasão Oficial de SP no canto superior esquerdo
+   * - Logotipo Oficial Secretaria da Educação de SP no topo direito
+   * - Nome da Escola e CIE na faixa institucional
+   * - Moldura dourada na foto 3x4 e rótulos dourados (#facc15)
    * - SEM logo Sala do Futuro na frente
    */
   window.buildStudentCardFrontSvg = function (student, cls, school) {
@@ -384,10 +298,10 @@
     const hasPhoto = !!(student?.photoUrl && String(student.photoUrl).trim());
 
     const defaultPhotoSvg = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="184" height="236">
-        <rect width="184" height="236" fill="#1e293b"/>
-        <text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="28" fill="#94a3b8">📷</text>
-        <text x="50%" y="60%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="14" font-weight="bold" fill="#94a3b8">FOTO 3X4</text>
+      `<svg xmlns="http://www.w3.org/2000/svg" width="176" height="224">
+        <rect width="176" height="224" fill="#1e293b"/>
+        <text x="50%" y="46%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="28" fill="#facc15">📷</text>
+        <text x="50%" y="60%" dominant-baseline="middle" text-anchor="middle" font-family="Arial" font-size="14" font-weight="bold" fill="#facc15">FOTO 3X4</text>
       </svg>`
     );
     const photoHref = hasPhoto ? student.photoUrl : defaultPhotoSvg;
@@ -395,8 +309,11 @@
     return `
 <svg class="sige-carteirinha-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 540" style="width:100%;height:100%;display:block;">
   <defs>
+    <clipPath id="clip-cartao-${uid}">
+      <rect width="856" height="540" rx="20" ry="20" />
+    </clipPath>
     <clipPath id="clip-foto-${uid}">
-      <rect x="48" y="148" width="184" height="236" rx="12" ry="12" />
+      <rect x="48" y="182" width="176" height="224" rx="12" ry="12" />
     </clipPath>
     <linearGradient id="bg-grad-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#1e3a8a" />
@@ -407,65 +324,80 @@
     </pattern>
   </defs>
 
-  <!-- Fundo Base Azul-Marinho -->
-  <rect width="856" height="540" rx="20" ry="20" fill="url(#bg-grad-${uid})" />
-  <rect width="856" height="540" rx="20" ry="20" fill="url(#grid-pattern-${uid})" />
+  <g clip-path="url(#clip-cartao-${uid})">
+    <!-- Fundo Base Azul-Marinho -->
+    <rect width="856" height="540" fill="url(#bg-grad-${uid})" />
+    <rect width="856" height="540" fill="url(#grid-pattern-${uid})" />
+    <circle cx="810" cy="60" r="240" fill="#3b82f6" fill-opacity="0.14" />
 
-  <!-- Elementos Gráficos Decorativos -->
-  <circle cx="810" cy="60" r="240" fill="#3b82f6" fill-opacity="0.12" />
-  <path d="M0 0 H856 V112 H0 Z" fill="#ffffff" fill-opacity="0.06" />
-  <rect x="48" y="110" width="760" height="2" fill="#60a5fa" fill-opacity="0.4" />
+    <!-- Cabeçalho Institucional (Brasão SP + Secretaria da Educação de SP) -->
+    <g>
+      <rect x="0" y="0" width="856" height="106" fill="#071930" fill-opacity="0.82" />
+      <rect x="46" y="14" width="66" height="78" rx="10" fill="#ffffff" stroke="#facc15" stroke-width="2" />
+      <image x="50" y="18" width="58" height="70" preserveAspectRatio="xMidYMid meet" href="${branding.brasaoUrl}" />
 
-  <!-- Cabeçalho Institucional (Apenas Brasão SP + Nome da Escola + Subtítulo) -->
-  <g>
-    <rect x="46" y="20" width="62" height="72" rx="10" fill="#ffffff" />
-    <image x="50" y="24" width="54" height="64" preserveAspectRatio="xMidYMid meet" href="${branding.brasaoUrl}" />
+      <rect x="128" y="22" width="2" height="62" fill="#facc15" fill-opacity="0.55" />
 
-    <text x="124" y="52" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" letter-spacing="0.4">${schoolName.slice(0, 44)}</text>
-    <text x="124" y="78" fill="#93c5fd" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="bold" letter-spacing="1.6">CARTEIRA ESTUDANTIL • CIE: ${schoolCie} • ${currentYear}</text>
-  </g>
+      <image x="144" y="12" width="420" height="82" preserveAspectRatio="xMinYMid meet" href="${branding.seducLogoUrl}" />
 
-  <!-- Moldura e Foto 3x4 do Aluno -->
-  <g>
-    <rect x="44" y="144" width="192" height="244" rx="14" ry="14" fill="#60a5fa" fill-opacity="0.3" />
-    <image x="48" y="148" width="184" height="236" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip-foto-${uid})" href="${photoHref}" />
-  </g>
+      <text x="808" y="48" fill="#facc15" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold" text-anchor="end" letter-spacing="1.2">IDENTIFICAÇÃO</text>
+      <text x="808" y="72" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="bold" text-anchor="end" letter-spacing="1.2">ESTUDANTIL</text>
+    </g>
 
-  <!-- Campos Dinâmicos de Texto -->
-  <g font-family="Arial, Helvetica, sans-serif">
-    <text x="268" y="166" fill="#93c5fd" font-size="13" font-weight="bold" letter-spacing="1">NOME COMPLETO</text>
-    <text x="268" y="194" fill="#ffffff" font-size="22" font-weight="bold">${stuName.slice(0, 35)}</text>
+    <!-- Filete Dourado Divisório -->
+    <rect x="0" y="106" width="856" height="3.5" fill="#facc15" />
 
-    <text x="268" y="236" fill="#93c5fd" font-size="13" font-weight="bold" letter-spacing="1">TURMA / PERÍODO</text>
-    <text x="268" y="262" fill="#f8fafc" font-size="18.5" font-weight="bold">${className} • ${period} (Nº ${callNum})</text>
+    <!-- Faixa com o Nome da Escola Cadastrada -->
+    <g>
+      <rect x="0" y="109.5" width="856" height="44" fill="#ffffff" fill-opacity="0.06" />
+      <text x="48" y="137" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="bold" letter-spacing="0.6">${schoolName.slice(0, 44)}</text>
+      <text x="808" y="137" fill="#facc15" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="bold" text-anchor="end">CIE: ${schoolCie}</text>
+    </g>
 
-    <text x="268" y="306" fill="#93c5fd" font-size="13" font-weight="bold" letter-spacing="1">MATRÍCULA (RA)</text>
-    <text x="268" y="332" fill="#ffffff" font-size="19.5" font-weight="bold">${raDisplay} / SP</text>
+    <!-- Moldura Dourada e Foto 3x4 do Aluno -->
+    <g>
+      <rect x="44" y="178" width="184" height="232" rx="14" ry="14" fill="#facc15" fill-opacity="0.85" />
+      <image x="48" y="182" width="176" height="224" preserveAspectRatio="xMidYMid slice" clip-path="url(#clip-foto-${uid})" href="${photoHref}" />
+    </g>
 
-    <text x="495" y="306" fill="#93c5fd" font-size="13" font-weight="bold" letter-spacing="1">VALIDADE</text>
-    <text x="495" y="332" fill="#ffffff" font-size="19.5" font-weight="bold">12/${currentYear}</text>
+    <!-- Campos Dinâmicos de Texto com Rótulos Dourados (#facc15) -->
+    <g font-family="Arial, Helvetica, sans-serif">
+      <text x="256" y="198" fill="#facc15" font-size="12.5" font-weight="bold" letter-spacing="1">NOME COMPLETO</text>
+      <text x="256" y="224" fill="#ffffff" font-size="21.5" font-weight="bold">${stuName.slice(0, 35)}</text>
 
-    <text x="268" y="372" fill="#93c5fd" font-size="12" font-weight="bold" letter-spacing="0.8">E-MAIL GOOGLE / MICROSOFT</text>
-    <text x="268" y="394" fill="#e2e8f0" font-size="13.5">${escapeHtml(emails.googleEmail).slice(0, 46)}</text>
-    <text x="268" y="414" fill="#cbd5e1" font-size="13.5">${escapeHtml(emails.msEmail).slice(0, 46)}</text>
-  </g>
+      <text x="256" y="266" fill="#facc15" font-size="12.5" font-weight="bold" letter-spacing="1">TURMA / PERÍODO</text>
+      <text x="256" y="290" fill="#f8fafc" font-size="18" font-weight="bold">${className} • ${period} (Nº ${callNum})</text>
 
-  <!-- Área Reservada para QR Code (120x120) -->
-  <g transform="translate(688, 268)">
-    <rect x="0" y="0" width="120" height="120" rx="10" ry="10" fill="#ffffff" />
-    <image x="10" y="10" width="100" height="100" preserveAspectRatio="xMidYMid meet" href="${qrSrc}" />
-  </g>
+      <text x="256" y="332" fill="#facc15" font-size="12.5" font-weight="bold" letter-spacing="1">MATRÍCULA (RA)</text>
+      <text x="256" y="356" fill="#ffffff" font-size="18.5" font-weight="bold">${raDisplay} / SP</text>
 
-  <!-- Faixa de Rodapé -->
-  <g>
-    <path d="M0 456 H856 V520 Q856 540 836 540 H20 Q0 540 0 520 Z" fill="#000000" fill-opacity="0.32" />
-    <text x="48" y="504" fill="#cbd5e1" font-family="Arial, Helvetica, sans-serif" font-size="13.5">Documento pessoal e intransferível • Sistema SIGE-Tech • Secretaria da Educação SP</text>
+      <text x="480" y="332" fill="#facc15" font-size="12.5" font-weight="bold" letter-spacing="1">VALIDADE</text>
+      <text x="480" y="356" fill="#ffffff" font-size="18.5" font-weight="bold">12/${currentYear}</text>
+
+      <text x="256" y="392" fill="#facc15" font-size="11.5" font-weight="bold" letter-spacing="0.8">E-MAIL GOOGLE / MICROSOFT</text>
+      <text x="256" y="412" fill="#e2e8f0" font-size="13">${escapeHtml(emails.googleEmail).slice(0, 46)}</text>
+      <text x="256" y="430" fill="#cbd5e1" font-size="13">${escapeHtml(emails.msEmail).slice(0, 46)}</text>
+    </g>
+
+    <!-- Área Reservada para QR Code (116x116) com borda dourada -->
+    <g transform="translate(692, 290)">
+      <rect x="-2" y="-2" width="120" height="120" rx="11" ry="11" fill="#facc15" />
+      <rect x="0" y="0" width="116" height="116" rx="10" ry="10" fill="#ffffff" />
+      <image x="8" y="8" width="100" height="100" preserveAspectRatio="xMidYMid meet" href="${qrSrc}" />
+    </g>
+
+    <!-- Faixa de Rodapé com Filete Dourado -->
+    <g>
+      <rect x="0" y="464" width="856" height="3" fill="#facc15" />
+      <rect x="0" y="467" width="856" height="73" fill="#071930" fill-opacity="0.88" />
+      <text x="48" y="508" fill="#fde047" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="bold">Documento pessoal e intransferível • Sistema SIGE-Tech • Secretaria da Educação SP</text>
+    </g>
   </g>
 </svg>`;
   };
 
   /**
-   * VERSO CR-80 (856x540) — Layout Original Azul-Marinho
+   * VERSO CR-80 (856x540) — Paleta Original Azul-Marinho + Dourado (#facc15)
    * - Logo "Sala do Futuro" aparece EXCLUSIVAMENTE no verso, no rodapé do lado direito
    */
   window.buildStudentCardBackSvg = function (cls, school) {
@@ -476,6 +408,9 @@
     return `
 <svg class="sige-carteirinha-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 856 540" style="width:100%;height:100%;display:block;">
   <defs>
+    <clipPath id="clip-back-${uid}">
+      <rect width="856" height="540" rx="20" ry="20" />
+    </clipPath>
     <linearGradient id="bg-back-${uid}" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#1e3a8a" />
       <stop offset="100%" stop-color="#0f172a" />
@@ -485,42 +420,47 @@
     </pattern>
   </defs>
 
-  <rect width="856" height="540" rx="20" ry="20" fill="url(#bg-back-${uid})" />
-  <rect width="856" height="540" rx="20" ry="20" fill="url(#grid-back-${uid})" />
-  <path d="M0 0 H856 V96 H0 Z" fill="#ffffff" fill-opacity="0.06" />
-  <rect x="48" y="94" width="760" height="2" fill="#60a5fa" fill-opacity="0.4" />
+  <g clip-path="url(#clip-back-${uid})">
+    <rect width="856" height="540" fill="url(#bg-back-${uid})" />
+    <rect width="856" height="540" fill="url(#grid-back-${uid})" />
+    <circle cx="810" cy="60" r="240" fill="#3b82f6" fill-opacity="0.14" />
 
-  <!-- Cabeçalho do Verso -->
-  <text x="48" y="60" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" letter-spacing="0.8">REGRAS DE USO DO EQUIPAMENTO ESCOLAR</text>
-  <text x="808" y="60" fill="#93c5fd" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="end">${currentYear}</text>
+    <!-- Cabeçalho do Verso com Filete Dourado -->
+    <rect x="0" y="0" width="856" height="94" fill="#071930" fill-opacity="0.82" />
+    <rect x="0" y="94" width="856" height="3.5" fill="#facc15" />
+    <text x="48" y="58" fill="#ffffff" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" letter-spacing="0.8">REGRAS DE USO DO EQUIPAMENTO ESCOLAR</text>
+    <text x="808" y="58" fill="#facc15" font-family="Arial, Helvetica, sans-serif" font-size="22" font-weight="bold" text-anchor="end">${currentYear}</text>
 
-  <!-- Lista de Regras -->
-  <g font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#f1f5f9">
-    <circle cx="58" cy="148" r="5" fill="#60a5fa" />
-    <text x="76" y="154"><tspan font-weight="bold" fill="#93c5fd">Uso pedagógico:</tspan> utilizar o equipamento exclusivamente para atividades escolares orientadas.</text>
+    <!-- Lista de Regras com Destaques Dourados (#facc15) -->
+    <g font-family="Arial, Helvetica, sans-serif" font-size="16.5" fill="#f1f5f9">
+      <circle cx="58" cy="148" r="5" fill="#facc15" />
+      <text x="76" y="154"><tspan font-weight="bold" fill="#facc15">Uso pedagógico:</tspan> utilizar o equipamento exclusivamente para atividades escolares orientadas.</text>
 
-    <circle cx="58" cy="212" r="5" fill="#60a5fa" />
-    <text x="76" y="218"><tspan font-weight="bold" fill="#93c5fd">Cuidado e conservação:</tspan> não remover etiquetas patrimoniais e manter o aparelho limpo.</text>
+      <circle cx="58" cy="210" r="5" fill="#facc15" />
+      <text x="76" y="216"><tspan font-weight="bold" fill="#facc15">Cuidado e conservação:</tspan> não remover etiquetas patrimoniais e manter o aparelho limpo.</text>
 
-    <circle cx="58" cy="276" r="5" fill="#60a5fa" />
-    <text x="76" y="282"><tspan font-weight="bold" fill="#93c5fd">Devolução obrigatória:</tspan> devolver o equipamento ao término da aula no mesmo estado.</text>
+      <circle cx="58" cy="272" r="5" fill="#facc15" />
+      <text x="76" y="278"><tspan font-weight="bold" fill="#facc15">Devolução obrigatória:</tspan> devolver o equipamento ao término da aula no mesmo estado.</text>
 
-    <circle cx="58" cy="340" r="5" fill="#60a5fa" />
-    <text x="76" y="346"><tspan font-weight="bold" fill="#93c5fd">Avaria ou extravio:</tspan> comunicar imediatamente o professor, a Gestão Escolar ou o PROATI.</text>
+      <circle cx="58" cy="334" r="5" fill="#facc15" />
+      <text x="76" y="340"><tspan font-weight="bold" fill="#facc15">Avaria ou extravio:</tspan> comunicar imediatamente o professor, a Gestão Escolar ou o PROATI.</text>
 
-    <circle cx="58" cy="404" r="5" fill="#60a5fa" />
-    <text x="76" y="410"><tspan font-weight="bold" fill="#93c5fd">Identificação pessoal:</tspan> esta carteirinha é individual e intransferível.</text>
-  </g>
+      <circle cx="58" cy="396" r="5" fill="#facc15" />
+      <text x="76" y="402"><tspan font-weight="bold" fill="#facc15">Identificação pessoal:</tspan> esta carteirinha é individual e intransferível.</text>
+    </g>
 
-  <!-- Rodapé do Verso + Logo Sala do Futuro EXCLUSIVO no canto direito -->
-  <g>
-    <path d="M0 456 H856 V520 Q856 540 836 540 H20 Q0 540 0 520 Z" fill="#000000" fill-opacity="0.32" />
-    <text x="48" y="504" fill="#cbd5e1" font-family="Arial, Helvetica, sans-serif" font-size="13.5">Governo do Estado de São Paulo • Secretaria da Educação • SIGE-Tech</text>
-    ${branding.salaFuturoLogoUrl
-      ? `<rect x="742" y="464" width="66" height="66" rx="10" fill="#ffffff" />
-         <image x="746" y="468" width="58" height="58" preserveAspectRatio="xMidYMid meet" href="${branding.salaFuturoLogoUrl}" />`
-      : ''
-    }
+    <!-- Rodapé do Verso + Logo Sala do Futuro EXCLUSIVO no canto direito -->
+    <g>
+      <rect x="0" y="454" width="856" height="3" fill="#facc15" />
+      <rect x="0" y="457" width="856" height="83" fill="#071930" fill-opacity="0.88" />
+      <text x="48" y="494" fill="#fde047" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="bold">Governo do Estado de São Paulo • Secretaria da Educação</text>
+      <text x="48" y="516" fill="#cbd5e1" font-family="Arial, Helvetica, sans-serif" font-size="12.5">Sistema SIGE-Tech • Controle Patrimonial e Identificação Estudantil</text>
+      ${branding.salaFuturoLogoUrl
+        ? `<rect x="740" y="463" width="68" height="68" rx="10" fill="#ffffff" stroke="#facc15" stroke-width="2" />
+           <image x="745" y="468" width="58" height="58" preserveAspectRatio="xMidYMid meet" href="${branding.salaFuturoLogoUrl}" />`
+        : ''
+      }
+    </g>
   </g>
 </svg>`;
   };
@@ -536,9 +476,8 @@
         <div style="font-size:12px;font-weight:800;color:#0f172a;">
           🎓 ${stuName}
         </div>
-        <div class="sige-photo-actions" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <input type="file" accept="image/png,image/jpeg" class="sige-student-photo-file" style="display:none;" onchange="window.handleStudentPhotoNativeInput(event, '${cls.id}', '${student.id}')" />
-          <button type="button" onclick="window.triggerStudentPhotoPicker(this)" title="Inserir ou alterar foto 3x4 (PNG ou JPEG)" style="background:#1e3a8a;color:#ffffff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <button type="button" onclick="window.openStudentPhotoDialog('${cls.id}', '${student.id}')" title="Inserir ou alterar foto 3x4 (PNG ou JPEG)" style="background:#1e3a8a;color:#facc15;border:1px solid #facc15;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">
             📷 ${hasPhoto ? 'Alterar Foto' : 'Inserir Foto 3x4'}
           </button>
           ${hasPhoto ? `<button type="button" onclick="window.removeStudentPhoto('${cls.id}', '${student.id}')" title="Excluir foto do aluno" style="background:#dc2626;color:#ffffff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">🗑️ Excluir Foto</button>` : ''}
@@ -565,6 +504,7 @@
   }
 
   window.renderCardsView = function () {
+    ensureGlobalStudentPhotoInput();
     bindSaveNewSchoolHook();
     window.syncSchoolBrasaoPreview();
     if (typeof window.renderCardLogoManagerUI === 'function') {
@@ -634,11 +574,12 @@
           .toolbar {
             padding: 12px 16px;
             background: #0f172a;
-            color: #ffffff;
+            color: #facc15;
             display: flex;
             justify-content: space-between;
             align-items: center;
             margin-bottom: 14px;
+            border-bottom: 3px solid #facc15;
           }
           @media print {
             .toolbar, .no-print { display: none !important; }
@@ -648,7 +589,7 @@
       <body>
         <div class="toolbar">
           <strong>${escapeHtml(title)}</strong>
-          <button onclick="window.print()" style="padding:8px 18px;background:#3b82f6;color:#ffffff;border:none;border-radius:6px;font-weight:900;cursor:pointer;">🖨️ Imprimir Folha A4</button>
+          <button onclick="window.print()" style="padding:8px 18px;background:#facc15;color:#0f172a;border:none;border-radius:6px;font-weight:900;cursor:pointer;">🖨️ Imprimir Folha A4</button>
         </div>
         ${cardsHtml}
       </body>
@@ -690,11 +631,13 @@
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
+      ensureGlobalStudentPhotoInput();
       bindSaveNewSchoolHook();
       window.syncSchoolBrasaoPreview();
     });
   } else {
     setTimeout(() => {
+      ensureGlobalStudentPhotoInput();
       bindSaveNewSchoolHook();
       window.syncSchoolBrasaoPreview();
     }, 300);
