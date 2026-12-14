@@ -3,7 +3,7 @@
 // ==========================================================================
 
 /**
- * 1. BRASÃO OFICIAL DO ESTADO DE SÃO PAULO (PADRÃO DA ESCOLA E CARTEIRINHAS)
+ * 1. BRASÃO OFICIAL DO ESTADO DE SÃO PAULO (PADRÃO DA ESCOLA)
  */
 window.DEFAULT_SP_CREST_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 300" width="260" height="300">
@@ -26,21 +26,7 @@ window.DEFAULT_SP_CREST_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 `);
 
 /**
- * 2. LOGOTIPO OFICIAL SECRETARIA DA EDUCAÇÃO - GOVERNO DO ESTADO DE SÃO PAULO
- */
-window.DEFAULT_SEDUC_SP_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 84" width="360" height="84">
-  <text x="4" y="34" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="800" fill="#18181b" letter-spacing="0.3">SECRETARIA</text>
-  <text x="4" y="61" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="800" fill="#18181b" letter-spacing="0.3">DA EDUCAÇÃO</text>
-  <polygon points="154,14 176,14 191,42 176,70 154,70 169,42" fill="#dc2626"/>
-  <polygon points="178,14 190,14 205,42 190,70 178,70 193,42" fill="#18181b"/>
-  <text x="216" y="38" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="900" fill="#18181b" letter-spacing="0.5">SÃO PAULO</text>
-  <text x="216" y="60" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#52525b" letter-spacing="0.8">GOVERNO DO ESTADO</text>
-</svg>
-`);
-
-/**
- * 3. LOGOTIPO OFICIAL "SALA DO FUTURO" (EXIBIDO EXCLUSIVAMENTE NO VERSO DA CARTEIRINHA)
+ * 2. LOGOTIPO OFICIAL "SALA DO FUTURO" CODIFICADO EM SVG (EXCLUSIVO DO VERSO / RODAPÉ DIREITO)
  */
 window.DEFAULT_SALA_FUTURO_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
