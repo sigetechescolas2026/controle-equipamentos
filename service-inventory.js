@@ -1,11 +1,12 @@
 // ==========================================================================
-// service-inventory.js — SIGE-Tech v60 (Inventário Geral, Turmas & Alunos)
+// service-inventory.js — SIGE-Tech v68 (Inventário Geral +100 CSV/XLSX,
+//                        Mapeamento Inteligente de Colunas, Turmas & Alunos)
 // ==========================================================================
 
 function normalizeHeaderKey(str) {
   return String(str || '')
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
 }
@@ -13,13 +14,13 @@ function normalizeHeaderKey(str) {
 function normalizeEquipStatus(rawStatus) {
   const key = normalizeHeaderKey(rawStatus);
   if (!key || key === 'todos' || key === 'all') return 'todos';
-  if (['disponivel', 'funcionando', 'ok', 'ativo', 'operacional', 'bom'].includes(key)) return 'disponivel';
-  if (['manutencao', 'emmanutencao', 'defeito', 'quebrado', 'reparo', 'assistencia'].includes(key)) return 'manutencao';
+  if (['disponivel', 'funcionando', 'ok', 'ativo', 'operacional', 'bom', 'emfuncionamento'].includes(key)) return 'disponivel';
+  if (['manutencao', 'emmanutencao', 'defeito', 'quebrado', 'reparo', 'assistencia', 'danificado'].includes(key)) return 'manutencao';
   if (['extraviado', 'perdido', 'roubado', 'furtado', 'desaparecido', 'sumido'].includes(key)) return 'extraviado';
   if (['emuso', 'uso', 'emprestado', 'sala', 'aula'].includes(key)) return 'em_uso';
   if (['posse', 'termodeposse', 'cautela', 'custodia'].includes(key)) return 'posse';
   if (['baixado', 'inativo', 'descartado', 'sucata'].includes(key)) return 'baixado';
-  return key;
+  return 'disponivel';
 }
 
 function formatFullRa(raRaw, digitRaw) {
@@ -43,11 +44,13 @@ function buildStudentInstitutionalEmail(fullRa, explicitEmail) {
 }
 
 function detectCsvDelimiter(text) {
-  const sample = text.split(/\r?\n/).slice(0, 10).join('\n');
+  const sample = text.split(/?
+/).slice(0, 15).join('
+');
   const semi = (sample.match(/;/g) || []).length;
   const comma = (sample.match(/,/g) || []).length;
-  const tab = (sample.match(/\t/g) || []).length;
-  if (tab > semi && tab > comma) return '\t';
+  const tab = (sample.match(/	/g) || []).length;
+  if (tab > semi && tab > comma) return '	';
   return semi >= comma ? ';' : ',';
 }
 
@@ -71,8 +74,10 @@ function parseCsvLines(text, delimiter) {
     } else if (ch === delimiter && !inQuotes) {
       row.push(cur.trim());
       cur = '';
-    } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
-      if (ch === '\r' && next === '\n') i++;
+    } else if ((ch === '
+' || ch === '') && !inQuotes) {
+      if (ch === '' && next === '
+') i++;
       row.push(cur.trim());
       if (row.some(cell => cell !== '')) rows.push(row);
       row = [];
@@ -88,7 +93,7 @@ function parseCsvLines(text, delimiter) {
 
 function decodeBufferSmart(arrayBuffer) {
   const utf8 = new TextDecoder('utf-8').decode(arrayBuffer);
-  if (utf8.includes('\uFFFD')) {
+  if (utf8.includes('�')) {
     return new TextDecoder('windows-1252').decode(arrayBuffer);
   }
   return utf8;
@@ -99,7 +104,7 @@ function readSpreadsheetToMatrix(file, arrayBuffer) {
   const isCsvOrTxt = fileName.endsWith('.csv') || fileName.endsWith('.txt');
 
   if (isCsvOrTxt || typeof XLSX === 'undefined') {
-    const text = decodeBufferSmart(arrayBuffer).replace(/^\uFEFF/, '');
+    const text = decodeBufferSmart(arrayBuffer).replace(/^﻿/, '');
     const delimiter = detectCsvDelimiter(text);
     return parseCsvLines(text, delimiter);
   }
@@ -115,7 +120,8 @@ function matrixToNormalizedObjects(matrix, expectedKeys) {
   let headerRowIdx = -1;
   for (let i = 0; i < Math.min(matrix.length, 15); i++) {
     const normalizedRow = (matrix[i] || []).map(normalizeHeaderKey);
-    if (normalizedRow.some(cell => expectedKeys.includes(cell))) {
+    const matches = normalizedRow.filter(cell => expectedKeys.includes(cell)).length;
+    if (matches >= 2 || (matches === 1 && normalizedRow.length <= 3)) {
       headerRowIdx = i;
       break;
     }
@@ -130,7 +136,11 @@ function matrixToNormalizedObjects(matrix, expectedKeys) {
   for (let r = startRow; r < matrix.length; r++) {
     const cells = matrix[r] || [];
     if (!cells.some(c => String(c || '').trim() !== '')) continue;
-    const obj = { _rawCells: cells.map(c => String(c ?? '').trim()), _headers: headers };
+    const obj = {
+      _rawCells: cells.map(c => String(c ?? '').trim()),
+      _headers: headers,
+      _hasHeader: headerRowIdx >= 0
+    };
     headers.forEach((h, idx) => {
       obj[h] = String(cells[idx] ?? '').trim();
     });
@@ -156,6 +166,152 @@ function ensureInventoryFilterSetup() {
 document.addEventListener('DOMContentLoaded', () => {
   ensureInventoryFilterSetup();
 });
+
+// ==========================================================================
+// CLASSIFICAÇÃO INTELIGENTE DE COLUNAS DE EQUIPAMENTOS (CSV / XLSX)
+// ==========================================================================
+const KNOWN_EQUIP_CATEGORIES = [
+  'chromebook', 'notebook', 'netbook', 'ultrabook', 'laptop',
+  'tablet', 'ipad', 'celular', 'smartphone', 'desktop', 'computador',
+  'pc', 'monitor', 'projetor', 'datashow', 'carrinho', 'roteador', 'impressora'
+];
+
+const KNOWN_EQUIP_BRANDS = [
+  'positivo', 'samsung', 'lenovo', 'dell', 'hp', 'acer', 'asus',
+  'apple', 'xiaomi', 'motorola', 'multilaser', 'lg', 'sony', 'vaio',
+  'compaq', 'cce', 'philco', 'aoc', 'epson', 'benq', 'huawei', 'realme'
+];
+
+const KNOWN_EQUIP_STATUSES = [
+  'disponivel', 'funcionando', 'ok', 'ativo', 'operacional', 'bom', 'emfuncionamento',
+  'manutencao', 'emmanutencao', 'defeito', 'quebrado', 'reparo', 'assistencia', 'danificado',
+  'extraviado', 'perdido', 'roubado', 'furtado', 'desaparecido', 'sumido',
+  'emuso', 'uso', 'emprestado', 'posse', 'termodeposse', 'baixado', 'inativo', 'descartado', 'sucata'
+];
+
+function findFirstMatchingKey(obj, candidates) {
+  const keys = Object.keys(obj);
+  for (const cand of candidates) {
+    if (obj[cand] !== undefined && String(obj[cand]).trim() !== '') {
+      return String(obj[cand]).trim();
+    }
+    const partial = keys.find(k => !k.startsWith('_') && k.includes(cand) && String(obj[k]).trim() !== '');
+    if (partial) return String(obj[partial]).trim();
+  }
+  return '';
+}
+
+function parseEquipmentRowSmart(r, fallbackNum) {
+  const rawCells = (r._rawCells || []).map(c => String(c || '').trim());
+  const nonEmpty = rawCells.filter(Boolean);
+  if (!nonEmpty.length) return null;
+
+  // Ignora linhas repetidas de cabeçalho no meio do arquivo
+  const normCells = nonEmpty.map(normalizeHeaderKey);
+  if (
+    normCells.includes('patrimonio') &&
+    (normCells.includes('categoria') || normCells.includes('tipo') || normCells.includes('serie') || normCells.includes('marca'))
+  ) {
+    return null;
+  }
+
+  // 1. Extração por cabeçalho explícito (quando o CSV/XLSX possui cabeçalho)
+  let numStr = findFirstMatchingKey(r, ['numero', 'num', 'item', 'ordem', 'id', 'qtd']);
+  let category = findFirstMatchingKey(r, ['categoria', 'tipo', 'equipamento', 'aparelho', 'dispositivo', 'descricao']);
+  let brand = findFirstMatchingKey(r, ['marca', 'fabricante']);
+  let model = findFirstMatchingKey(r, ['modelo', 'versao']);
+  let patrimony = findFirstMatchingKey(r, ['patrimonio', 'nopatrimonio', 'numpatrimonio', 'tombamento', 'plaqueta', 'codigo', 'cod', 'qr', 'qrcode']);
+  let serial = findFirstMatchingKey(r, ['numeroserie', 'numserie', 'noserie', 'serie', 'serial', 'sn', 'imei']);
+  let statusRaw = findFirstMatchingKey(r, ['status', 'situacao', 'estado', 'condicao']);
+  let notes = findFirstMatchingKey(r, ['observacao', 'observacoes', 'obs', 'notas', 'local']);
+
+  // Evita que "categoria" tenha recebido por engano um número puro ou código
+  if (category && /^[0-9-]+$/.test(category)) {
+    if (!patrimony) patrimony = category;
+    category = '';
+  }
+
+  // 2. Fallback inteligente por análise semântica das células (quando o CSV não tem cabeçalho ou colunas vieram sem nome)
+  const usedValues = new Set(
+    [numStr, category, brand, model, patrimony, serial, statusRaw, notes]
+      .filter(Boolean)
+      .map(v => v.toLowerCase())
+  );
+
+  const remaining = nonEmpty.filter(val => !usedValues.has(val.toLowerCase()));
+
+  for (let i = 0; i < remaining.length; i++) {
+    const val = remaining[i];
+    const norm = normalizeHeaderKey(val);
+
+    // Detecta número sequencial curto (1 a 999) na primeira coluna
+    if (!numStr && i === 0 && /^\d{1,3}$/.test(val)) {
+      numStr = val;
+      continue;
+    }
+
+    // Detecta Categoria / Tipo de Equipamento
+    if (!category && KNOWN_EQUIP_CATEGORIES.some(cat => norm === cat || norm.includes(cat))) {
+      category = val;
+      continue;
+    }
+
+    // Detecta Marca
+    if (!brand && KNOWN_EQUIP_BRANDS.some(b => norm === b || norm.startsWith(b))) {
+      brand = val;
+      continue;
+    }
+
+    // Detecta Status
+    if (!statusRaw && KNOWN_EQUIP_STATUSES.includes(norm)) {
+      statusRaw = val;
+      continue;
+    }
+
+    // Detecta Patrimônio vs Número de Série (S/N)
+    const isPureDigits = /^\d{4,14}$/.test(val.replace(/[.\-\s]/g, ''));
+    const isAlphaNumCode = /^[A-Za-z0-9\-_/.]{5,30}$/.test(val) && /\d/.test(val);
+
+    if (isPureDigits && !patrimony) {
+      patrimony = val;
+      continue;
+    }
+
+    if (isAlphaNumCode) {
+      if (!serial) {
+        serial = val;
+        continue;
+      } else if (!patrimony) {
+        patrimony = val;
+        continue;
+      }
+    }
+
+    // Se sobrou texto descritivo e ainda não há modelo, preenche modelo
+    if (!model && val.length >= 2 && !KNOWN_EQUIP_STATUSES.includes(norm)) {
+      model = val;
+    }
+  }
+
+  // Limpa placeholders comuns de vazio ("-", "n/a", "sem patrimonio", "s/p", "s/n")
+  const emptyTokens = ['-', '--', 'na', 'n/a', 'sp', 's/p', 'sn', 's/n', 'sempatrimonio', 'semserie', 'nao', 'nenhum'];
+  if (emptyTokens.includes(normalizeHeaderKey(patrimony))) patrimony = '';
+  if (emptyTokens.includes(normalizeHeaderKey(serial))) serial = '';
+
+  const parsedNum = Number(String(numStr || '').replace(/\D/g, ''));
+  const finalNum = parsedNum > 0 ? parsedNum : fallbackNum;
+
+  return {
+    num: finalNum,
+    patrimony,
+    category: category || 'Chromebook',
+    brand,
+    model,
+    serial,
+    status: normalizeEquipStatus(statusRaw || 'disponivel'),
+    notes
+  };
+}
 
 // ==========================================================================
 // INVENTÁRIO DE EQUIPAMENTOS
@@ -189,6 +345,21 @@ window.renderInventoryView = function () {
     );
   }
 
+  // Atualiza contador visual se existir ou cria discretamente
+  let countBanner = document.getElementById('invTotalCountBanner');
+  if (!countBanner && tbody.closest('.card-box')) {
+    countBanner = document.createElement('div');
+    countBanner.id = 'invTotalCountBanner';
+    countBanner.style.cssText = 'font-size:12px;color:#475569;margin-bottom:8px;font-weight:700;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;';
+    tbody.closest('.table-responsive').before(countBanner);
+  }
+  if (countBanner) {
+    countBanner.innerHTML = `
+      <span>Exibindo <strong>${list.length}</strong> de <strong>${s.equipments.length}</strong> equipamento(s) cadastrado(s)</span>
+      ${isAdmin && s.equipments.length > 0 ? `<button type="button" class="btn btn-outline btn-sm" style="color:#dc2626;border-color:#fca5a5;font-size:11px;padding:3px 8px;" onclick="clearAllEquipmentsInventory()">🗑️ Limpar Todo Inventário</button>` : ''}
+    `;
+  }
+
   if (!list.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="muted-hint" style="text-align:center;padding:16px;">Nenhum equipamento encontrado para o filtro selecionado.</td></tr>';
     return;
@@ -208,10 +379,10 @@ window.renderInventoryView = function () {
     return `
     <tr>
       <td><strong>#${String(eq.num || 0).padStart(2, '0')}</strong></td>
-      <td><code>${escapeHtml(eq.patrimony || '-')}</code></td>
+      <td>${eq.patrimony ? `<code>${escapeHtml(eq.patrimony)}</code>` : '<span style="color:#94a3b8;">-</span>'}</td>
       <td>${escapeHtml(eq.category || 'Chromebook')}</td>
       <td>${escapeHtml([eq.brand, eq.model].filter(Boolean).join(' ') || '-')}</td>
-      <td><small>${escapeHtml(eq.serial || '-')}</small></td>
+      <td><small>${eq.serial ? `<code>${escapeHtml(eq.serial)}</code>` : '-'}</small></td>
       <td>
         ${isAdmin ? `
           <select style="min-width:165px;padding:4px 6px;font-size:12px;" onchange="quickChangeEquipmentStatus('${eq.id}', this.value)">
@@ -224,7 +395,7 @@ window.renderInventoryView = function () {
           </select>
         ` : (statusMap[normStatus] || escapeHtml(eq.status))}
       </td>
-      <td>
+      <td style="white-space:nowrap;">
         ${isAdmin ? `
           <button type="button" class="btn btn-secondary btn-sm" onclick="openEquipModal('${eq.id}')">Editar</button>
           <button type="button" class="btn btn-danger btn-sm" onclick="deleteEquipment('${eq.id}')">Excluir</button>
@@ -235,13 +406,24 @@ window.renderInventoryView = function () {
   }).join('');
 };
 
+window.clearAllEquipmentsInventory = function () {
+  const s = getSchool();
+  if (!s || !Array.isArray(s.equipments) || !s.equipments.length) return;
+  if (!confirm(`Tem certeza que deseja excluir TODOS os ${s.equipments.length} equipamentos do inventário desta escola para reimportar a planilha?`)) return;
+  s.equipments = [];
+  if (typeof appendAuditLog === 'function') appendAuditLog('INVENTARIO_LIMPO', 'TODOS', '', s.name, 'Inventário limpo para reimportação');
+  if (typeof saveAppState === 'function') saveAppState();
+  if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
+  if (typeof notify === 'function') notify('Inventário limpo com sucesso!', 'success');
+};
+
 window.quickChangeEquipmentStatus = function (equipId, newStatus) {
   const s = getSchool();
   if (!s) return;
   const eq = (s.equipments || []).find(e => String(e.id) === String(equipId));
   if (!eq) return;
   eq.status = normalizeEquipStatus(newStatus);
-  if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_STATUS', eq.patrimony, '', s.name, `Status alterado para ${eq.status}`);
+  if (typeof appendAuditLog === 'function') appendAuditLog('EQUIPAMENTO_STATUS', eq.patrimony || eq.serial || `#${eq.num}`, '', s.name, `Status alterado para ${eq.status}`);
   if (typeof saveAppState === 'function') saveAppState();
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
   if (typeof notify === 'function') notify(`Status do equipamento #${eq.num} atualizado!`, 'success');
@@ -296,18 +478,25 @@ window.saveEquipment = function () {
   const status = normalizeEquipStatus(document.getElementById('eqStatusInput')?.value || 'disponivel');
   const notes = (document.getElementById('eqNotesInput')?.value || '').trim();
 
-  if (!patrimony) { alert('Informe o número de Patrimônio ou Código QR.'); return; }
+  if (!patrimony && !serial) {
+    alert('Informe pelo menos o Número de Patrimônio ou o Número de Série (S/N).');
+    return;
+  }
 
   if (editId) {
     const eq = s.equipments.find(e => String(e.id) === String(editId));
     if (eq) Object.assign(eq, { num, patrimony, category, brand, model, serial, status, notes });
   } else {
-    if (s.equipments.some(e => String(e.patrimony).toLowerCase() === patrimony.toLowerCase())) {
-      alert('Já existe um equipamento cadastrado com este Patrimônio/QR.');
+    if (patrimony && s.equipments.some(e => String(e.patrimony || '').toLowerCase() === patrimony.toLowerCase())) {
+      alert('Já existe um equipamento cadastrado com este Patrimônio.');
+      return;
+    }
+    if (!patrimony && serial && s.equipments.some(e => String(e.serial || '').toLowerCase() === serial.toLowerCase())) {
+      alert('Já existe um equipamento cadastrado com este Número de Série (S/N).');
       return;
     }
     s.equipments.push({
-      id: 'eq_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      id: 'eq_' + Date.now() + '_' + Math.floor(Math.random() * 99999),
       num, patrimony, category, brand, model, serial, status, notes,
       createdAt: new Date().toISOString()
     });
@@ -324,7 +513,7 @@ window.deleteEquipment = function (equipId) {
   if (!s) return;
   const eq = (s.equipments || []).find(e => String(e.id) === String(equipId));
   if (!eq) return;
-  if (!confirm(`Excluir o equipamento #${eq.num} (${eq.patrimony}) do inventário?`)) return;
+  if (!confirm(`Excluir o equipamento #${eq.num} (${eq.patrimony || eq.serial || eq.category}) do inventário?`)) return;
   s.equipments = s.equipments.filter(e => String(e.id) !== String(equipId));
   if (typeof saveAppState === 'function') saveAppState();
   if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
@@ -339,30 +528,60 @@ window.importEquipmentsSpreadsheet = function (event) {
   reader.onload = function (e) {
     try {
       const matrix = readSpreadsheetToMatrix(file, e.target.result);
-      const equipKeys = ['patrimonio', 'numero', 'num', 'categoria', 'marca', 'modelo', 'serie', 'serial', 'status'];
+      const equipKeys = [
+        'patrimonio', 'nopatrimonio', 'numpatrimonio', 'tombamento', 'plaqueta',
+        'numero', 'num', 'item', 'categoria', 'tipo', 'equipamento',
+        'marca', 'fabricante', 'modelo', 'serie', 'serial', 'numeroserie', 'numserie', 'sn', 'status', 'situacao'
+      ];
       const rows = matrixToNormalizedObjects(matrix, equipKeys);
+
       if (!Array.isArray(s.equipments)) s.equipments = [];
       let added = 0;
+      let updated = 0;
       let nextNum = s.equipments.reduce((m, x) => Math.max(m, Number(x.num) || 0), 0) + 1;
+      const baseTs = Date.now();
 
       rows.forEach((r, idx) => {
-        const raw = (r._rawCells || []).filter(Boolean);
-        if (!raw.length) return;
-        const serialVal = (r.serie || r.serial || r.numeroserie || '').trim();
-        let pat = (r.patrimonio || r.nopatrimonio || r.codigo || r.qr || '').trim() || serialVal || raw[0];
-        if (!pat || s.equipments.some(x => String(x.patrimony).toLowerCase() === pat.toLowerCase())) return;
+        const parsed = parseEquipmentRowSmart(r, nextNum);
+        if (!parsed) return;
 
-        const parsedNum = Number(String(r.numero || r.num || '').replace(/\D/g, ''));
+        // Verifica duplicidade real apenas quando há Patrimônio ou S/N específico preenchido
+        const existingByPat = parsed.patrimony
+          ? s.equipments.find(x => String(x.patrimony || '').toLowerCase() === parsed.patrimony.toLowerCase())
+          : null;
+        const existingBySerial = !existingByPat && parsed.serial
+          ? s.equipments.find(x => String(x.serial || '').toLowerCase() === parsed.serial.toLowerCase())
+          : null;
+
+        const existing = existingByPat || existingBySerial;
+        if (existing) {
+          // Atualiza dados faltantes (ex: preenche S/N, Marca, Modelo ou Categoria)
+          if (parsed.category) existing.category = parsed.category;
+          if (parsed.brand) existing.brand = parsed.brand;
+          if (parsed.model) existing.model = parsed.model;
+          if (parsed.patrimony) existing.patrimony = parsed.patrimony;
+          if (parsed.serial) existing.serial = parsed.serial;
+          if (parsed.notes) existing.notes = parsed.notes;
+          updated++;
+          return;
+        }
+
+        if (parsed.num >= nextNum) {
+          nextNum = parsed.num + 1;
+        } else {
+          parsed.num = nextNum++;
+        }
+
         s.equipments.push({
-          id: 'eq_' + Date.now() + '_' + idx + '_' + added,
-          num: parsedNum > 0 ? parsedNum : nextNum++,
-          patrimony: pat,
-          category: (r.categoria || r.tipo || 'Chromebook').trim(),
-          brand: (r.marca || '').trim(),
-          model: (r.modelo || '').trim(),
-          serial: serialVal,
-          status: normalizeEquipStatus(r.status || 'disponivel'),
-          notes: (r.observacao || r.obs || '').trim(),
+          id: `eq_${baseTs}_${idx}_${added}_${Math.floor(Math.random() * 9999)}`,
+          num: parsed.num,
+          patrimony: parsed.patrimony,
+          category: parsed.category,
+          brand: parsed.brand,
+          model: parsed.model,
+          serial: parsed.serial,
+          status: parsed.status,
+          notes: parsed.notes,
           createdAt: new Date().toISOString()
         });
         added++;
@@ -370,7 +589,10 @@ window.importEquipmentsSpreadsheet = function (event) {
 
       if (typeof saveAppState === 'function') saveAppState();
       if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
-      if (typeof notify === 'function') notify(`${added} equipamento(s) importado(s)!`, 'success');
+
+      const msg = `${added} equipamento(s) importado(s)${updated > 0 ? ` e ${updated} atualizado(s)` : ''}! Total no inventário: ${s.equipments.length}.`;
+      if (typeof notify === 'function') notify(msg, 'success');
+      else alert(msg);
     } catch (err) {
       alert('Erro ao importar equipamentos: ' + err.message);
     } finally {
@@ -602,13 +824,11 @@ window.importStudentsSpreadsheet = function (event) {
           const raIdx = raw.findIndex(cell => cell && cell !== name && /^\d{6,12}(-[0-9xX])?$/.test(cell.trim()));
           if (raIdx >= 0) {
             raBase = raw[raIdx].trim();
-            // Verifica se a célula imediatamente seguinte é o dígito (1 caractere: 0-9 ou X)
             if (!digito && !raBase.includes('-') && raw[raIdx + 1] && /^[0-9xX]$/.test(raw[raIdx + 1].trim())) {
               digito = raw[raIdx + 1].trim();
             }
           }
         } else if (!digito && !raBase.includes('-')) {
-          // Procura coluna adjacente ao RA no array bruto caso o cabeçalho do dígito estivesse vazio
           const raPos = raw.findIndex(c => c.trim() === raBase);
           if (raPos >= 0 && raw[raPos + 1] && /^[0-9xX]$/.test(raw[raPos + 1].trim())) {
             digito = raw[raPos + 1].trim();
@@ -625,7 +845,6 @@ window.importStudentsSpreadsheet = function (event) {
         const fullRa = formatFullRa(raBase, digito) || `S/RA-${callNum}`;
         const finalEmail = buildStudentInstitutionalEmail(fullRa, emailRaw);
 
-        // Se o aluno já existe (mesmo nome ou mesma raiz de RA), atualiza com Dígito e E-mail!
         const raRoot = fullRa.split('-')[0];
         const existing = cls.students.find(st =>
           String(st.name).toLowerCase() === name.toLowerCase() ||
