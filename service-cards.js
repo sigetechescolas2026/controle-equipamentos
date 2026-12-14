@@ -1,9 +1,8 @@
 // ==========================================================================
-// service-cards.js — SIGE-Tech v63 (PNG Base64 Real + Upload Foto Infalível)
+// service-cards.js — SIGE-Tech v64 (Brasão na Instituição + Foto Nativa)
 // ==========================================================================
 
 (function () {
-  // Cache dos PNGs Base64 gerados via Canvas (funciona 100% igual ao upload manual!)
   let cachedDefaultAssets = null;
 
   function generateDefaultPngAssets() {
@@ -15,7 +14,6 @@
     cBrasao.height = 175;
     const ctxB = cBrasao.getContext('2d');
 
-    // Ramos verdes laterais
     ctxB.strokeStyle = '#22c55e';
     ctxB.lineWidth = 7;
     ctxB.lineCap = 'round';
@@ -29,7 +27,6 @@
     ctxB.bezierCurveTo(150, 108, 150, 66, 128, 40);
     ctxB.stroke();
 
-    // Frutos vermelhos do café
     ctxB.fillStyle = '#ef4444';
     [[19, 88], [22, 64], [141, 88], [138, 64]].forEach(([x, y]) => {
       ctxB.beginPath();
@@ -37,7 +34,6 @@
       ctxB.fill();
     });
 
-    // Estrela amarela superior
     ctxB.fillStyle = '#facc15';
     ctxB.beginPath();
     for (let i = 0; i < 5; i++) {
@@ -49,7 +45,6 @@
     ctxB.closePath();
     ctxB.fill();
 
-    // Escudo vermelho com borda branca
     ctxB.fillStyle = '#c81e1e';
     ctxB.strokeStyle = '#ffffff';
     ctxB.lineWidth = 4;
@@ -63,7 +58,6 @@
     ctxB.fill();
     ctxB.stroke();
 
-    // Cruz branca + detalhe dourado
     ctxB.strokeStyle = '#ffffff';
     ctxB.lineWidth = 5;
     ctxB.beginPath();
@@ -78,14 +72,12 @@
     ctxB.lineTo(100, 64);
     ctxB.stroke();
 
-    // Letras S P
     ctxB.fillStyle = '#ffffff';
     ctxB.font = '900 24px Arial, sans-serif';
     ctxB.textAlign = 'center';
     ctxB.fillText('S', 61, 102);
     ctxB.fillText('P', 99, 102);
 
-    // Faixa inferior
     ctxB.fillStyle = '#071930';
     ctxB.strokeStyle = '#facc15';
     ctxB.lineWidth = 2;
@@ -97,7 +89,7 @@
 
     const brasaoPng = cBrasao.toDataURL('image/png');
 
-    // 2. LOGO SEDUC-SP + GOVERNO DE SÃO PAULO (PNG Base64 via Canvas)
+    // 2. LOGO SEDUC-SP + GOVERNO DE SÃO PAULO
     const cSeduc = document.createElement('canvas');
     cSeduc.width = 360;
     cSeduc.height = 64;
@@ -107,7 +99,6 @@
     ctxS.fillText('SECRETARIA', 4, 26);
     ctxS.fillText('DA EDUCAÇÃO', 4, 49);
 
-    // Seta vermelha e branca SP
     ctxS.fillStyle = '#e11d48';
     ctxS.beginPath();
     ctxS.moveTo(146, 10);
@@ -139,7 +130,7 @@
 
     const seducPng = cSeduc.toDataURL('image/png');
 
-    // 3. LOGO SALA DO FUTURO (PNG Base64 via Canvas)
+    // 3. LOGO SALA DO FUTURO
     const cSala = document.createElement('canvas');
     cSala.width = 230;
     cSala.height = 64;
@@ -172,11 +163,7 @@
 
     const salaFuturoPng = cSala.toDataURL('image/png');
 
-    cachedDefaultAssets = {
-      brasaoPng,
-      seducPng,
-      salaFuturoPng
-    };
+    cachedDefaultAssets = { brasaoPng, seducPng, salaFuturoPng };
     return cachedDefaultAssets;
   }
 
@@ -184,48 +171,72 @@
     const defaults = generateDefaultPngAssets();
     const b = school?.branding || {};
     return {
-      brasaoUrl: b.brasaoUrl || defaults.brasaoPng,
+      brasaoUrl: b.brasaoUrl || school?.brasaoUrl || defaults.brasaoPng,
       seducLogoUrl: b.seducLogoUrl || defaults.seducPng,
       salaFuturoLogoUrl: b.salaFuturoLogoUrl || defaults.salaFuturoPng
     };
   }
 
-  // Input global único anexado direto ao document.body para NUNCA falhar em janelas flutuantes
-  let pendingPhotoTarget = null;
-  function getGlobalPhotoFileInput() {
-    let input = document.getElementById('sigeGlobalStudentPhotoInput');
-    if (!input) {
-      input = document.createElement('input');
-      input.type = 'file';
-      input.id = 'sigeGlobalStudentPhotoInput';
-      input.accept = 'image/*';
-      input.style.position = 'fixed';
-      input.style.left = '-9999px';
-      input.style.top = '0';
-      input.style.opacity = '0';
-      document.body.appendChild(input);
-
-      input.addEventListener('change', function (event) {
-        const file = event.target.files && event.target.files[0];
-        if (!file || !pendingPhotoTarget) return;
-        const { classId, studentId } = pendingPhotoTarget;
-        pendingPhotoTarget = null;
-        processStudentPhotoFile(file, classId, studentId);
-      });
+  window.syncSchoolBrasaoPreview = function () {
+    const s = typeof getSchool === 'function' ? getSchool() : null;
+    const preview = document.getElementById('schoolIdentityBrasaoPreview');
+    if (preview && s) {
+      preview.src = getSchoolBranding(s).brasaoUrl;
     }
-    return input;
-  }
-
-  window.triggerStudentPhotoUpload = function (classId, studentId) {
-    pendingPhotoTarget = { classId: String(classId), studentId: String(studentId) };
-    const input = getGlobalPhotoFileInput();
-    input.value = '';
-    input.click();
   };
 
-  function processStudentPhotoFile(file, classId, studentId) {
+  let pendingModalSchoolBrasao = null;
+  window.handleModalSchoolBrasaoSelect = function (event) {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function (e) {
+      pendingModalSchoolBrasao = e.target.result;
+      const statusEl = document.getElementById('newSchoolBrasaoStatus');
+      if (statusEl) statusEl.textContent = '✅ Brasão anexado!';
+
+      const editId = document.getElementById('editSchoolIdInput')?.value;
+      if (editId && typeof appState !== 'undefined' && Array.isArray(appState.schools)) {
+        const targetSchool = appState.schools.find(sc => String(sc.id) === String(editId));
+        if (targetSchool) {
+          if (!targetSchool.branding) targetSchool.branding = {};
+          targetSchool.branding.brasaoUrl = pendingModalSchoolBrasao;
+          if (typeof saveAppState === 'function') saveAppState();
+          window.syncSchoolBrasaoPreview();
+          window.renderCardsView();
+        }
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const origSaveNewSchool = window.saveNewSchool;
+  if (typeof origSaveNewSchool === 'function') {
+    window.saveNewSchool = function () {
+      const prevCount = (typeof appState !== 'undefined' && Array.isArray(appState.schools)) ? appState.schools.length : 0;
+      const res = origSaveNewSchool.apply(this, arguments);
+      if (pendingModalSchoolBrasao && typeof appState !== 'undefined' && Array.isArray(appState.schools)) {
+        const editId = document.getElementById('editSchoolIdInput')?.value;
+        const target = editId
+          ? appState.schools.find(sc => String(sc.id) === String(editId))
+          : (appState.schools.length > prevCount ? appState.schools[appState.schools.length - 1] : null);
+        if (target) {
+          if (!target.branding) target.branding = {};
+          target.branding.brasaoUrl = pendingModalSchoolBrasao;
+          if (typeof saveAppState === 'function') saveAppState();
+        }
+        pendingModalSchoolBrasao = null;
+      }
+      window.syncSchoolBrasaoPreview();
+      return res;
+    };
+  }
+
+  // Processa foto selecionada pelo <label><input type="file"> nativo do aluno
+  window.handleStudentPhotoNativeInput = function (event, classId, studentId) {
+    const file = event?.target?.files?.[0];
     const s = typeof getSchool === 'function' ? getSchool() : null;
-    if (!s) return;
+    if (!file || !s) return;
 
     const cls = (s.classes || []).find(c => String(c.id) === String(classId));
     const stu = (cls?.students || []).find(st => String(st.id) === String(studentId));
@@ -245,12 +256,12 @@
         stu.photoUrl = canvas.toDataURL('image/jpeg', 0.85);
         if (typeof saveAppState === 'function') saveAppState();
         window.renderCardsView();
-        if (typeof notify === 'function') notify(`Foto de ${stu.name} salva na carteirinha!`, 'success');
+        if (typeof notify === 'function') notify(`Foto de ${stu.name} inserida com sucesso!`, 'success');
       };
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
-  }
+  };
 
   window.removeStudentPhoto = function (classId, studentId) {
     const s = typeof getSchool === 'function' ? getSchool() : null;
@@ -317,8 +328,9 @@
       if (!s.branding) s.branding = {};
       s.branding[fieldKey] = e.target.result;
       if (typeof saveAppState === 'function') saveAppState();
+      window.syncSchoolBrasaoPreview();
       window.renderCardsView();
-      if (typeof notify === 'function') notify('Imagem aplicada nas carteirinhas!', 'success');
+      if (typeof notify === 'function') notify('Imagem atualizada com sucesso!', 'success');
     };
     reader.readAsDataURL(file);
   };
@@ -328,6 +340,7 @@
     if (!s || !s.branding) return;
     delete s.branding[fieldKey];
     if (typeof saveAppState === 'function') saveAppState();
+    window.syncSchoolBrasaoPreview();
     window.renderCardsView();
     if (typeof notify === 'function') notify('Imagem removida. Padrão oficial restaurado.', 'info');
   };
@@ -337,6 +350,7 @@
     if (!s) return;
     s.branding = {};
     if (typeof saveAppState === 'function') saveAppState();
+    window.syncSchoolBrasaoPreview();
     window.renderCardsView();
     if (typeof notify === 'function') notify('Brasão e logotipos restaurados para o padrão oficial.', 'info');
   };
@@ -363,18 +377,27 @@
          </div>`;
 
     const screenButtonsHtml = isPrintMode ? '' : `
-      <div class="no-print" style="display:flex;gap:4px;flex-shrink:0;">
-        <button type="button" onclick="triggerStudentPhotoUpload('${cls.id}', '${student.id}')" style="background:rgba(255,255,255,0.16);color:#ffffff;border:1px solid rgba(255,255,255,0.32);border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:700;cursor:pointer;">📷 Foto</button>
+      <div class="no-print" style="display:flex;gap:4px;flex-shrink:0;align-items:center;">
+        <label style="position:relative;overflow:hidden;display:inline-flex;align-items:center;background:rgba(255,255,255,0.18);color:#ffffff;border:1px solid rgba(255,255,255,0.35);border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:700;cursor:pointer;margin:0;">
+          📷 Foto
+          <input type="file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;" onchange="handleStudentPhotoNativeInput(event, '${cls.id}', '${student.id}')" />
+        </label>
         ${student?.photoUrl ? `<button type="button" onclick="removeStudentPhoto('${cls.id}', '${student.id}')" title="Remover foto" style="background:#dc2626;color:#ffffff;border:none;border-radius:4px;padding:2.5px 6px;font-size:6.5pt;font-weight:800;cursor:pointer;">🗑️ Remover</button>` : ''}
         <button type="button" onclick="printSingleStudentCard('${cls.id}', '${student.id}')" style="background:#16a34a;color:#ffffff;border:none;border-radius:4px;padding:2.5px 7px;font-size:6.5pt;font-weight:800;cursor:pointer;">🖨️ Unitário</button>
       </div>
     `;
 
-    const photoOverlayActionHtml = isPrintMode ? '' : `
-      <div class="no-print" onclick="triggerStudentPhotoUpload('${cls.id}', '${student.id}')" style="position:absolute;bottom:0;left:0;right:0;background:rgba(7,25,48,0.88);color:#ffffff;font-size:5.4pt;font-weight:800;text-align:center;padding:2px 0;cursor:pointer;border-top:1px solid rgba(255,255,255,0.22);">
-        🖼️ Alterar
-      </div>
-    `;
+    const photoBoxHtml = isPrintMode
+      ? `<div style="position:relative;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;">
+           ${photoHtml}
+         </div>`
+      : `<label title="Clique para inserir ou alterar foto" style="position:relative;display:block;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;cursor:pointer;margin:0;">
+           ${photoHtml}
+           <div class="no-print" style="position:absolute;bottom:0;left:0;right:0;background:rgba(7,25,48,0.88);color:#ffffff;font-size:5.4pt;font-weight:800;text-align:center;padding:2px 0;border-top:1px solid rgba(255,255,255,0.22);">
+             🖼️ Alterar
+           </div>
+           <input type="file" accept="image/*" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;" onchange="handleStudentPhotoNativeInput(event, '${cls.id}', '${student.id}')" />
+         </label>`;
 
     return `
       <div class="cr80-pair-wrapper" style="margin-bottom:18px;page-break-inside:avoid;">
@@ -395,10 +418,10 @@
           <!-- FRENTE CR-80 (85.6mm x 54mm) -->
           <div class="cr80-card cr80-front" style="width:85.6mm;height:54mm;border-radius:3.5mm;overflow:hidden;background:linear-gradient(180deg,#0c4a8e 0%,#0b3b70 100%);display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 4px 12px rgba(7,25,48,0.28);font-family:Arial,Helvetica,sans-serif;border:1px solid #071930;">
             
-            <!-- Topo Azul Marinho Escuro + Brasão SP PNG -->
+            <!-- Topo Azul Marinho Escuro + Brasão da Escola / SP -->
             <div style="background:#071930;padding:1.8mm 2.6mm;display:flex;align-items:center;justify-content:space-between;gap:2mm;border-bottom:1.6px solid #facc15;">
               <div style="display:flex;align-items:center;gap:2mm;min-width:0;flex:1;">
-                <img src="${branding.brasaoUrl}" alt="Brasão SP" style="width:8.5mm;height:9.2mm;object-fit:contain;flex-shrink:0;display:block;" />
+                <img src="${branding.brasaoUrl}" alt="Brasão" style="width:8.5mm;height:9.2mm;object-fit:contain;flex-shrink:0;display:block;" />
                 <div style="min-width:0;flex:1;">
                   <div style="font-size:6.8pt;font-weight:900;color:#facc15;line-height:1.12;text-transform:uppercase;">${schoolName}</div>
                   <div style="font-size:5.3pt;font-weight:700;color:#e2e8f0;line-height:1.15;margin-top:0.4mm;">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${schoolCie} • ${currentYear}</div>
@@ -411,10 +434,7 @@
             <div style="padding:1.8mm 2.6mm;display:flex;align-items:center;justify-content:space-between;gap:2.2mm;flex:1;">
               
               <!-- Quadro Foto do Aluno -->
-              <div style="position:relative;width:16.5mm;height:21.5mm;border:1.3px solid rgba(255,255,255,0.55);border-radius:2mm;background:#08274d;overflow:hidden;flex-shrink:0;cursor:pointer;" ${isPrintMode ? '' : `onclick="triggerStudentPhotoUpload('${cls.id}', '${student.id}')"`}>
-                ${photoHtml}
-                ${photoOverlayActionHtml}
-              </div>
+              ${photoBoxHtml}
 
               <!-- Dados do Estudante -->
               <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:0.7mm;">
@@ -485,6 +505,7 @@
   }
 
   window.renderCardsView = function () {
+    window.syncSchoolBrasaoPreview();
     const s = typeof getSchool === 'function' ? getSchool() : null;
     const sel = document.getElementById('cardsClassSelect');
     const container = document.getElementById('cardsPreviewContainer');
@@ -601,4 +622,10 @@
       students.map(st => buildSingleCardHtml(st, cls, s, true)).join('')
     );
   };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => window.syncSchoolBrasaoPreview());
+  } else {
+    setTimeout(() => window.syncSchoolBrasaoPreview(), 300);
+  }
 })();
