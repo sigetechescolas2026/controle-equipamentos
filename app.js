@@ -3,7 +3,7 @@
 // ==========================================================================
 
 /**
- * 1. BRASÃO OFICIAL DO ESTADO DE SÃO PAULO (PADRÃO DA ESCOLA)
+ * 1. BRASÃO OFICIAL DO ESTADO DE SÃO PAULO (PADRÃO DA ESCOLA E CARTEIRINHAS)
  */
 window.DEFAULT_SP_CREST_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 300" width="260" height="300">
@@ -26,17 +26,28 @@ window.DEFAULT_SP_CREST_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 `);
 
 /**
- * 2. LOGOTIPO OFICIAL "SALA DO FUTURO" CODIFICADO EM SVG (PADRÃO DAS CARTEIRINHAS)
+ * 2. LOGOTIPO OFICIAL SECRETARIA DA EDUCAÇÃO - GOVERNO DO ESTADO DE SÃO PAULO
+ */
+window.DEFAULT_SEDUC_SP_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 84" width="360" height="84">
+  <text x="4" y="34" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="800" fill="#18181b" letter-spacing="0.3">SECRETARIA</text>
+  <text x="4" y="61" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="800" fill="#18181b" letter-spacing="0.3">DA EDUCAÇÃO</text>
+  <polygon points="154,14 176,14 191,42 176,70 154,70 169,42" fill="#dc2626"/>
+  <polygon points="178,14 190,14 205,42 190,70 178,70 193,42" fill="#18181b"/>
+  <text x="216" y="38" font-family="Arial, Helvetica, sans-serif" font-size="24" font-weight="900" fill="#18181b" letter-spacing="0.5">SÃO PAULO</text>
+  <text x="216" y="60" font-family="Arial, Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#52525b" letter-spacing="0.8">GOVERNO DO ESTADO</text>
+</svg>
+`);
+
+/**
+ * 3. LOGOTIPO OFICIAL "SALA DO FUTURO" (EXIBIDO EXCLUSIVAMENTE NO VERSO DA CARTEIRINHA)
  */
 window.DEFAULT_SALA_FUTURO_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
-  <!-- Figura Esquerda (Menino em Vermelho) -->
   <path d="M98,16 C112,16 122,26 122,40 C122,54 111,64 98,64 C85,64 76,53 76,40 C76,34 78,28 73,21 C71,18 75,15 81,18 C87,20 92,16 98,16 Z" fill="#e11d1d"/>
   <path d="M44,88 C62,88 76,84 89,75 C106,63 128,44 155,14 C157,12 158,15 156,22 C148,48 134,76 116,95 L114,136 L126,170 C127,174 121,176 118,172 L99,144 L83,174 C80,178 74,175 75,170 L83,131 L81,100 C66,101 51,97 42,91 C40,89 41,88 44,88 Z" fill="#e11d1d"/>
-  <!-- Figura Direita (Menina em Vermelho) -->
   <path d="M214,24 C228,24 238,35 238,50 C238,58 235,64 231,67 L234,73 L197,71 C195,64 195,55 196,46 C197,33 204,24 214,24 Z" fill="#e11d1d"/>
   <path d="M166,15 C182,36 196,55 207,69 L228,72 C242,84 257,90 274,90 C277,90 277,92 274,94 C262,99 249,101 236,99 L246,138 L228,139 L236,166 C237,171 231,173 228,168 L214,141 L199,170 C196,174 190,172 191,167 L199,138 L186,136 L195,97 C182,77 171,50 164,21 C163,16 164,13 166,15 Z" fill="#e11d1d"/>
-  <!-- Tipografia SALA DO FUTURO -->
   <text x="160" y="232" font-family="'Arial Rounded MT Bold', 'Trebuchet MS', Arial, sans-serif" font-size="48" font-weight="900" fill="#09090b" letter-spacing="2" text-anchor="middle">SALA DO</text>
   <text x="160" y="290" font-family="'Arial Rounded MT Bold', 'Trebuchet MS', Arial, sans-serif" font-size="52" font-weight="900" fill="#09090b" letter-spacing="2.5" text-anchor="middle">FUTURO</text>
 </svg>
@@ -180,7 +191,7 @@ window.restoreDefaultSchoolCrest = function () {
 };
 
 // ==========================================================================
-// GERENCIAMENTO DO LOGO "SALA DO FUTURO" NAS CARTEIRINHAS (INCLUSÃO / EXCLUSÃO)
+// GERENCIAMENTO DO LOGO "SALA DO FUTURO" (VERSO / RODAPÉ DIREITO)
 // ==========================================================================
 window.getStudentCardLogoDataUrl = function (school) {
   const sc = school || (typeof window.getSchool === 'function' ? window.getSchool() : null);
@@ -211,10 +222,10 @@ window.renderCardLogoManagerUI = function () {
     }
 
     const statusText = isHidden
-      ? 'Logo Excluído / Oculto nas Carteirinhas'
+      ? 'Logo Excluído / Oculto no Verso'
       : hasCustom
-        ? 'Logo Personalizado Ativo'
-        : 'Logo Padrão: Sala do Futuro';
+        ? 'Logo Personalizado Ativo (Verso)'
+        : 'Logo Padrão: Sala do Futuro (Verso)';
 
     const statusStyle = isHidden
       ? 'background:#fee2e2;color:#991b1b;'
@@ -226,17 +237,17 @@ window.renderCardLogoManagerUI = function () {
       <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <div style="width:54px;height:54px;border-radius:8px;border:1px solid #e2e8f0;background:#ffffff;display:flex;align-items:center;justify-content:center;padding:4px;flex-shrink:0;">
           ${currentSrc
-            ? `<img src="${currentSrc}" alt="Logo Carteirinha" style="max-width:100%;max-height:100%;object-fit:contain;">`
+            ? `<img src="${currentSrc}" alt="Logo Verso Carteirinha" style="max-width:100%;max-height:100%;object-fit:contain;">`
             : `<span style="font-size:10px;color:#94a3b8;text-align:center;line-height:1.1;">Sem<br>Logo</span>`
           }
         </div>
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:13px;color:#0f172a;">Logotipo das Carteirinhas (Sala do Futuro)</strong>
+            <strong style="font-size:13px;color:#0f172a;">Logotipo do Verso da Carteirinha (Sala do Futuro)</strong>
             <span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;${statusStyle}">${statusText}</span>
           </div>
           <p style="margin:2px 0 0 0;font-size:11.5px;color:#64748b;">
-            Exibido nas carteirinhas digitais e na impressão A4. Você pode substituir por outro logo ou excluir quando necessário.
+            Exibido exclusivamente no verso da carteirinha (rodapé direito). Você pode substituir por outro logo ou excluir quando necessário.
           </p>
         </div>
       </div>
@@ -278,7 +289,7 @@ window.handleCardLogoUpload = async function (event) {
     if (typeof window.saveAppState === 'function') window.saveAppState();
     window.renderCardLogoManagerUI();
     if (typeof window.renderCardsView === 'function') window.renderCardsView();
-    if (typeof window.notify === 'function') window.notify('Logotipo das carteirinhas atualizado!', 'success');
+    if (typeof window.notify === 'function') window.notify('Logotipo do verso das carteirinhas atualizado!', 'success');
   } catch (err) {
     alert('Erro ao carregar logotipo: ' + err.message);
   } finally {
@@ -293,7 +304,7 @@ window.removeStudentCardLogo = function () {
   if (typeof window.saveAppState === 'function') window.saveAppState();
   window.renderCardLogoManagerUI();
   if (typeof window.renderCardsView === 'function') window.renderCardsView();
-  if (typeof window.notify === 'function') window.notify('Logotipo removido das carteirinhas.', 'info');
+  if (typeof window.notify === 'function') window.notify('Logotipo removido do verso das carteirinhas.', 'info');
 };
 
 window.restoreDefaultCardLogo = function () {
@@ -305,7 +316,7 @@ window.restoreDefaultCardLogo = function () {
   if (typeof window.saveAppState === 'function') window.saveAppState();
   window.renderCardLogoManagerUI();
   if (typeof window.renderCardsView === 'function') window.renderCardsView();
-  if (typeof window.notify === 'function') window.notify('Logotipo "Sala do Futuro" restaurado nas carteirinhas!', 'success');
+  if (typeof window.notify === 'function') window.notify('Logotipo "Sala do Futuro" restaurado no verso das carteirinhas!', 'success');
 };
 
 // ==========================================================================
