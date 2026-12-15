@@ -233,3 +233,21 @@ window.manualFullSync = async function () {
     window.notify('Falha na sincronização: ' + e.message, 'error');
   }
 };
+
+window.sbAuthRequest = async function (endpoint, method = 'GET', body = null, userToken = null) {
+  if (!window.hasSupabase()) throw new Error('Supabase não configurado.');
+  const baseUrl = String(window.appState.supabase.url).replace(/\/+$/, '');
+  const anonKey = window.appState.supabase.anonKey;
+  const res = await fetch(`${baseUrl}/auth/v1/${endpoint}`, {
+    method,
+    headers: {
+      'apikey': anonKey,
+      'Authorization': `Bearer ${userToken || anonKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.msg || data.error_description || `HTTP ${res.status}`);
+  return data;
+};
