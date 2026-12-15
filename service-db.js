@@ -1,12 +1,12 @@
 // ==========================================================================
-// service-db.js — SIGE-Tech v53 (Estado Global, Persistência Local & Supabase)
+// service-db.js — SIGE-Tech v70 (Estado Global, Persistência Local & Supabase)
 // ==========================================================================
 
 window.STORAGE_KEY_SIGE = 'sigetech_state_v53';
 
 function getDefaultAppState() {
   return {
-    version: 'v53',
+    version: 'v70',
     activeSchoolId: null,
     currentSession: null,
     currentUser: null,
@@ -25,7 +25,7 @@ function getDefaultAppState() {
 function loadInitialAppState() {
   const base = getDefaultAppState();
   try {
-    const keysToTry = [window.STORAGE_KEY_SIGE, 'sigetech_state_v52', 'sigetech_state_v51', 'sige_tech_state'];
+    const keysToTry = [window.STORAGE_KEY_SIGE, 'sigetech_state_v70', 'sigetech_state_70', 'sige_tech_state'];
     for (const k of keysToTry) {
       const raw = localStorage.getItem(k);
       if (raw) {
