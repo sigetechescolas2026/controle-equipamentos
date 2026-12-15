@@ -198,3 +198,16 @@ body.sige-mode-floating #view-home {
     transform: none;
   }
 }
+.view-section.sige-floating-win {
+  padding-bottom: 64px !important;
+  max-height: calc(100vh - 155px) !important;
+}
+
+@media print {
+  .sige-floating-dock,
+  .sige-win-titlebar,
+  .topbar,
+  .sidebar {
+    display: none !important;
+  }
+}
