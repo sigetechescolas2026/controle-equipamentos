@@ -2,7 +2,7 @@
 // service-db.js — SIGE-Tech v70 (Estado Global, Persistência Local & Supabase)
 // ==========================================================================
 
-window.STORAGE_KEY_SIGE = 'sigetech_state_v53';
+window.STORAGE_KEY_SIGE = 'sigetech_state_v70';
 
 function getDefaultAppState() {
   return {
@@ -25,13 +25,21 @@ function getDefaultAppState() {
 function loadInitialAppState() {
   const base = getDefaultAppState();
   try {
-    const keysToTry = [window.STORAGE_KEY_SIGE, 'sigetech_state_v70', 'sigetech_state_70', 'sige_tech_state'];
+    const keysToTry = [
+      window.STORAGE_KEY_SIGE,
+      'sigetech_state_70',
+      'sigetech_state_v53',
+      'sigetech_state_v52',
+      'sigetech_state_v51',
+      'sige_tech_state'
+    ];
     for (const k of keysToTry) {
       const raw = localStorage.getItem(k);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           return Object.assign(base, parsed, {
+            version: 'v70',
             superAdmin: Object.assign(base.superAdmin, parsed.superAdmin || {}),
             supabase: Object.assign(base.supabase, parsed.supabase || {}),
             schools: Array.isArray(parsed.schools) ? parsed.schools : []
