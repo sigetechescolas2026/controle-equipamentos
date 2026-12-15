@@ -39,7 +39,7 @@
 
   <script src="./service-db.js"></script>
   <script>
-    loadState();
+   window.appState = window.appState || loadInitialAppState();
     const form = document.getElementById('form-nova-senha');
     const btn = document.getElementById('btn-salvar');
     const msg = document.getElementById('mensagem');
