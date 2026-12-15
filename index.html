@@ -800,15 +800,32 @@
     </div>
   </div>
 
-  <!-- SCRIPTS DO SISTEMA EM ORDEM DE DEPENDÊNCIA -->
-  <script src="./state.js?v=68"></script>
-  <script src="./auth.js?v=68"></script>
-  <script src="./window-manager.js?v=68"></script>
- <!-- SCRIPTS EXISTENTES E NÚCLEO AUTOSSUFICIENTE -->
-  <script src="./app.js?v=69"></script>
-  <script src="./service-cards.js?v=69"></script>
-  <script src="./sige-core-sync.js?v=69"></script>
-</body>
-</html>
+ <!-- ====================================================================== -->
+  <!-- CAMADA 1: NÚCLEO DE DADOS & AUTENTICAÇÃO (MINISSERVIÇOS BASE)          -->
+  <!-- ====================================================================== -->
+  <script src="./service-db.js?v=70"></script>
+  <script src="./service-auth.js?v=70"></script>
+
+  <!-- ====================================================================== -->
+  <!-- CAMADA 2: GERENCIADOR DE JANELAS FLUTUANTES & MODO CLÁSSICO            -->
+  <!-- ====================================================================== -->
+  <script src="./floating-windows.js?v=70"></script>
+
+  <!-- ====================================================================== -->
+  <!-- CAMADA 3: MINISSERVIÇOS DE DOMÍNIO                                     -->
+  <!-- ====================================================================== -->
+  <script src="./service-inventory.js?v=70"></script>
+  <script src="./service-loans.js?v=70"></script>
+  <script src="./service-custody.js?v=70"></script>
+  <script src="./service-bookings.js?v=70"></script>
+  <script src="./service-cards.js?v=70"></script>
+  <script src="./service-labels.js?v=70"></script>
+  <script src="./service-reports.js?v=70"></script>
+
+  <!-- ====================================================================== -->
+  <!-- CAMADA 4: ORQUESTRADOR & PONTE DE COMPATIBILIDADE (NF + GARANTIA)      -->
+  <!-- ====================================================================== -->
+  <script src="./app.js?v=70"></script>
+  <script src="./sige-core-sync.js?v=70"></script>
 </body>
 </html>
