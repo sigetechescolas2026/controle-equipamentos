@@ -506,7 +506,7 @@
             </div>
 
             <p id="inventoryCountLabel" class="muted-hint sige-equip-count" style="margin-bottom:10px;">
-              Exibindo 0 equipamentos cadastrados
+              Exibindo 0 de 0 equipamento(s) cadastrado(s)
             </p>
 
             <div class="table-responsive">
@@ -635,7 +635,35 @@
             </form>
           </div>
 
-          <div id="classesContainer"></div>
+          <div class="card-box" style="margin-bottom:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+              <div class="form-group" style="margin-bottom:0;min-width:260px;flex:1;">
+                <label for="studentsClassSelect">Turma Ativa</label>
+                <select id="studentsClassSelect" style="margin-top:4px;">
+                  <option value="">Selecione uma turma...</option>
+                </select>
+              </div>
+            </div>
+            <div id="classesCardsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:8px;"></div>
+          </div>
+
+          <div class="card-box">
+            <h3 style="font-size:15px;margin-bottom:10px;">📋 Estudantes Matriculados na Turma</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width:65px;">Nº</th>
+                    <th>Nome Completo</th>
+                    <th style="width:155px;">RA</th>
+                    <th>E-mail Institucional</th>
+                    <th style="width:165px;">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="studentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
         <!-- ================================================================
@@ -662,8 +690,36 @@
              ================================================================ -->
         <section id="view-labels" class="view-section hidden">
           <div class="section-header">
-            <h2>🏷️ Etiquetas de Identificação &amp; QR Code</h2>
-            <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">🖨️ Imprimir Etiquetas</button>
+            <h2>🏷️ Etiquetas Patrimoniais &amp; QR Code (PIMACO / Térmica)</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="printLabelsSheet()">🖨️ Imprimir Etiquetas (Folha Limpa)</button>
+            </div>
+          </div>
+
+          <div class="card-box" style="margin-bottom:16px;">
+            <div class="form-row" style="align-items:flex-end;">
+              <div class="form-group" style="min-width:290px;">
+                <label for="labelFormatSelect">Padrão de Etiqueta / Impressora</label>
+                <select id="labelFormatSelect" onchange="renderLabelsView()">
+                  <option value="pimaco_21" selected>📄 Folha A4 — PIMACO 21 por folha (3×7 • 63,5 × 38,1 mm) [Principal]</option>
+                  <option value="pimaco_30">📄 Folha A4 — PIMACO 30 por folha (3×10 • 66,7 × 25,4 mm)</option>
+                  <option value="pimaco_14">📄 Folha A4 — PIMACO 14 por folha (2×7 • 99,1 × 38,1 mm)</option>
+                  <option value="thermal_50x30">🧾 Impressora Térmica — Rolo 50 × 30 mm (1 coluna)</option>
+                  <option value="thermal_80x40">🧾 Impressora Térmica — Rolo 80 × 40 mm (1 coluna)</option>
+                </select>
+              </div>
+              <div class="form-group" style="min-width:220px;">
+                <label for="labelFilterInput">Filtrar Equipamentos</label>
+                <input type="search" id="labelFilterInput" oninput="renderLabelsView()" placeholder="Nº, Patrimônio, Marca ou Série..." />
+              </div>
+              <div class="form-group" style="max-width:170px;">
+                <label for="labelSkipSlotsInput">Pular Etiquetas (A4)</label>
+                <input type="number" id="labelSkipSlotsInput" min="0" max="29" value="0" oninput="renderLabelsView()" title="Pula posições já usadas na folha PIMACO" />
+              </div>
+            </div>
+            <p id="labelFormatInfoHint" class="muted-hint" style="margin-top:4px;">
+              Padrão principal: <strong>PIMACO A4 — 21 etiquetas por folha (3 colunas × 7 linhas • 63,5 mm × 38,1 mm)</strong>, compatível com Pimaco 6180 / A4255 / A4355.
+            </p>
           </div>
 
           <div id="qrLabelsPreviewGrid" class="labels-preview-grid"></div>
@@ -711,7 +767,7 @@
             </p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
               <button type="button" class="btn btn-success" onclick="exportFullReportExcel()">📊 Baixar Relatório Completo (.xlsx)</button>
-              <button type="button" class="btn btn-secondary" onclick="window.print()">🖨️ Imprimir Tela / Salvar PDF</button>
+              <button type="button" class="btn btn-secondary" onclick="printCleanManagementReport()">🖨️ Gerar Relatório PDF / Impressão Limpa</button>
             </div>
           </div>
         </section>
