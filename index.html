@@ -991,6 +991,48 @@
     </div>
   </div>
 
+
+  <!-- ======================================================================
+       3B. MODAL DE PRIMEIRO ACESSO / AUTOCADASTRO (firstAccessModal)
+       ====================================================================== -->
+  <div id="firstAccessModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 style="font-size:17px;color:#06223b;margin-bottom:8px;">🆕 Primeiro Acesso / Autocadastro</h3>
+      <p class="muted-hint" style="margin-bottom:14px;">
+        Preencha os dados abaixo para solicitar ou ativar o seu acesso institucional.
+      </p>
+      <form id="firstAccessForm" onsubmit="if(typeof handleFirstAccessSubmit==='function'){handleFirstAccessSubmit(event);}else if(typeof handleRegisterSubmit==='function'){handleRegisterSubmit(event);}">
+        <div class="form-group">
+          <label for="firstAccessNameInput">Nome Completo</label>
+          <input type="text" id="firstAccessNameInput" required placeholder="Ex: Prof. Carlos Alberto" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="firstAccessEmailInput">E-mail Institucional</label>
+            <input type="email" id="firstAccessEmailInput" required placeholder="nome@educacao.sp.gov.br" />
+          </div>
+          <div class="form-group">
+            <label for="firstAccessRoleSelect">Função / Cargo</label>
+            <select id="firstAccessRoleSelect">
+              <option value="professor">Professor(a)</option>
+              <option value="proatec">PROATEC / Apoio Tec.</option>
+              <option value="coordenador">Coordenador(a)</option>
+              <option value="gestor">Diretor(a) / Vice</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="firstAccessPassInput">Criar Senha</label>
+          <input type="password" id="firstAccessPassInput" required minlength="4" placeholder="Mínimo 4 caracteres" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="document.getElementById('firstAccessModal').classList.add('hidden')">Cancelar</button>
+          <button type="submit" class="btn btn-success">✅ Concluir Primeiro Acesso</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ======================================================================
        4. CONTAINER DE NOTIFICAÇÕES (TOASTS) & ÁREA DE IMPRESSÃO
        ====================================================================== -->
