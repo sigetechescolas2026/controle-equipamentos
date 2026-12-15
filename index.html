@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SIGE-Tech v56 — Sistema Integrado de Gestão Escolar &amp; Tecnológica</title>
 
+  <!-- Favicon embutido (elimina erro 404 de favicon.ico) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306223b'/%3E%3Cpath d='M18 22H46V27H34.5V46H29.5V27H18V22Z' fill='%23facc15'/%3E%3Ccircle cx='46' cy='42' r='5' fill='%2338bdf8'/%3E%3C/svg%3E" />
+
   <!-- Estilos Principais e Janelas Flutuantes -->
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="floating-windows.css" />
@@ -14,13 +17,37 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 
-  <!-- Limpeza Preventiva de Service Workers Antigos -->
+  <!-- Limpeza Preventiva de Service Workers Antigos & Ponte de Navegação -->
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function (regs) {
         regs.forEach(function (r) { r.unregister(); });
       });
     }
+
+    // Garante que navigateTo exista mesmo antes de app.js terminar de carregar
+    window.navigateTo = function (viewId) {
+      if (typeof window.showView === 'function') {
+        window.showView(viewId);
+        return;
+      }
+      if (typeof window.openModuleWindow === 'function' && viewId !== 'home') {
+        window.openModuleWindow(viewId);
+        return;
+      }
+      document.querySelectorAll('.view-section').forEach(function (sec) {
+        sec.classList.add('hidden');
+        sec.classList.remove('active');
+      });
+      var target = document.getElementById('view-' + viewId);
+      if (target) {
+        target.classList.remove('hidden');
+        target.classList.add('active');
+      }
+      document.querySelectorAll('.nav-item').forEach(function (btn) {
+        btn.classList.toggle('active', btn.getAttribute('data-view') === viewId);
+      });
+    };
   </script>
 </head>
 <body>
