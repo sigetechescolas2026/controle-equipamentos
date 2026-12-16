@@ -341,6 +341,21 @@
                 </div>
               </div>
 
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="roomIncidentTypeSelect">Condição na Devolução / Ocorrência</label>
+                  <select id="roomIncidentTypeSelect">
+                    <option value="normal">✅ Normal (Sem dano / Retirada comum)</option>
+                    <option value="defeito">🔧 Parou de funcionar (Defeito técnico — Imobilizar)</option>
+                    <option value="dano_aluno">⚠️ Dano provocado por aluno (Imobilizar nos danificados)</option>
+                  </select>
+                </div>
+                <div class="form-group" style="flex:2;">
+                  <label for="roomObservationInput">Observação / Descrição da Ocorrência ou Dano</label>
+                  <input type="text" id="roomObservationInput" placeholder="Opcional em uso normal; descreva o defeito ou dano ao registrar ocorrência..." />
+                </div>
+              </div>
+
               <div class="form-row" style="align-items:flex-end;">
                 <div class="form-group">
                   <label for="roomEquipCodeInput">Patrimônio ou Nº do Equipamento (Bipe para Retirar ou Devolver)</label>
@@ -353,7 +368,7 @@
             </form>
           </div>
 
-          <div class="card-box">
+          <div class="card-box" style="margin-bottom:16px;">
             <h3 style="font-size:15px;margin-bottom:10px;">📋 Equipamentos Atualmente em Uso nas Salas</h3>
             <div class="table-responsive">
               <table class="data-table">
@@ -364,11 +379,45 @@
                     <th>Turma</th>
                     <th>Aula</th>
                     <th>Professor</th>
-                    <th>Ação</th>
+                    <th>Ações</th>
                   </tr>
                 </thead>
                 <tbody id="roomLoansTableBody"></tbody>
               </table>
+            </div>
+          </div>
+
+          <!-- Painel Verde: Enviar Relatório da Turma para Controle da Gestão -->
+          <div class="card-box" style="background:#f0fdf4;border:1px solid #86efac;">
+            <h3 style="font-size:15px;margin-bottom:8px;color:#166534;">📤 Enviar Relatório da Turma para Controle da Gestão</h3>
+            <p class="muted-hint" style="margin-bottom:12px;color:#15803d;">
+              Gera o resumo completo do dia (alunos, equipamentos, números de série, devoluções e ocorrências/danos imobilizados) pronto para enviar à direção ou coordenação.
+            </p>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="reportClassSelect">Turma do Relatório</label>
+                <select id="reportClassSelect" onchange="updateClassReportPreviewHint()">
+                  <option value="">Todas as turmas do dia...</option>
+                </select>
+              </div>
+              <div class="form-group" style="max-width:190px;">
+                <label for="reportDateInput">Data das Aulas</label>
+                <input type="date" id="reportDateInput" onchange="updateClassReportPreviewHint()" />
+              </div>
+              <div class="form-group">
+                <label for="reportWhatsappInput">WhatsApp da Gestão (DDD + Número)</label>
+                <input type="text" id="reportWhatsappInput" placeholder="Ex: 11999998888 (opcional)" />
+              </div>
+              <div class="form-group">
+                <label for="reportEmailInput">E-mail da Gestão / Coordenação</label>
+                <input type="email" id="reportEmailInput" placeholder="gestao@educacao.sp.gov.br" />
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-success" onclick="sendClassReportWhatsApp()">📱 Enviar WhatsApp</button>
+              <button type="button" class="btn btn-primary" onclick="sendClassReportEmail()">✉️ Enviar E-mail</button>
+              <button type="button" class="btn btn-secondary" onclick="copyClassReportText()">📋 Copiar Texto</button>
+              <span id="classReportSummaryHint" class="muted-hint" style="color:#166534;"></span>
             </div>
           </div>
         </section>
@@ -392,7 +441,7 @@
                     <th>Turma</th>
                     <th>Professor</th>
                     <th>Horário / Data</th>
-                    <th>Ação</th>
+                    <th>Ações</th>
                   </tr>
                 </thead>
                 <tbody id="activePosseTableBody"></tbody>
@@ -903,8 +952,36 @@
   </div>
 
   <!-- ======================================================================
-       3. MODAIS ALINHADOS COM SERVICE-AUTH, INVENTORY E CUSTODY
+       3. MODAIS ALINHADOS COM SERVICE-AUTH, INVENTORY, LOANS E CUSTODY
        ====================================================================== -->
+
+  <!-- Modal: Registrar Ocorrência / Dano em Sala (id="loanIncidentModal") -->
+  <div id="loanIncidentModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width:520px;">
+      <h3 style="font-size:17px;color:#b91c1c;margin-bottom:8px;">⚠️ Registrar Ocorrência / Dano em Sala</h3>
+      <input type="hidden" id="incidentLoanIdInput" />
+      <div id="incidentLoanInfoBox" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#7f1d1d;"></div>
+      <div class="form-group">
+        <label for="incidentModalTypeSelect">Tipo de Ocorrência</label>
+        <select id="incidentModalTypeSelect">
+          <option value="dano_aluno">⚠️ Dano provocado por aluno (Imobilizar nos danificados)</option>
+          <option value="defeito">🔧 Parou de funcionar (Defeito técnico — Imobilizar para conserto)</option>
+          <option value="normal">✅ Normal (Sem dano — Devolução comum)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="incidentModalNotesInput">Descrição Detalhada da Ocorrência / Dano</label>
+        <textarea id="incidentModalNotesInput" rows="3" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-family:inherit;font-size:13.5px;" placeholder="Descreva o ocorrido (ex: tela quebrada, tecla arrancada, parou de ligar durante a aula)..."></textarea>
+      </div>
+      <p class="muted-hint" style="margin-bottom:12px;">
+        Ao confirmar <strong>Defeito técnico</strong> ou <strong>Dano provocado por aluno</strong>, o equipamento será automaticamente imobilizado (status <code>manutencao</code>), impedindo novos empréstimos até liberação da gestão.
+      </p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('loanIncidentModal')">Cancelar</button>
+        <button type="button" class="btn btn-danger" onclick="confirmLoanIncidentReturn()">⚠️ Confirmar e Registrar</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal: Primeiro Acesso / Definição de Senha Forte (id="firstAccessModal") -->
   <div id="firstAccessModal" class="modal-backdrop hidden">
