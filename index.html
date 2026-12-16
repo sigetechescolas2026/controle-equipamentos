@@ -1335,6 +1335,363 @@
   <script src="app.js"></script>
   <script src="floating-windows.js"></script>
   <script src="sige-core-sync.js"></script>
+  <!-- ======================================================================
+     7. OVERRIDE DEFINITIVO: EXCLUIR TURMAS, AGENDAMENTOS 7 AULAS E CARTEIRINHAS
+     ====================================================================== -->
+<script>
+  (function () {
+    // ------------------------------------------------------------------
+    // A. ABA TURMAS: Botão Excluir Turma + Remoção de horários
+    // ------------------------------------------------------------------
+    function deleteActiveClass() {
+      var select = document.getElementById('studentsClassSelect');
+      if (!select || !select.value) {
+        alert('Selecione uma turma para excluir.');
+        return;
+      }
+      var classId = select.value;
+      var className = select.options[select.selectedIndex].textContent.trim();
+
+      if (!confirm('Tem certeza que deseja EXCLUIR a turma "' + className + '" e todos os seus alunos?')) {
+        return;
+      }
+
+      // Remove de todas as chaves possíveis do localStorage do SIGE-Tech
+      Object.keys(localStorage).forEach(function (key) {
+        if (key.toLowerCase().includes('class') || key.toLowerCase().includes('turma') || key.toLowerCase().includes('sige')) {
+          try {
+            var data = JSON.parse(localStorage.getItem(key));
+            if (Array.isArray(data)) {
+              var filtered = data.filter(function (item) {
+                return String(item.id) !== String(classId) && String(item.name || item.turma) !== className;
+              });
+              if (filtered.length !== data.length) {
+                localStorage.setItem(key, JSON.stringify(filtered));
+              }
+            } else if (data && typeof data === 'object' && Array.isArray(data.classes)) {
+              data.classes = data.classes.filter(function (c) {
+                return String(c.id) !== String(classId) && String(c.name) !== className;
+              });
+              localStorage.setItem(key, JSON.stringify(data));
+            }
+          } catch (e) {}
+        }
+      });
+
+      select.remove(select.selectedIndex);
+      select.value = '';
+      if (typeof window.renderClassesView === 'function') window.renderClassesView();
+      if (typeof window.renderStudentsTable === 'function') window.renderStudentsTable();
+      alert('Turma "' + className + '" excluída com sucesso.');
+    }
+
+    function ensureDeleteClassButton() {
+      var select = document.getElementById('studentsClassSelect');
+      if (!select || document.getElementById('btnForceDeleteClass')) return;
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'btnForceDeleteClass';
+      btn.className = 'btn btn-danger btn-sm';
+      btn.style.marginTop = '8px';
+      btn.innerHTML = '🗑️ Excluir Turma Selecionada';
+      btn.onclick = deleteActiveClass;
+
+      select.parentNode.appendChild(btn);
+    }
+
+    // ------------------------------------------------------------------
+    // B. ABA AGENDAMENTOS: 7 Aulas selecionáveis simultaneamente sem horário
+    // ------------------------------------------------------------------
+    function upgradeBookingLessons() {
+      var oldSelect = document.getElementById('bookingSlotSelect');
+      if (!oldSelect || oldSelect.dataset.upgraded === 'true') return;
+
+      var wrapper = document.createElement('div');
+      wrapper.id = 'bookingSlotSelect';
+      wrapper.dataset.upgraded = 'true';
+      wrapper.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;';
+
+      [1, 2, 3, 4, 5, 6, 7].forEach(function (n) {
+        var label = document.createElement('label');
+        label.style.cssText = 'display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;';
+        label.innerHTML = '<input type="checkbox" name="bookingLessons" value="' + n + 'ª Aula" ' + (n === 1 ? 'checked' : '') + '> ' + n + 'ª Aula';
+        wrapper.appendChild(label);
+      });
+
+      Object.defineProperty(wrapper, 'value', {
+        get: function () {
+          var checked = Array.from(wrapper.querySelectorAll('input[name="bookingLessons"]:checked')).map(function (c) { return c.value; });
+          return checked.length ? checked.join(', ') : '1ª Aula';
+        },
+        set: function (val) {
+          var list = String(val || '').split(',').map(function (s) { return s.trim(); });
+          wrapper.querySelectorAll('input[name="bookingLessons"]').forEach(function (c) {
+            c.checked = list.includes(c.value);
+          });
+        }
+      });
+
+      oldSelect.parentNode.replaceChild(wrapper, oldSelect);
+    }
+
+    // ------------------------------------------------------------------
+    // C. ABA CARTEIRINHAS: Azul-marinho/Dourado + Brasão SP + Foto 3x4 + Imprimir Individual
+    // ------------------------------------------------------------------
+    function getStudentsForSelectedCardClass() {
+      var select = document.getElementById('cardsClassSelect');
+      var classId = select ? select.value : '';
+      var allStudents = [];
+
+      Object.keys(localStorage).forEach(function (key) {
+        try {
+          var parsed = JSON.parse(localStorage.getItem(key));
+          if (Array.isArray(parsed)) {
+            parsed.forEach(function (item) {
+              if (item && Array.isArray(item.students)) {
+                if (!classId || String(item.id) === String(classId) || String(item.name) === String(classId)) {
+                  item.students.forEach(function (st) {
+                    allStudents.push(Object.assign({ className: item.name || item.turma || '' }, st));
+                  });
+                }
+              } else if (item && (item.ra || item.RA) && (item.name || item.nome)) {
+                if (!classId || String(item.classId) === String(classId) || String(item.turma) === String(classId)) {
+                  allStudents.push(item);
+                }
+              }
+            });
+          } else if (parsed && Array.isArray(parsed.classes)) {
+            parsed.classes.forEach(function (cls) {
+              if ((!classId || String(cls.id) === String(classId)) && Array.isArray(cls.students)) {
+                cls.students.forEach(function (st) {
+                  allStudents.push(Object.assign({ className: cls.name || '' }, st));
+                });
+              }
+            });
+          }
+        } catch (e) {}
+      });
+
+      return allStudents;
+    }
+
+    function buildNavyGoldCardHTML(st) {
+      var name = st.name || st.nome || 'ESTUDANTE';
+      var ra = st.ra || st.RA || '---';
+      var turma = st.className || st.turma || '---';
+      var photo = st.photo || st.foto || '';
+      var qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=' + encodeURIComponent('https://saladofuturo.educacao.sp.gov.br/?ra=' + ra) + '&color=06223b&bgcolor=facc15';
+
+      // Brasão de SP em SVG embutido para nunca quebrar imagem
+      var brasaoSvg = '<svg viewBox="0 0 64 64" style="width:34px;height:34px;flex-shrink:0;"><path d="M12 8h40v24c0 14-20 24-20 24S12 46 12 32V8z" fill="#1e293b" stroke="#facc15" stroke-width="3"/><path d="M16 16h32M16 24h32M16 32h32" stroke="#f8fafc" stroke-width="3"/><circle cx="32" cy="24" r="7" fill="#dc2626" stroke="#facc15" stroke-width="2"/></svg>';
+
+      return '' +
+        '<div class="sige-cr80-pair" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">' +
+          '<!-- FRENTE -->' +
+          '<div style="background:linear-gradient(135deg,#06223b 0%,#0f3460 100%);color:#facc15;border:2px solid #facc15;border-radius:10px;width:330px;height:208px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,sans-serif;page-break-inside:avoid;">' +
+            '<div style="display:flex;align-items:center;gap:8px;border-bottom:1px solid rgba(250,204,21,0.4);padding-bottom:6px;">' +
+              brasaoSvg +
+              '<div>' +
+                '<div style="font-size:8.5px;letter-spacing:0.8px;color:#fef08a;text-transform:uppercase;">Governo do Estado de São Paulo</div>' +
+                '<div style="font-size:10.5px;font-weight:700;">IDENTIFICAÇÃO ESTUDANTIL</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:10px;align-items:center;">' +
+              '<div style="width:68px;height:90px;border:1.5px solid #facc15;border-radius:4px;overflow:hidden;background:#0a192f;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
+                (photo ? '<img src="' + photo + '" style="width:100%;height:100%;object-fit:cover;">' : '<span style="font-size:10px;color:#fef08a;">3x4</span>') +
+              '</div>' +
+              '<div style="font-size:11px;line-height:1.4;overflow:hidden;">' +
+                '<div style="font-size:8.5px;color:#fef08a;">ESTUDANTE</div>' +
+                '<div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;">' + name + '</div>' +
+                '<div><span style="font-size:9px;color:#fef08a;">RA:</span> <strong>' + ra + '</strong></div>' +
+                '<div><span style="font-size:9px;color:#fef08a;">TURMA:</span> <strong>' + turma + '</strong></div>' +
+                '<div><span style="font-size:9px;color:#fef08a;">VALIDADE:</span> <strong>2026</strong></div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="font-size:8px;text-align:right;color:#fef08a;">Secretaria da Educação • SP</div>' +
+          '</div>' +
+          '<!-- VERSO -->' +
+          '<div style="background:#06223b;color:#facc15;border:2px solid #facc15;border-radius:10px;width:330px;height:208px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,sans-serif;page-break-inside:avoid;">' +
+            '<div style="text-align:center;border-bottom:1px solid rgba(250,204,21,0.4);padding-bottom:5px;font-size:11px;font-weight:700;letter-spacing:0.8px;">' +
+              'SALA DO FUTURO • ACESSO DIGITAL' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+              '<div style="font-size:9.5px;color:#fef08a;line-height:1.35;">' +
+                '<p style="margin:0 0 6px 0;">Aponte a câmera para o QR Code para acessar o portal <strong>Sala do Futuro</strong>, tarefas, frequência e boletim.</p>' +
+                '<p style="margin:0;font-size:8.5px;color:#facc15;">Documento de uso escolar pessoal.</p>' +
+              '</div>' +
+              '<div style="background:#facc15;padding:4px;border-radius:6px;flex-shrink:0;">' +
+                '<img src="' + qrUrl + '" style="width:80px;height:80px;display:block;">' +
+              '</div>' +
+            '</div>' +
+            '<div style="border-top:1px dashed rgba(250,204,21,0.5);padding-top:5px;text-align:center;font-size:8.5px;color:#fef08a;">' +
+              'Direção / Coordenação da Unidade Escolar' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    function saveStudentPhotoInStorage(studentRa, dataUrl) {
+      Object.keys(localStorage).forEach(function (key) {
+        try {
+          var parsed = JSON.parse(localStorage.getItem(key));
+          var changed = false;
+          if (Array.isArray(parsed)) {
+            parsed.forEach(function (item) {
+              if (item && Array.isArray(item.students)) {
+                item.students.forEach(function (st) {
+                  if (String(st.ra || st.RA) === String(studentRa)) {
+                    if (dataUrl) { st.photo = dataUrl; st.foto = dataUrl; }
+                    else { delete st.photo; delete st.foto; }
+                    changed = true;
+                  }
+                });
+              } else if (item && String(item.ra || item.RA) === String(studentRa)) {
+                if (dataUrl) { item.photo = dataUrl; item.foto = dataUrl; }
+                else { delete item.photo; delete item.foto; }
+                changed = true;
+              }
+            });
+          } else if (parsed && Array.isArray(parsed.classes)) {
+            parsed.classes.forEach(function (cls) {
+              if (Array.isArray(cls.students)) {
+                cls.students.forEach(function (st) {
+                  if (String(st.ra || st.RA) === String(studentRa)) {
+                    if (dataUrl) { st.photo = dataUrl; st.foto = dataUrl; }
+                    else { delete st.photo; delete st.foto; }
+                    changed = true;
+                  }
+                });
+              }
+            });
+          }
+          if (changed) localStorage.setItem(key, JSON.stringify(parsed));
+        } catch (e) {}
+      });
+    }
+
+    window.openSigePhotoModal = function (ra, name) {
+      var old = document.getElementById('sigeFloatingPhotoModal');
+      if (old) old.remove();
+
+      var students = getStudentsForSelectedCardClass();
+      var st = students.find(function (s) { return String(s.ra || s.RA) === String(ra); }) || {};
+      var currentPhoto = st.photo || st.foto || '';
+
+      var modal = document.createElement('div');
+      modal.id = 'sigeFloatingPhotoModal';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:99999;';
+      modal.innerHTML =
+        '<div style="background:#06223b;color:#facc15;border:2px solid #facc15;border-radius:12px;padding:20px;width:330px;max-width:92%;box-shadow:0 12px 30px rgba(0,0,0,0.5);">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
+            '<strong style="font-size:15px;">📷 Foto 3x4 — ' + name + '</strong>' +
+            '<button type="button" id="closeSigePhotoBtn" style="background:none;border:none;color:#facc15;font-size:18px;cursor:pointer;">✖</button>' +
+          '</div>' +
+          '<div style="width:120px;height:160px;margin:0 auto 14px;border:2px dashed #facc15;border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#0a192f;">' +
+            '<img id="sigePhotoPreviewImg" src="' + currentPhoto + '" style="width:100%;height:100%;object-fit:cover;' + (currentPhoto ? '' : 'display:none;') + '">' +
+            '<span id="sigePhotoEmptyTxt" style="font-size:12px;color:#fef08a;' + (currentPhoto ? 'display:none;' : '') + '">Sem foto 3x4</span>' +
+          '</div>' +
+          '<input type="file" id="sigePhotoFilePicker" accept="image/*" style="display:none;">' +
+          '<div style="display:flex;gap:8px;justify-content:center;">' +
+            '<button type="button" id="btnAddSigePhoto" style="background:#facc15;color:#06223b;font-weight:700;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;">➕ Adicionar / Alterar</button>' +
+            '<button type="button" id="btnDelSigePhoto" style="background:#dc2626;color:#fff;font-weight:600;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;">🗑️ Excluir Foto</button>' +
+          '</div>' +
+        '</div>';
+
+      document.body.appendChild(modal);
+
+      var picker = modal.querySelector('#sigePhotoFilePicker');
+      modal.querySelector('#closeSigePhotoBtn').onclick = function () { modal.remove(); };
+      modal.querySelector('#btnAddSigePhoto').onclick = function () { picker.click(); };
+      picker.onchange = function (e) {
+        var file = e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          saveStudentPhotoInStorage(ra, ev.target.result);
+          modal.remove();
+          renderForceCards();
+        };
+        reader.readAsDataURL(file);
+      };
+      modal.querySelector('#btnDelSigePhoto').onclick = function () {
+        saveStudentPhotoInStorage(ra, null);
+        modal.remove();
+        renderForceCards();
+      };
+    };
+
+    window.printIndividualStudentCard = function (ra) {
+      var students = getStudentsForSelectedCardClass();
+      var st = students.find(function (s) { return String(s.ra || s.RA) === String(ra); });
+      if (!st) return alert('Aluno não encontrado.');
+
+      var win = window.open('', '_blank', 'width=820,height=600');
+      win.document.write(
+        '<!DOCTYPE html><html><head><title>Carteirinha - ' + (st.name || st.nome) + '</title>' +
+        '<style>@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:12mm;}}body{display:flex;justify-content:center;padding-top:20px;}</style>' +
+        '</head><body>' + buildNavyGoldCardHTML(st) +
+        '<script>window.onload=function(){setTimeout(function(){window.print();window.close();},350);};<\/script></body></html>'
+      );
+      win.document.close();
+    };
+
+    function renderForceCards() {
+      var container = document.getElementById('cardsPreviewContainer');
+      if (!container) return;
+
+      var students = getStudentsForSelectedCardClass();
+      if (!students.length) {
+        container.innerHTML = '<p class="muted-hint">Selecione uma turma com alunos cadastrados para visualizar as carteirinhas.</p>';
+        return;
+      }
+
+      container.innerHTML = students.map(function (st) {
+        var ra = st.ra || st.RA || '';
+        var name = (st.name || st.nome || 'Estudante').replace(/'/g, "\\'");
+        return '' +
+          '<div class="card-box" style="margin-bottom:16px;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
+            buildNavyGoldCardHTML(st) +
+            '<div style="display:flex;gap:10px;justify-content:center;margin-top:4px;">' +
+              '<button type="button" class="btn btn-secondary btn-sm" onclick="openSigePhotoModal(\'' + ra + '\', \'' + name + '\')">📷 Adicionar / Excluir Foto 3x4</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" onclick="printIndividualStudentCard(\'' + ra + '\')">🖨️ Imprimir Individual</button>' +
+            '</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    // Sobrescreve renderCardsView globalmente para impedir o layout antigo
+    window.renderCardsView = renderForceCards;
+
+    // ------------------------------------------------------------------
+    // INICIALIZAÇÃO E OBSERVADOR CONTÍNUO
+    // ------------------------------------------------------------------
+    function applyAllPatches() {
+      ensureDeleteClassButton();
+      upgradeBookingLessons();
+
+      // Remove horários de todas as opções de turmas/aulas na tela
+      var timeRegex = /\s*\(?\d{1,2}:\d{2}\s*(?:[-–aà]|às)\s*\d{1,2}:\d{2}\)?/gi;
+      document.querySelectorAll('#view-loans select option, #view-classes select option, #view-bookings select option').forEach(function (opt) {
+        if (timeRegex.test(opt.textContent)) {
+          opt.textContent = opt.textContent.replace(timeRegex, '').trim();
+        }
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', function () {
+      applyAllPatches();
+      var cardsSelect = document.getElementById('cardsClassSelect');
+      if (cardsSelect) {
+        cardsSelect.addEventListener('change', renderForceCards);
+      }
+      var observer = new MutationObserver(function () {
+        applyAllPatches();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+  })();
+</script>
 
   <!-- ======================================================================
        6. SINCRONIZAÇÃO DE AULAS SEM HORÁRIOS E TURMAS SEM DUPLICIDADE
