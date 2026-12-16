@@ -1,9 +1,47 @@
 // ==========================================================================
-// service-custody.js — SIGE-Tech v67 (Termo de Posse: Tipo, SN, Patrimônio,
-//                      Pré-visualização em Modal e Impressão Definitiva)
+// service-custody.js — SIGE-Tech v68 (Termo de Posse: Status Unificado,
+//                      Janelas Flutuantes, Filtros, Pré-visualização e Impressão)
 // ==========================================================================
 
 (function () {
+  function getActiveEl(id) {
+    const all = document.querySelectorAll('#' + id);
+    if (!all.length) return null;
+    for (let i = all.length - 1; i >= 0; i--) {
+      if (all[i].offsetParent !== null) return all[i];
+    }
+    return all[all.length - 1];
+  }
+
+  function getAllEls(id) {
+    return Array.from(document.querySelectorAll('#' + id));
+  }
+
+  function getSchoolEquipments(school) {
+    if (!school) return [];
+    if (Array.isArray(school.equipments) && school.equipments.length) return school.equipments;
+    if (Array.isArray(school.inventory) && school.inventory.length) return school.inventory;
+    if (!Array.isArray(school.equipments)) school.equipments = [];
+    return school.equipments;
+  }
+
+  function isEquipAvailableForCustody(status) {
+    const st = String(status || 'disponivel')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+    return ['', 'disponivel', 'funcionando', 'ok', 'ativo', 'operacional', 'bom'].includes(st);
+  }
+
+  function normalizeCustodyFilter(val) {
+    const v = String(val || 'all').toLowerCase().trim();
+    if (v === 'all' || v === 'todos') return 'all';
+    if (v === 'active' || v === 'ativo') return 'ativo';
+    if (v === 'returned' || v === 'devolvido') return 'devolvido';
+    return 'all';
+  }
+
   function getFullEquipIdentification(eq, custodyRecord) {
     if (!eq && !custodyRecord) {
       return {
@@ -16,13 +54,14 @@
       };
     }
 
-    const num = eq?.num != null ? `#${String(eq.num).padStart(2, '0')}` : (custodyRecord?.equipNum != null ? `#${String(custodyRecord.equipNum).padStart(2, '0')}` : '');
+    const numVal = eq?.num ?? eq?.number ?? custodyRecord?.equipNum;
+    const num = numVal != null && numVal !== '' ? `#${String(numVal).padStart(2, '0')}` : '';
     const category = String(eq?.category || custodyRecord?.equipCategory || 'Equipamento').trim();
     const brand = String(eq?.brand || custodyRecord?.equipBrand || '').trim();
     const model = String(eq?.model || custodyRecord?.equipModel || '').trim();
     const brandModel = [brand, model].filter(Boolean).join(' ');
     const patrimony = String(eq?.patrimony || eq?.patrimonio || custodyRecord?.patrimony || '').trim();
-    const serial = String(eq?.serial || eq?.serie || custodyRecord?.serial || '').trim();
+    const serial = String(eq?.serial || eq?.serie || eq?.serialNumber || eq?.sn || custodyRecord?.serial || '').trim();
 
     const parts = [];
     if (num) parts.push(num);
@@ -60,7 +99,6 @@
     const statusText = custody?.status === 'ativo' ? 'SOB POSSE ATIVA' : 'DEVOLVIDO / ENCERRADO';
     const currentYear = new Date().getFullYear();
 
-    // Brasão da escola (usa o mesmo brasão salvo em school.branding ou padrão oficial)
     const brasaoUrl = school?.branding?.brasaoUrl || school?.brasaoUrl || '';
     const brasaoImgHtml = brasaoUrl
       ? `<img src="${brasaoUrl}" alt="Brasão" style="width:54px;height:58px;object-fit:contain;flex-shrink:0;" />`
@@ -68,8 +106,6 @@
 
     return `
       <div id="printableCustodyTermSheet" style="background:#ffffff;color:#0f172a;font-family:Arial,Helvetica,sans-serif;padding:24px 28px;border:1px solid #cbd5e1;border-radius:8px;max-width:780px;margin:0 auto;line-height:1.45;">
-        
-        <!-- Cabeçalho Institucional -->
         <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:2px solid #092544;padding-bottom:12px;margin-bottom:16px;">
           <div style="display:flex;align-items:center;gap:12px;">
             ${brasaoImgHtml}
@@ -91,13 +127,11 @@
           </div>
         </div>
 
-        <!-- Título -->
         <div style="text-align:center;margin-bottom:16px;">
           <h2 style="margin:0;font-size:16px;font-weight:900;color:#092544;letter-spacing:0.4px;text-transform:uppercase;">TERMO DE POSSE, GUARDA E RESPONSABILIDADE DE EQUIPAMENTO</h2>
           <div style="font-size:11px;color:#64748b;margin-top:2px;">Registro Nº ${escapeHtml(String(custody?.id || '-'))}</div>
         </div>
 
-        <!-- Quadro 1: Identificação do Servidor Responsável -->
         <div style="margin-bottom:14px;">
           <div style="background:#092544;color:#ffffff;font-size:11px;font-weight:800;padding:5px 10px;border-radius:4px 4px 0 0;text-transform:uppercase;">1. Identificação do Servidor / Responsável</div>
           <table style="width:100%;border-collapse:collapse;font-size:12px;">
@@ -112,7 +146,6 @@
           </table>
         </div>
 
-        <!-- Quadro 2: Especificação Completa do Equipamento -->
         <div style="margin-bottom:14px;">
           <div style="background:#092544;color:#ffffff;font-size:11px;font-weight:800;padding:5px 10px;border-radius:4px 4px 0 0;text-transform:uppercase;">2. Especificação do Equipamento Cedido</div>
           <table style="width:100%;border-collapse:collapse;font-size:12px;">
@@ -136,7 +169,6 @@
           </table>
         </div>
 
-        <!-- Quadro 3: Cláusulas de Guarda e Responsabilidade -->
         <div style="margin-bottom:18px;border:1px solid #cbd5e1;border-radius:4px;padding:10px 12px;background:#f8fafc;font-size:11.5px;color:#1e293b;">
           <strong style="display:block;color:#092544;margin-bottom:6px;text-transform:uppercase;">3. Declaração e Compromisso de Guarda</strong>
           <p style="margin:0 0 6px 0;">Declaro ter recebido da Unidade Escolar acima identificada o equipamento descrito no item 2, em perfeito estado de funcionamento e conservação, assumindo total responsabilidade pela sua guarda, zelo e utilização exclusivamente para fins pedagógicos e administrativos institucionais.</p>
@@ -144,7 +176,6 @@
           <p style="margin:0;">O equipamento deverá ser restituído à Unidade Escolar quando solicitado pela Direção, ao término do vínculo funcional ou ao final do ano letivo, nas mesmas condições em que foi entregue.</p>
         </div>
 
-        <!-- Data e Assinaturas -->
         <div style="text-align:right;font-size:12px;margin-bottom:32px;color:#334155;">
           ${schoolCity}, ${startDate}.
         </div>
@@ -159,7 +190,6 @@
             <div style="color:#64748b;font-size:10.5px;">${schoolName}</div>
           </div>
         </div>
-
       </div>
     `;
   }
@@ -185,19 +215,6 @@
       </div>
     `;
     document.body.appendChild(modal);
-
-    document.getElementById('btnCloseCustodyPreview').addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      modal.classList.add('hidden');
-    });
-
-    document.getElementById('btnPrintCustodyPreview').addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      window.printCurrentCustodyPreview();
-    });
-
     return modal;
   }
 
@@ -207,18 +224,12 @@
   window.printCurrentCustodyPreview = function () {
     if (!activePreviewHtml) return;
 
-    // Cria iframe oculto dedicado à impressão (funciona mesmo quando pop-ups estão bloqueados)
     let printFrame = document.getElementById('sigeCustodyPrintFrame');
     if (printFrame) printFrame.remove();
 
     printFrame = document.createElement('iframe');
     printFrame.id = 'sigeCustodyPrintFrame';
-    printFrame.style.position = 'fixed';
-    printFrame.style.right = '0';
-    printFrame.style.bottom = '0';
-    printFrame.style.width = '0';
-    printFrame.style.height = '0';
-    printFrame.style.border = '0';
+    printFrame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
     document.body.appendChild(printFrame);
 
     const doc = printFrame.contentWindow.document;
@@ -231,24 +242,11 @@
         <title>${escapeHtml(activePreviewTitle)}</title>
         <style>
           @page { size: A4 portrait; margin: 12mm; }
-          body {
-            margin: 0;
-            padding: 0;
-            background: #ffffff;
-            font-family: Arial, Helvetica, sans-serif;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          #printableCustodyTermSheet {
-            border: none !important;
-            max-width: 100% !important;
-            padding: 0 !important;
-          }
+          body { margin: 0; padding: 0; background: #ffffff; font-family: Arial, Helvetica, sans-serif; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          #printableCustodyTermSheet { border: none !important; max-width: 100% !important; padding: 0 !important; }
         </style>
       </head>
-      <body>
-        ${activePreviewHtml}
-      </body>
+      <body>${activePreviewHtml}</body>
       </html>
     `);
     doc.close();
@@ -258,7 +256,6 @@
         printFrame.contentWindow.focus();
         printFrame.contentWindow.print();
       } catch (err) {
-        // Fallback para nova aba caso o navegador restrinja print via iframe
         const win = window.open('', '_blank', 'width=900,height=780');
         if (win) {
           win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escapeHtml(activePreviewTitle)}</title></head><body onload="window.print()">${activePreviewHtml}</body></html>`);
@@ -279,14 +276,16 @@
       return;
     }
 
-    const eq = (s.equipments || []).find(e => String(e.id) === String(custody.equipId)) || null;
+    const equips = getSchoolEquipments(s);
+    const eq = equips.find(e => String(e.id) === String(custody.equipId)) || null;
     activePreviewHtml = buildTermDocumentHtml(custody, eq, s);
     activePreviewTitle = `Termo de Posse - ${custody.responsibleName || 'Servidor'}`;
 
     const modal = ensureCustodyPreviewModal();
     const body = document.getElementById('custodyPreviewModalBody');
     if (body) body.innerHTML = activePreviewHtml;
-    modal.classList.remove('hidden');
+    if (typeof window.openModal === 'function') window.openModal('custodyPreviewModal');
+    else modal.classList.remove('hidden');
   };
 
   window.createCustodyTerm = function (event) {
@@ -294,30 +293,36 @@
     const s = typeof getSchool === 'function' ? getSchool() : null;
     if (!s) return;
 
-    const equipId = document.getElementById('custodyEquipSelect')?.value;
-    const userId = document.getElementById('custodyUserSelect')?.value;
-    const startDate = document.getElementById('custodyStartDateInput')?.value || todayIsoDate();
-    const notes = (document.getElementById('custodyNotesInput')?.value || '').trim();
+    const form = event?.target?.closest('form');
+    const equipId = (form?.querySelector('#custodyEquipSelect') || getActiveEl('custodyEquipSelect'))?.value;
+    const userId = (form?.querySelector('#custodyUserSelect') || getActiveEl('custodyUserSelect'))?.value;
+    const startDate = (form?.querySelector('#custodyStartDateInput') || getActiveEl('custodyStartDateInput'))?.value || todayIsoDate();
+    const notesEl = form?.querySelector('#custodyNotesInput') || getActiveEl('custodyNotesInput');
+    const notes = (notesEl?.value || '').trim();
 
     if (!equipId || !userId) {
       alert('Selecione o equipamento disponível e o servidor responsável.');
       return;
     }
 
-    const eq = (s.equipments || []).find(e => String(e.id) === String(equipId));
+    const equips = getSchoolEquipments(s);
+    const eq = equips.find(e => String(e.id) === String(equipId));
     const usr = (s.users || []).find(u => String(u.id) === String(userId));
-    if (!eq || !usr) return;
+    if (!eq || !usr) {
+      alert('Equipamento ou servidor selecionado não encontrado.');
+      return;
+    }
 
     if (!Array.isArray(s.custodies)) s.custodies = [];
     const newTerm = {
       id: 'term_' + Date.now(),
       equipId: eq.id,
-      equipNum: eq.num,
+      equipNum: eq.num ?? eq.number ?? '',
       equipCategory: eq.category || 'Equipamento',
       equipBrand: eq.brand || '',
       equipModel: eq.model || '',
-      patrimony: eq.patrimony || '',
-      serial: eq.serial || '',
+      patrimony: eq.patrimony || eq.patrimonio || '',
+      serial: eq.serial || eq.serialNumber || eq.sn || '',
       userId: usr.id,
       responsibleName: usr.name,
       responsibleEmail: usr.email || '',
@@ -332,15 +337,15 @@
     eq.status = 'posse';
 
     if (typeof appendAuditLog === 'function') {
-      appendAuditLog('TERMO_POSSE_EMITIDO', eq.patrimony || eq.serial || `#${eq.num}`, usr.name, s.name, `${eq.category} ${eq.brand} ${eq.model}`);
+      appendAuditLog('TERMO_POSSE_EMITIDO', eq.patrimony || eq.serial || `#${eq.num}`, usr.name, s.name, `${eq.category || ''} ${eq.brand || ''} ${eq.model || ''}`.trim());
     }
     if (typeof saveAppState === 'function') saveAppState();
 
-    document.getElementById('custodyNotesInput').value = '';
+    getAllEls('custodyNotesInput').forEach(el => { el.value = ''; });
     window.renderCustodyView();
+    if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
     if (typeof notify === 'function') notify('Termo de Posse emitido com sucesso!', 'success');
 
-    // Abre automaticamente a pré-visualização do termo recém-emitido
     window.openCustodyTermPreview(newTerm.id);
   };
 
@@ -355,7 +360,8 @@
     c.status = 'devolvido';
     c.endDate = todayIsoDate();
 
-    const eq = (s.equipments || []).find(e => String(e.id) === String(c.equipId));
+    const equips = getSchoolEquipments(s);
+    const eq = equips.find(e => String(e.id) === String(c.equipId));
     if (eq && eq.status === 'posse') {
       eq.status = 'disponivel';
     }
@@ -366,50 +372,65 @@
     if (typeof saveAppState === 'function') saveAppState();
 
     window.renderCustodyView();
+    if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
     if (typeof notify === 'function') notify('Devolução registrada com sucesso!', 'success');
   };
 
   window.renderCustodyView = function () {
     const s = typeof getSchool === 'function' ? getSchool() : null;
-    const equipSel = document.getElementById('custodyEquipSelect');
-    const userSel = document.getElementById('custodyUserSelect');
-    const dateInput = document.getElementById('custodyStartDateInput');
-    const tbody = document.getElementById('custodyTableBody');
-    if (!s || !tbody) return;
+    const tbodies = getAllEls('custodyTableBody');
+    if (!s || !tbodies.length) return;
 
-    if (dateInput && !dateInput.value) {
-      dateInput.value = todayIsoDate();
-    }
+    const equips = getSchoolEquipments(s);
 
-    // Preenche equipamentos disponíveis com Tipo, Marca/Modelo, Patrimônio e S/N
-    if (equipSel) {
-      const availEquips = (s.equipments || []).filter(e => {
-        const st = String(e.status || 'disponivel').toLowerCase();
-        return st === 'disponivel' && !isEquipInActiveCustody(s, e.id);
-      });
-      equipSel.innerHTML = availEquips.length
-        ? availEquips.map(eq => {
-            const info = getFullEquipIdentification(eq);
-            return `<option value="${eq.id}">${escapeHtml(info.fullInline)}</option>`;
-          }).join('')
-        : '<option value="">Nenhum equipamento disponível</option>';
-    }
+    getAllEls('custodyStartDateInput').forEach(dateInput => {
+      if (!dateInput.value) dateInput.value = todayIsoDate();
+    });
 
-    // Preenche servidores/usuários ativos
-    if (userSel) {
-      const activeUsers = (s.users || []).filter(u => !u.blocked);
-      userSel.innerHTML = activeUsers.length
-        ? activeUsers.map(u => `<option value="${u.id}">${escapeHtml(u.name)} (${escapeHtml(u.role || 'servidor')})</option>`).join('')
-        : '<option value="">Nenhum servidor cadastrado</option>';
-    }
+    // Lista TODOS os equipamentos disponíveis (aceita 'disponivel' e 'Funcionando')
+    const availEquips = equips.filter(e => {
+      const inCustody = typeof isEquipInActiveCustody === 'function' ? isEquipInActiveCustody(s, e.id) : false;
+      return isEquipAvailableForCustody(e.status) && !inCustody;
+    });
 
-    const statusFilter = document.getElementById('custodyStatusFilter')?.value || 'ativo';
-    const searchQ = (document.getElementById('custodySearchInput')?.value || '').trim().toLowerCase();
+    const equipOptionsHtml = availEquips.length
+      ? '<option value="">Selecione o equipamento...</option>' +
+        availEquips.map(eq => {
+          const info = getFullEquipIdentification(eq);
+          return `<option value="${escapeHtml(eq.id)}">${escapeHtml(info.fullInline)}</option>`;
+        }).join('')
+      : '<option value="">Nenhum equipamento disponível</option>';
+
+    getAllEls('custodyEquipSelect').forEach(equipSel => {
+      const prev = equipSel.value;
+      equipSel.innerHTML = equipOptionsHtml;
+      if (prev && availEquips.some(e => String(e.id) === String(prev))) {
+        equipSel.value = prev;
+      }
+    });
+
+    const activeUsers = (s.users || []).filter(u => !u.blocked);
+    const userOptionsHtml = activeUsers.length
+      ? '<option value="">Selecione o servidor...</option>' +
+        activeUsers.map(u => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)} (${escapeHtml(u.role || 'servidor')})</option>`).join('')
+      : '<option value="">Nenhum servidor cadastrado</option>';
+
+    getAllEls('custodyUserSelect').forEach(userSel => {
+      const prev = userSel.value;
+      userSel.innerHTML = userOptionsHtml;
+      if (prev && activeUsers.some(u => String(u.id) === String(prev))) {
+        userSel.value = prev;
+      }
+    });
+
+    const rawFilter = getActiveEl('custodyStatusFilter')?.value || 'all';
+    const statusFilter = normalizeCustodyFilter(rawFilter);
+    const searchQ = (getActiveEl('custodySearchInput')?.value || '').trim().toLowerCase();
 
     const list = (s.custodies || []).filter(c => {
-      if (statusFilter !== 'todos' && c.status !== statusFilter) return false;
+      if (statusFilter !== 'all' && c.status !== statusFilter) return false;
       if (searchQ) {
-        const eq = (s.equipments || []).find(e => String(e.id) === String(c.equipId));
+        const eq = equips.find(e => String(e.id) === String(c.equipId));
         const info = getFullEquipIdentification(eq, c);
         const hay = `${info.fullInline} ${c.responsibleName || ''} ${c.notes || ''}`.toLowerCase();
         if (!hay.includes(searchQ)) return false;
@@ -417,52 +438,52 @@
       return true;
     });
 
-    if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px;">Nenhum termo de posse encontrado para o filtro selecionado.</td></tr>';
-      return;
-    }
+    const rowsHtml = !list.length
+      ? '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">Nenhum termo de posse encontrado para o filtro selecionado.</td></tr>'
+      : list.map(c => {
+          const eq = equips.find(e => String(e.id) === String(c.equipId));
+          const info = getFullEquipIdentification(eq, c);
+          const isAtivo = c.status === 'ativo';
 
-    tbody.innerHTML = list.map(c => {
-      const eq = (s.equipments || []).find(e => String(e.id) === String(c.equipId));
-      const info = getFullEquipIdentification(eq, c);
-      const isAtivo = c.status === 'ativo';
+          return `
+            <tr>
+              <td>
+                <div style="font-weight:800;color:#0f172a;">${escapeHtml(info.numLabel)} [${escapeHtml(info.category)}] ${escapeHtml(info.brandModel)}</div>
+                <div style="font-size:11.5px;color:#334155;margin-top:2px;">
+                  ${info.patrimony ? `<span><strong>Patrimônio:</strong> <code>${escapeHtml(info.patrimony)}</code></span>` : ''}
+                  ${info.patrimony && info.serial ? ' &nbsp;•&nbsp; ' : ''}
+                  ${info.serial ? `<span><strong>S/N:</strong> <code>${escapeHtml(info.serial)}</code></span>` : ''}
+                  ${!info.patrimony && !info.serial ? '<span style="color:#94a3b8;">Sem Patrimônio/SN cadastrado</span>' : ''}
+                </div>
+              </td>
+              <td>
+                <strong>${escapeHtml(c.responsibleName || '-')}</strong>
+                ${c.notes ? `<div style="font-size:11px;color:#64748b;">Obs: ${escapeHtml(c.notes)}</div>` : ''}
+              </td>
+              <td>
+                <div>${formatDateBr(c.startDate)}</div>
+                <div style="font-size:11px;color:#64748b;">${c.endDate ? `Devolvido: ${formatDateBr(c.endDate)}` : 'Em vigência'}</div>
+              </td>
+              <td>
+                <span class="badge" style="background:${isAtivo ? '#fef3c7' : '#dcfce7'};color:${isAtivo ? '#92400e' : '#166534'};padding:4px 8px;border-radius:99px;font-size:11px;font-weight:700;">
+                  ${isAtivo ? 'Sob Posse Ativa' : 'Devolvido'}
+                </span>
+              </td>
+              <td>
+                <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start;">
+                  <button type="button" class="btn btn-secondary btn-sm sige-custody-preview-btn" data-custody-id="${escapeHtml(c.id)}" style="width:100%;justify-content:center;cursor:pointer;position:relative;z-index:20;">
+                    <span style="pointer-events:none;">👁️ Visualizar / Imprimir</span>
+                  </button>
+                  ${isAtivo ? `<button type="button" class="btn btn-success btn-sm sige-custody-return-btn" data-custody-id="${escapeHtml(c.id)}" style="width:100%;justify-content:center;cursor:pointer;position:relative;z-index:20;"><span style="pointer-events:none;">↩️ Devolver</span></button>` : ''}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
 
-      return `
-        <tr>
-          <td>
-            <div style="font-weight:800;color:#0f172a;">${escapeHtml(info.numLabel)} [${escapeHtml(info.category)}] ${escapeHtml(info.brandModel)}</div>
-            <div style="font-size:11.5px;color:#334155;margin-top:2px;">
-              ${info.patrimony ? `<span><strong>Patrimônio:</strong> <code>${escapeHtml(info.patrimony)}</code></span>` : ''}
-              ${info.patrimony && info.serial ? ' &nbsp;•&nbsp; ' : ''}
-              ${info.serial ? `<span><strong>S/N:</strong> <code>${escapeHtml(info.serial)}</code></span>` : ''}
-              ${!info.patrimony && !info.serial ? '<span style="color:#94a3b8;">Sem Patrimônio/SN cadastrado</span>' : ''}
-            </div>
-          </td>
-          <td>
-            <strong>${escapeHtml(c.responsibleName || '-')}</strong>
-            ${c.notes ? `<div style="font-size:11px;color:#64748b;">Obs: ${escapeHtml(c.notes)}</div>` : ''}
-          </td>
-          <td>${formatDateBr(c.startDate)}</td>
-          <td>${c.endDate ? formatDateBr(c.endDate) : '<span style="color:#64748b;">Em vigência</span>'}</td>
-          <td>
-            <span class="badge" style="background:${isAtivo ? '#fef3c7' : '#dcfce7'};color:${isAtivo ? '#92400e' : '#166534'};padding:4px 8px;border-radius:99px;font-size:11px;font-weight:700;">
-              ${isAtivo ? 'Sob Posse Ativa' : 'Devolvido'}
-            </span>
-          </td>
-          <td>
-            <div style="display:flex;flex-direction:column;gap:5px;align-items:flex-start;">
-              <button type="button" class="btn btn-secondary btn-sm sige-custody-preview-btn" data-custody-id="${c.id}" style="width:100%;justify-content:center;cursor:pointer;position:relative;z-index:20;">
-                <span style="pointer-events:none;">👁️ Visualizar / Imprimir</span>
-              </button>
-              ${isAtivo ? `<button type="button" class="btn btn-success btn-sm sige-custody-return-btn" data-custody-id="${c.id}" style="width:100%;justify-content:center;cursor:pointer;position:relative;z-index:20;"><span style="pointer-events:none;">↩️ Devolver</span></button>` : ''}
-            </div>
-          </td>
-        </tr>
-      `;
-    }).join('');
+    tbodies.forEach(tbody => { tbody.innerHTML = rowsHtml; });
   };
 
-  // Delegação em fase de captura (capture: true) para funcionar perfeitamente dentro das janelas flutuantes
   document.addEventListener('mousedown', function (e) {
     const target = e.target;
     if (!target || !target.closest) return;
