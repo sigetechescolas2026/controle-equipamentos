@@ -1,21 +1,48 @@
 // ==========================================================================
-// service-loans.js — SIGE-Tech v56 (Controle em Sala, Ocorrências/Danos & Relatório Gestão)
+// service-loans.js — SIGE-Tech v68 (Controle em Sala, Janelas Flutuantes,
+//                    Ocorrências/Danos & Relatório Gestão)
 // ==========================================================================
 
 (function () {
+  function getActiveEl(id) {
+    const all = document.querySelectorAll('#' + id);
+    if (!all.length) return null;
+    for (let i = all.length - 1; i >= 0; i--) {
+      if (all[i].offsetParent !== null) return all[i];
+    }
+    return all[all.length - 1];
+  }
+
+  function getAllEls(id) {
+    return Array.from(document.querySelectorAll('#' + id));
+  }
+
+  function getSchoolEquipments(s) {
+    if (!s) return [];
+    if (Array.isArray(s.equipments) && s.equipments.length) return s.equipments;
+    if (Array.isArray(s.inventory) && s.inventory.length) return s.inventory;
+    if (!Array.isArray(s.equipments)) s.equipments = [];
+    return s.equipments;
+  }
+
   function getEquipSerial(eq) {
     if (!eq) return '-';
     return eq.serial || eq.sn || eq.serialNumber || '-';
   }
 
   function isEquipBlockedStatus(status) {
-    const st = String(status || '').toLowerCase();
+    const st = String(status || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
     return (
       st === 'manutencao' ||
-      st === 'baixado' ||
-      st === 'em manutenção' ||
       st === 'em manutencao' ||
-      st === 'com defeito'
+      st === 'com defeito' ||
+      st === 'defeito' ||
+      st === 'baixado' ||
+      st === 'extraviado'
     );
   }
 
@@ -111,96 +138,110 @@
     if (!Array.isArray(s.classes)) s.classes = [];
     if (!Array.isArray(s.equipments)) s.equipments = [];
 
-    const dateEl = document.getElementById('roomDateInput');
-    if (dateEl && !dateEl.value) dateEl.value = todayIsoDate();
+    getAllEls('roomDateInput').forEach(dateEl => {
+      if (!dateEl.value) dateEl.value = todayIsoDate();
+    });
 
-    const profEl = document.getElementById('roomTeacherInput');
-    if (profEl && !profEl.value) {
-      profEl.value = appState.currentSession?.name || '';
-    }
+    getAllEls('roomTeacherInput').forEach(profEl => {
+      if (!profEl.value) profEl.value = appState.currentSession?.name || '';
+    });
 
-    const allowed = getAllowedClassesForCurrentUser();
+    const allowed = typeof getAllowedClassesForCurrentUser === 'function'
+      ? getAllowedClassesForCurrentUser()
+      : (s.classes || []);
 
-    // Popula turmas permitidas no formulário de sala
-    const classSel = document.getElementById('roomClassSelect');
-    if (classSel) {
-      const prev = classSel.value;
-      classSel.innerHTML =
-        '<option value="">Selecione a turma...</option>' +
-        allowed.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    const activeClassVal = getActiveEl('roomClassSelect')?.value || '';
+    const classOptionsHtml =
+      '<option value="">Selecione a turma...</option>' +
+      allowed.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+
+    getAllEls('roomClassSelect').forEach(classSel => {
+      const prev = classSel.value || activeClassVal;
+      classSel.innerHTML = classOptionsHtml;
       if (prev && allowed.some(c => String(c.id) === String(prev))) classSel.value = prev;
-    }
+    });
 
-    // Popula seletor de turma do painel de relatório
-    const repClassSel = document.getElementById('reportClassSelect');
-    if (repClassSel) {
-      const prevRep = repClassSel.value;
-      repClassSel.innerHTML =
-        '<option value="">Todas as turmas do dia...</option>' +
-        allowed.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    const activeRepClassVal = getActiveEl('reportClassSelect')?.value || '';
+    const repClassOptionsHtml =
+      '<option value="">Todas as turmas do dia...</option>' +
+      allowed.map(c => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.name)}</option>`).join('');
+
+    getAllEls('reportClassSelect').forEach(repClassSel => {
+      const prevRep = repClassSel.value || activeRepClassVal;
+      repClassSel.innerHTML = repClassOptionsHtml;
       if (prevRep && allowed.some(c => String(c.id) === String(prevRep))) {
         repClassSel.value = prevRep;
-      } else if (classSel && classSel.value) {
-        repClassSel.value = classSel.value;
+      } else if (activeClassVal && allowed.some(c => String(c.id) === String(activeClassVal))) {
+        repClassSel.value = activeClassVal;
       }
-    }
+    });
 
-    const repDateEl = document.getElementById('reportDateInput');
-    if (repDateEl && !repDateEl.value) {
-      repDateEl.value = dateEl?.value || todayIsoDate();
-    }
+    const currentRoomDate = getActiveEl('roomDateInput')?.value || todayIsoDate();
+    getAllEls('reportDateInput').forEach(repDateEl => {
+      if (!repDateEl.value) repDateEl.value = currentRoomDate;
+    });
 
-    // Preenche contatos da gestão salvos localmente ou da escola
-    const repWhatsEl = document.getElementById('reportWhatsappInput');
-    if (repWhatsEl && !repWhatsEl.value) {
-      const savedWhats = localStorage.getItem('sige_report_whatsapp_' + s.id) || s.phone || '';
-      repWhatsEl.value = savedWhats;
-    }
+    const savedWhats = localStorage.getItem('sige_report_whatsapp_' + s.id) || s.phone || '';
+    getAllEls('reportWhatsappInput').forEach(repWhatsEl => {
+      if (!repWhatsEl.value) repWhatsEl.value = savedWhats;
+    });
 
-    const repEmailEl = document.getElementById('reportEmailInput');
-    if (repEmailEl && !repEmailEl.value) {
-      const savedEmail = localStorage.getItem('sige_report_email_' + s.id) || s.email || '';
-      repEmailEl.value = savedEmail;
-    }
+    const savedEmail = localStorage.getItem('sige_report_email_' + s.id) || s.email || '';
+    getAllEls('reportEmailInput').forEach(repEmailEl => {
+      if (!repEmailEl.value) repEmailEl.value = savedEmail;
+    });
 
-    // Popula aulas
-    const slotSel = document.getElementById('roomSlotSelect');
-    if (slotSel && slotSel.options.length <= 1) {
-      const slots = s.scheduleSlots || [
-        { id: 'slot_1', label: '1ª Aula' },
-        { id: 'slot_2', label: '2ª Aula' },
-        { id: 'slot_3', label: '3ª Aula' },
-        { id: 'slot_4', label: '4ª Aula' },
-        { id: 'slot_5', label: '5ª Aula' },
-        { id: 'slot_6', label: '6ª Aula' }
-      ];
-      slotSel.innerHTML = slots
-        .map(sl => `<option value="${escapeHtml(sl.label)}">${escapeHtml(sl.label)}</option>`)
-        .join('');
-    }
+    const slots = s.scheduleSlots || [
+      { id: 'slot_1', label: '1ª Aula' },
+      { id: 'slot_2', label: '2ª Aula' },
+      { id: 'slot_3', label: '3ª Aula' },
+      { id: 'slot_4', label: '4ª Aula' },
+      { id: 'slot_5', label: '5ª Aula' },
+      { id: 'slot_6', label: '6ª Aula' }
+    ];
+    const slotsHtml = slots
+      .map(sl => `<option value="${escapeHtml(sl.label)}">${escapeHtml(sl.label)}</option>`)
+      .join('');
 
-    renderRoomActiveLoansTable();
-    renderActivePosseView();
-    updateClassReportPreviewHint();
+    getAllEls('roomSlotSelect').forEach(slotSel => {
+      if (slotSel.options.length <= 1) {
+        slotSel.innerHTML = slotsHtml;
+      }
+    });
+
+    if (activeClassVal) {
+      window.onRoomClassChange();
+    } else {
+      renderRoomActiveLoansTable();
+      renderActivePosseView();
+      updateClassReportPreviewHint();
+    }
   };
 
   window.onRoomClassChange = function () {
     const s = getSchool();
-    const classId = document.getElementById('roomClassSelect')?.value || '';
-    const stuSel = document.getElementById('roomStudentSelect');
-    if (stuSel) {
-      const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
-      const students = cls?.students || [];
-      stuSel.innerHTML =
-        '<option value="">Ou selecione o aluno na lista...</option>' +
-        students
-          .map(st => `<option value="${escapeHtml(st.ra)}">${escapeHtml(st.name)} (RA: ${escapeHtml(st.ra)})</option>`)
-          .join('');
-    }
+    const classId = getActiveEl('roomClassSelect')?.value || '';
 
-    const repClassSel = document.getElementById('reportClassSelect');
-    if (repClassSel && classId) {
-      repClassSel.value = classId;
+    getAllEls('roomClassSelect').forEach(sel => {
+      if (sel.value !== classId) sel.value = classId;
+    });
+
+    const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
+    const students = cls?.students || [];
+    const stuHtml =
+      '<option value="">Ou selecione o aluno na lista...</option>' +
+      students
+        .map(st => `<option value="${escapeHtml(st.ra)}">${escapeHtml(st.name)} (RA: ${escapeHtml(st.ra)})</option>`)
+        .join('');
+
+    getAllEls('roomStudentSelect').forEach(stuSel => {
+      stuSel.innerHTML = stuHtml;
+    });
+
+    if (classId) {
+      getAllEls('reportClassSelect').forEach(repClassSel => {
+        repClassSel.value = classId;
+      });
     }
 
     renderRoomActiveLoansTable();
@@ -215,31 +256,35 @@
       return;
     }
 
-    const classId = document.getElementById('roomClassSelect')?.value || '';
-    const date = document.getElementById('roomDateInput')?.value || todayIsoDate();
-    const teacher = (document.getElementById('roomTeacherInput')?.value || appState.currentSession?.name || '').trim();
-    const slot = document.getElementById('roomSlotSelect')?.value || '1ª Aula';
-    const equipCode = (document.getElementById('roomEquipCodeInput')?.value || '').trim();
+    const form = event?.target?.closest('form');
+    const getField = (id) => form?.querySelector('#' + id) || getActiveEl(id);
+
+    const classId = getField('roomClassSelect')?.value || '';
+    const date = getField('roomDateInput')?.value || todayIsoDate();
+    const teacher = (getField('roomTeacherInput')?.value || appState.currentSession?.name || '').trim();
+    const slot = getField('roomSlotSelect')?.value || '1ª Aula';
+    const equipCode = (getField('roomEquipCodeInput')?.value || '').trim();
     const studentCode = (
-      document.getElementById('roomStudentCodeInput')?.value ||
-      document.getElementById('roomStudentSelect')?.value ||
+      getField('roomStudentCodeInput')?.value ||
+      getField('roomStudentSelect')?.value ||
       ''
     ).trim();
-    const incidentType = document.getElementById('roomIncidentTypeSelect')?.value || 'normal';
-    const observation = (document.getElementById('roomObservationInput')?.value || '').trim();
+    const incidentType = getField('roomIncidentTypeSelect')?.value || 'normal';
+    const observation = (getField('roomObservationInput')?.value || '').trim();
 
     if (!equipCode) {
       alert('Bipe ou digite o Patrimônio / Número do Equipamento.');
       return;
     }
 
-    // Busca equipamento por patrimônio exato, série ou número (#01, 1, etc.)
+    const equips = getSchoolEquipments(s);
     const cleanNum = equipCode.replace(/^#/, '');
-    const eq = (s.equipments || []).find(
+    const eq = equips.find(
       e =>
-        String(e.patrimony || '').toLowerCase() === equipCode.toLowerCase() ||
+        String(e.patrimony || e.patrimonio || '').toLowerCase() === equipCode.toLowerCase() ||
         String(getEquipSerial(e)).toLowerCase() === equipCode.toLowerCase() ||
-        String(e.num) === cleanNum
+        String(e.num ?? e.number ?? '') === cleanNum ||
+        String(Number(e.num ?? e.number ?? -1)) === String(Number(cleanNum))
     );
 
     if (!eq) {
@@ -247,37 +292,32 @@
       return;
     }
 
-    // Se o equipamento JÁ está em uso em sala, realiza DEVOLUÇÃO (normal ou com ocorrência/dano)
     const activeLoan = (s.loans || []).find(l => String(l.equipId) === String(eq.id) && l.status === 'ativo');
     if (activeLoan) {
       if ((incidentType === 'dano_aluno' || incidentType === 'defeito') && !observation) {
         alert('Informe no campo "Observação / Descrição da Ocorrência ou Dano" o que aconteceu com o equipamento.');
-        const obsEl = document.getElementById('roomObservationInput');
+        const obsEl = getField('roomObservationInput');
         if (obsEl) obsEl.focus();
         return;
       }
 
       finalizeLoanReturn(s, activeLoan, eq, incidentType, observation, teacher);
 
-      const eqInput = document.getElementById('roomEquipCodeInput');
-      if (eqInput) eqInput.value = '';
-      const obsInput = document.getElementById('roomObservationInput');
-      if (obsInput) obsInput.value = '';
-      const incSel = document.getElementById('roomIncidentTypeSelect');
-      if (incSel) incSel.value = 'normal';
+      getAllEls('roomEquipCodeInput').forEach(el => { el.value = ''; });
+      getAllEls('roomObservationInput').forEach(el => { el.value = ''; });
+      getAllEls('roomIncidentTypeSelect').forEach(el => { el.value = 'normal'; });
       updateClassReportPreviewHint();
       return;
     }
 
-    // Validações para nova retirada
     if (isEquipBlockedStatus(eq.status)) {
       alert(
-        `Equipamento #${eq.num} (${eq.patrimony}) está imobilizado com status "${eq.status}" e não pode ser emprestado até liberação da gestão.`
+        `Equipamento #${eq.num || eq.number || 0} (${eq.patrimony || '-'}) está imobilizado com status "${eq.status}" e não pode ser emprestado até liberação da gestão.`
       );
       return;
     }
     if (typeof isEquipInActiveCustody === 'function' && isEquipInActiveCustody(s, eq.id)) {
-      alert(`Equipamento #${eq.num} está vinculado a um Termo de Posse individual.`);
+      alert(`Equipamento #${eq.num || eq.number || 0} está vinculado a um Termo de Posse individual.`);
       return;
     }
     if (!classId) {
@@ -286,9 +326,14 @@
     }
 
     const cls = (s.classes || []).find(c => String(c.id) === String(classId));
+    if (!cls) {
+      alert('Turma selecionada não encontrada.');
+      return;
+    }
+
     let studentName = 'Uso Coletivo / Não informado';
     let studentRa = studentCode || '-';
-    if (studentCode && cls?.students) {
+    if (studentCode && cls.students) {
       const st = cls.students.find(
         x =>
           String(x.ra).toLowerCase() === studentCode.toLowerCase() ||
@@ -303,13 +348,14 @@
     }
 
     if (!Array.isArray(s.loans)) s.loans = [];
+    const eqNum = eq.num ?? eq.number ?? 0;
     s.loans.unshift({
       id: 'loan_' + Date.now(),
       equipId: eq.id,
-      equipNum: eq.num,
-      patrimony: eq.patrimony,
+      equipNum: eqNum,
+      patrimony: eq.patrimony || eq.patrimonio || '',
       equipSerial: getEquipSerial(eq),
-      equipLabel: typeof formatEquipBadge === 'function' ? formatEquipBadge(eq) : `#${String(eq.num || 0).padStart(2, '0')} (${eq.patrimony})`,
+      equipLabel: typeof formatEquipBadge === 'function' ? formatEquipBadge(eq) : `#${String(eqNum).padStart(2, '0')} (${eq.patrimony || '-'})`,
       classId: cls.id,
       className: cls.name,
       studentName,
@@ -326,21 +372,17 @@
 
     eq.status = 'em_uso';
     const noteSuffix = observation ? ` | Obs: ${observation}` : '';
-    appendAuditLog('RETIRADA_SALA', eq.patrimony, teacher, cls.name, `Aluno: ${studentName} (${slot})${noteSuffix}`);
+    appendAuditLog('RETIRADA_SALA', eq.patrimony || eq.serial || `#${eqNum}`, teacher, cls.name, `Aluno: ${studentName} (${slot})${noteSuffix}`);
     saveAppState();
 
-    const eqInput = document.getElementById('roomEquipCodeInput');
-    if (eqInput) eqInput.value = '';
-    const stuInput = document.getElementById('roomStudentCodeInput');
-    if (stuInput) stuInput.value = '';
-    const obsInput = document.getElementById('roomObservationInput');
-    if (obsInput) obsInput.value = '';
-    const incSel = document.getElementById('roomIncidentTypeSelect');
-    if (incSel) incSel.value = 'normal';
+    getAllEls('roomEquipCodeInput').forEach(el => { el.value = ''; });
+    getAllEls('roomStudentCodeInput').forEach(el => { el.value = ''; });
+    getAllEls('roomObservationInput').forEach(el => { el.value = ''; });
+    getAllEls('roomIncidentTypeSelect').forEach(el => { el.value = 'normal'; });
 
     if (typeof refreshAllTablesAndViews === 'function') refreshAllTablesAndViews();
     updateClassReportPreviewHint();
-    notify(`Equipamento #${eq.num} entregue para ${studentName}!`, 'success');
+    notify(`Equipamento #${eqNum} entregue para ${studentName}!`, 'success');
   };
 
   window.openLoanIncidentModal = function (loanId) {
@@ -352,14 +394,14 @@
       return;
     }
 
-    const eq = (s.equipments || []).find(e => String(e.id) === String(loan.equipId));
+    const equips = getSchoolEquipments(s);
+    const eq = equips.find(e => String(e.id) === String(loan.equipId));
     const sn = loan.equipSerial || getEquipSerial(eq);
 
     const idEl = document.getElementById('incidentLoanIdInput');
     const infoEl = document.getElementById('incidentLoanInfoBox');
     const typeEl = document.getElementById('incidentModalTypeSelect');
     const notesEl = document.getElementById('incidentModalNotesInput');
-    const modal = document.getElementById('loanIncidentModal');
 
     if (idEl) idEl.value = loan.id;
     if (infoEl) {
@@ -371,10 +413,13 @@
     if (typeEl) typeEl.value = 'dano_aluno';
     if (notesEl) notesEl.value = '';
 
-    if (modal) {
-      modal.classList.remove('hidden');
-      if (notesEl) setTimeout(() => notesEl.focus(), 50);
+    if (typeof window.openModal === 'function') {
+      window.openModal('loanIncidentModal');
+    } else {
+      const modal = document.getElementById('loanIncidentModal');
+      if (modal) modal.classList.remove('hidden');
     }
+    if (notesEl) setTimeout(() => notesEl.focus(), 60);
   };
 
   window.confirmLoanIncidentReturn = function () {
@@ -397,7 +442,8 @@
       return;
     }
 
-    const eq = (s.equipments || []).find(e => String(e.id) === String(loan.equipId));
+    const equips = getSchoolEquipments(s);
+    const eq = equips.find(e => String(e.id) === String(loan.equipId));
     const actor = appState.currentSession?.name || loan.teacher || 'Docente';
 
     finalizeLoanReturn(s, loan, eq, incidentType, notes, actor);
@@ -416,7 +462,8 @@
     if (!s) return;
     const loan = (s.loans || []).find(l => String(l.id) === String(loanId));
     if (!loan || loan.status !== 'ativo') return;
-    const eq = (s.equipments || []).find(e => String(e.id) === String(loan.equipId));
+    const equips = getSchoolEquipments(s);
+    const eq = equips.find(e => String(e.id) === String(loan.equipId));
     finalizeLoanReturn(s, loan, eq, 'normal', '', loan.teacher);
     updateClassReportPreviewHint();
   };
@@ -431,11 +478,12 @@
     }
     if (!confirm(`Confirmar devolução normal em lote de ${active.length} equipamento(s) em uso?`)) return;
 
+    const equips = getSchoolEquipments(s);
     active.forEach(l => {
       l.status = 'devolvido';
       l.returnedAt = new Date().toISOString();
       if (!l.incidentType) l.incidentType = 'normal';
-      const eq = (s.equipments || []).find(e => String(e.id) === String(l.equipId));
+      const eq = equips.find(e => String(e.id) === String(l.equipId));
       if (eq && eq.status === 'em_uso') eq.status = 'disponivel';
     });
     appendAuditLog(
@@ -453,47 +501,43 @@
 
   window.renderRoomActiveLoansTable = function () {
     const s = getSchool();
-    const tbody = document.getElementById('roomLoansTableBody');
-    if (!tbody) return;
+    const tbodies = getAllEls('roomLoansTableBody');
+    if (!tbodies.length) return;
     const active = (s?.loans || []).filter(l => l.status === 'ativo');
-    if (!active.length) {
-      tbody.innerHTML =
-        '<tr><td colspan="6" class="muted-hint" style="text-align:center;padding:14px;">Nenhum equipamento em uso nas salas no momento.</td></tr>';
-      return;
-    }
-    tbody.innerHTML = active
-      .map(
-        l => `
+    const html = !active.length
+      ? '<tr><td colspan="6" class="muted-hint" style="text-align:center;padding:14px;">Nenhum equipamento em uso nas salas no momento.</td></tr>'
+      : active
+          .map(
+            l => `
       <tr>
-        <td><strong>#${String(l.equipNum || 0).padStart(2, '0')}</strong> <small>(${escapeHtml(l.patrimony)})</small></td>
+        <td><strong>#${String(l.equipNum || 0).padStart(2, '0')}</strong> <small>(${escapeHtml(l.patrimony || '-')})</small></td>
         <td>${escapeHtml(l.studentName)}<br/><small class="muted-hint">RA: ${escapeHtml(l.studentRa)}</small></td>
         <td>${escapeHtml(l.className)}</td>
         <td>${escapeHtml(l.slot)}</td>
         <td>${escapeHtml(l.teacher)}</td>
         <td style="white-space:nowrap;">
-          <button type="button" class="btn btn-success btn-sm" onclick="returnSingleLoan('${l.id}')">↩️ Devolver</button>
-          <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncidentModal('${l.id}')">⚠️ Ocorrência / Dano</button>
+          <button type="button" class="btn btn-success btn-sm" onclick="returnSingleLoan('${escapeHtml(l.id)}')">↩️ Devolver</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncidentModal('${escapeHtml(l.id)}')">⚠️ Ocorrência / Dano</button>
         </td>
       </tr>
     `
-      )
-      .join('');
+          )
+          .join('');
+    tbodies.forEach(tbody => { tbody.innerHTML = html; });
   };
 
   window.renderActivePosseView = function () {
     const s = getSchool();
-    const tbody = document.getElementById('activePosseTableBody');
-    const homeSummary = document.getElementById('homeActivePosseContainer');
+    const tbodies = getAllEls('activePosseTableBody');
+    const homeContainers = getAllEls('homeActivePosseContainer');
     const active = (s?.loans || []).filter(l => l.status === 'ativo');
 
-    if (tbody) {
-      if (!active.length) {
-        tbody.innerHTML =
-          '<tr><td colspan="6" class="muted-hint" style="text-align:center;padding:14px;">Todo o parque disponível está livre na base.</td></tr>';
-      } else {
-        tbody.innerHTML = active
-          .map(
-            l => `
+    if (tbodies.length) {
+      const html = !active.length
+        ? '<tr><td colspan="6" class="muted-hint" style="text-align:center;padding:14px;">Todo o parque disponível está livre na base.</td></tr>'
+        : active
+            .map(
+              l => `
           <tr>
             <td><strong>${escapeHtml(l.equipLabel)}</strong></td>
             <td>${escapeHtml(l.studentName)} (${escapeHtml(l.studentRa)})</td>
@@ -501,23 +545,20 @@
             <td>${escapeHtml(l.teacher)}</td>
             <td>${escapeHtml(l.slot)} • ${formatDateBr(l.date)}</td>
             <td style="white-space:nowrap;">
-              <button type="button" class="btn btn-success btn-sm" onclick="returnSingleLoan('${l.id}')">↩️ Devolver</button>
-              <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncidentModal('${l.id}')">⚠️ Ocorrência / Dano</button>
+              <button type="button" class="btn btn-success btn-sm" onclick="returnSingleLoan('${escapeHtml(l.id)}')">↩️ Devolver</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="openLoanIncidentModal('${escapeHtml(l.id)}')">⚠️ Ocorrência / Dano</button>
             </td>
           </tr>
         `
-          )
-          .join('');
-      }
+            )
+            .join('');
+      tbodies.forEach(tbody => { tbody.innerHTML = html; });
     }
 
-    if (homeSummary) {
-      if (!active.length) {
-        homeSummary.innerHTML =
-          '<p class="muted-hint" style="margin:0;">Nenhum equipamento alocado em sala neste momento.<br/>Todo o parque disponível está livre.</p>';
-      } else {
-        homeSummary.innerHTML =
-          `<p style="margin:0;"><strong>${active.length} equipamento(s) em uso agora:</strong> ` +
+    if (homeContainers.length) {
+      const summaryHtml = !active.length
+        ? '<p class="muted-hint" style="margin:0;">Nenhum equipamento alocado em sala neste momento.<br/>Todo o parque disponível está livre.</p>'
+        : `<p style="margin:0;"><strong>${active.length} equipamento(s) em uso agora:</strong> ` +
           active
             .slice(0, 8)
             .map(
@@ -526,7 +567,7 @@
             )
             .join('') +
           `</p>`;
-      }
+      homeContainers.forEach(el => { el.innerHTML = summaryHtml; });
     }
   };
 
@@ -538,8 +579,8 @@
     const s = getSchool();
     if (!s) return null;
 
-    const classId = document.getElementById('reportClassSelect')?.value || '';
-    const dateStr = document.getElementById('reportDateInput')?.value || todayIsoDate();
+    const classId = getActiveEl('reportClassSelect')?.value || '';
+    const dateStr = getActiveEl('reportDateInput')?.value || todayIsoDate();
     const cls = (s.classes || []).find(c => String(c.id) === String(classId));
 
     const loans = (s.loans || []).filter(l => {
@@ -548,6 +589,7 @@
       return matchDate && matchClass;
     });
 
+    const equips = getSchoolEquipments(s);
     const classLabel = cls ? cls.name : 'Todas as Turmas';
     const teachers = [...new Set(loans.map(l => l.teacher).filter(Boolean))];
     const slots = [...new Set(loans.map(l => l.slot).filter(Boolean))];
@@ -577,7 +619,7 @@
     } else {
       lines.push(`*LISTA DE ALUNOS E EQUIPAMENTOS:*`);
       loans.forEach((l, idx) => {
-        const eq = (s.equipments || []).find(e => String(e.id) === String(l.equipId));
+        const eq = equips.find(e => String(e.id) === String(l.equipId));
         const sn = l.equipSerial || getEquipSerial(eq);
         let statusTag = l.status === 'ativo' ? 'EM USO' : 'DEVOLVIDO OK';
         if (l.incidentType === 'dano_aluno') statusTag = '⚠️ DANO POR ALUNO (IMOBILIZADO)';
@@ -596,7 +638,7 @@
       lines.push(`----------------------------------------`);
       lines.push(`*⚠️ OCORRÊNCIAS / EQUIPAMENTOS IMOBILIZADOS (${incidents.length}):*`);
       incidents.forEach((l, idx) => {
-        const eq = (s.equipments || []).find(e => String(e.id) === String(l.equipId));
+        const eq = equips.find(e => String(e.id) === String(l.equipId));
         const sn = l.equipSerial || getEquipSerial(eq);
         const tipo = l.incidentType === 'dano_aluno' ? 'Dano provocado por aluno' : 'Defeito técnico';
         const numFmt = String(l.equipNum || 0).padStart(2, '0');
@@ -621,16 +663,15 @@
   }
 
   window.updateClassReportPreviewHint = function () {
-    const hintEl = document.getElementById('classReportSummaryHint');
-    if (!hintEl) return;
+    const hints = getAllEls('classReportSummaryHint');
+    if (!hints.length) return;
     const payload = buildClassReportPayload();
-    if (!payload) {
-      hintEl.textContent = '';
-      return;
-    }
-    hintEl.textContent = `${payload.loansCount} registro(s) encontrado(s) para ${payload.classLabel} em ${payload.dateBr}${
-      payload.incidentsCount ? ` • ⚠️ ${payload.incidentsCount} ocorrência(s) imobilizada(s)` : ''
-    }.`;
+    const txt = !payload
+      ? ''
+      : `${payload.loansCount} registro(s) encontrado(s) para ${payload.classLabel} em ${payload.dateBr}${
+          payload.incidentsCount ? ` • ⚠️ ${payload.incidentsCount} ocorrência(s) imobilizada(s)` : ''
+        }.`;
+    hints.forEach(el => { el.textContent = txt; });
   };
 
   window.sendClassReportWhatsApp = function () {
@@ -645,7 +686,7 @@
       }
     }
 
-    const rawPhone = (document.getElementById('reportWhatsappInput')?.value || '').trim();
+    const rawPhone = (getActiveEl('reportWhatsappInput')?.value || '').trim();
     if (rawPhone) {
       localStorage.setItem('sige_report_whatsapp_' + payload.school.id, rawPhone);
     }
@@ -676,7 +717,7 @@
       }
     }
 
-    const email = (document.getElementById('reportEmailInput')?.value || '').trim();
+    const email = (getActiveEl('reportEmailInput')?.value || '').trim();
     if (email) {
       localStorage.setItem('sige_report_email_' + payload.school.id, email);
     }
