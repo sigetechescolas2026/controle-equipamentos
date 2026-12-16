@@ -254,7 +254,7 @@
             <div class="quick-module-card" onclick="navigateTo('bookings')">
               <span class="qm-icon">📅</span>
               <strong>Agendamentos</strong>
-              <small>Reserva de carrinhos e kits por horário e docente</small>
+              <small>Reserva de carrinhos e kits por aula e docente</small>
             </div>
             <div class="quick-module-card" onclick="navigateTo('inventory')">
               <span class="qm-icon">📦</span>
@@ -295,7 +295,7 @@
         </section>
 
         <!-- ================================================================
-             VIEW: CONTROLE EM SALA (LOANS)
+             VIEW: CONTROLE EM SALA (LOANS) — 7 AULAS SIMULTÂNEAS SEM HORÁRIO
              ================================================================ -->
         <section id="view-loans" class="view-section hidden">
           <div class="section-header">
@@ -306,15 +306,35 @@
           <div class="card-box" style="margin-bottom:16px;">
             <form id="roomLoanForm" onsubmit="registerRoomLoanOrReturn(event)">
               <div class="form-row">
-                <div class="form-group">
+                <div class="form-group" style="max-width:170px;">
                   <label for="roomDateInput">Data</label>
                   <input type="date" id="roomDateInput" required />
                 </div>
-                <div class="form-group">
-                  <label for="roomSlotSelect">Aula / Horário</label>
-                  <select id="roomSlotSelect">
-                    <option value="1ª Aula">1ª Aula</option>
-                  </select>
+                <div class="form-group" style="flex:2;">
+                  <label>Aulas (Selecione 1 ou mais simultaneamente)</label>
+                  <div id="roomSlotSelect" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
+                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
+                      <input type="checkbox" name="roomLessons" value="1ª Aula" checked /> 1ª Aula
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
+                      <input type="checkbox" name="roomLessons" value="2ª Aula" /> 2ª Aula
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
+                      <input type="checkbox" name="roomLessons" value="3ª Aula" /> 3ª Aula
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
+                      <input type="checkbox" name="roomLessons" value="4ª Aula" /> 4ª Aula
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
+                      <input type="checkbox" name="roomLessons" value="5ª Aula" /> 5ª Aula
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
+                      <input type="checkbox" name="roomLessons" value="6ª Aula" /> 6ª Aula
+                    </label>
+                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
+                      <input type="checkbox" name="roomLessons" value="7ª Aula" /> 7ª Aula
+                    </label>
+                  </div>
                 </div>
                 <div class="form-group">
                   <label for="roomTeacherInput">Professor(a) Responsável</label>
@@ -377,7 +397,7 @@
                     <th>Equipamento</th>
                     <th>Aluno / RA</th>
                     <th>Turma</th>
-                    <th>Aula</th>
+                    <th>Aulas</th>
                     <th>Professor</th>
                     <th>Ações</th>
                   </tr>
@@ -440,7 +460,7 @@
                     <th>Aluno</th>
                     <th>Turma</th>
                     <th>Professor</th>
-                    <th>Horário / Data</th>
+                    <th>Aulas / Data</th>
                     <th>Ações</th>
                   </tr>
                 </thead>
@@ -451,7 +471,7 @@
         </section>
 
         <!-- ================================================================
-             VIEW: AGENDAMENTOS (BOOKINGS)
+             VIEW: AGENDAMENTOS (BOOKINGS) — 7 AULAS SEM HORÁRIO
              ================================================================ -->
         <section id="view-bookings" class="view-section hidden">
           <div class="section-header">
@@ -466,7 +486,7 @@
                   <input type="date" id="bookingDateInput" required />
                 </div>
                 <div class="form-group">
-                  <label for="bookingSlotSelect">Aula / Período</label>
+                  <label for="bookingSlotSelect">Aula</label>
                   <select id="bookingSlotSelect">
                     <option value="1ª Aula">1ª Aula</option>
                     <option value="2ª Aula">2ª Aula</option>
@@ -474,6 +494,7 @@
                     <option value="4ª Aula">4ª Aula</option>
                     <option value="5ª Aula">5ª Aula</option>
                     <option value="6ª Aula">6ª Aula</option>
+                    <option value="7ª Aula">7ª Aula</option>
                   </select>
                 </div>
                 <div class="form-group">
@@ -1315,5 +1336,74 @@
   <script src="floating-windows.js"></script>
   <script src="sige-core-sync.js"></script>
 
+  <!-- ======================================================================
+       6. SINCRONIZAÇÃO DE AULAS SEM HORÁRIOS E TURMAS SEM DUPLICIDADE
+       ====================================================================== -->
+  <script>
+    (function () {
+      // Ponte para que app.js e service-loans.js leiam todas as aulas marcadas simultaneamente
+      var slotContainer = document.getElementById('roomSlotSelect');
+      if (slotContainer) {
+        Object.defineProperty(slotContainer, 'value', {
+          get: function () {
+            var checked = Array.from(slotContainer.querySelectorAll('input[name="roomLessons"]:checked'))
+              .map(function (cb) { return cb.value; });
+            return checked.length > 0 ? checked.join(', ') : '1ª Aula';
+          },
+          set: function (val) {
+            var list = String(val || '').split(',').map(function (s) { return s.trim(); });
+            slotContainer.querySelectorAll('input[name="roomLessons"]').forEach(function (cb) {
+              cb.checked = list.includes(cb.value);
+            });
+          }
+        });
+      }
+
+      // Remove horários injetados dinamicamente nas abas Controle em Sala, Turmas e Agendamentos
+      function cleanSchedulesAndDeduplicateClasses() {
+        var timeRegex = /\s*\(?\d{1,2}:\d{2}\s*(?:[-–aà]|às)\s*\d{1,2}:\d{2}\)?/gi;
+
+        document.querySelectorAll('#view-loans select option, #view-classes select option, #view-bookings select option').forEach(function (opt) {
+          if (timeRegex.test(opt.textContent)) {
+            opt.textContent = opt.textContent.replace(timeRegex, '').trim();
+          }
+        });
+
+        // Garante que o dropdown de Turmas em Controle em Sala mostre apenas as turmas únicas de Turmas
+        var sourceSelect = document.getElementById('studentsClassSelect');
+        var targetSelect = document.getElementById('roomClassSelect');
+        if (sourceSelect && targetSelect && sourceSelect.options.length > 1) {
+          var uniqueClasses = new Map();
+          Array.from(sourceSelect.options).forEach(function (opt) {
+            var val = (opt.value || '').trim();
+            var label = opt.textContent.replace(timeRegex, '').replace(/\s*\(\d+\s*alunos?\)/gi, '').trim();
+            if (val && !uniqueClasses.has(label.toUpperCase())) {
+              uniqueClasses.set(label.toUpperCase(), { value: val, label: label });
+            }
+          });
+
+          if (uniqueClasses.size > 0 && targetSelect.options.length - 1 !== uniqueClasses.size) {
+            var current = targetSelect.value;
+            targetSelect.innerHTML = '<option value="">Selecione a turma...</option>';
+            uniqueClasses.forEach(function (item) {
+              var o = document.createElement('option');
+              o.value = item.value;
+              o.textContent = item.label;
+              targetSelect.appendChild(o);
+            });
+            if (current) targetSelect.value = current;
+          }
+        }
+      }
+
+      var observer = new MutationObserver(cleanSchedulesAndDeduplicateClasses);
+      window.addEventListener('DOMContentLoaded', function () {
+        cleanSchedulesAndDeduplicateClasses();
+        observer.observe(document.body, { childList: true, subtree: true });
+      });
+    })();
+  </script>
+
 </body>
 </html>
+```[cite: 49]
