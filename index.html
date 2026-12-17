@@ -5,16 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SIGE-Tech v56 — Sistema Integrado de Gestão Escolar &amp; Tecnológica</title>
 
+  <!-- Favicon embutido (elimina erro 404 de favicon.ico) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306223b'/%3E%3Cpath d='M18 22H46V27H34.5V46H29.5V27H18V22Z' fill='%23facc15'/%3E%3Ccircle cx='46' cy='42' r='5' fill='%2338bdf8'/%3E%3C/svg%3E" />
 
+  <!-- Estilos Principais e Janelas Flutuantes -->
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="floating-windows.css" />
 
+  <!-- Bibliotecas Externas (XLSX, QRCode, JsBarcode) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
 
+  <!-- Shim Defensivo Antecipado + Limpeza Preventiva de Service Workers -->
   <script>
+    window.ensureInvoiceFieldsInForms = window.ensureInvoiceFieldsInForms || function () { return true; };
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function (regs) {
         regs.forEach(function (r) { r.unregister(); });
@@ -76,7 +82,7 @@
       </div>
 
       <div id="loginSuperAdminHint" class="auth-hint-box">
-        <strong>Acesso Administrador Geral:</strong> Usuário padrão <code>admin</code> e senha inicial <code>admin123</code>.
+        <strong>Acesso Administrador Geral:</strong> Usuário padrão <code>admin</code> e senha inicial <code>admin123</code> (será solicitada senha forte no primeiro acesso).
       </div>
 
       <div id="loginNoSchoolBanner" class="auth-hint-box hidden" style="background:#fef3c7;border-color:#f59e0b;color:#92400e;">
@@ -262,12 +268,12 @@
             <div class="quick-module-card" onclick="navigateTo('cards')">
               <span class="qm-icon">🪪</span>
               <strong>Carteirinhas CR80</strong>
-              <small>Emissão frente/verso com foto 3x4, QR Code, Brasão SP e PDF</small>
+              <small>Emissão frente/verso com foto 3x4, QR Code, Brasão e PDF</small>
             </div>
             <div class="quick-module-card" onclick="navigateTo('labels')">
               <span class="qm-icon">🏷️</span>
               <strong>Etiquetas Patrimônio</strong>
-              <small>Geração de etiquetas térmicas e A4 com código de barras</small>
+              <small>Geração de etiquetas térmicas e A4 com Marca, Modelo, SN e IMEI</small>
             </div>
             <div class="quick-module-card" onclick="navigateTo('reports')">
               <span class="qm-icon">📑</span>
@@ -277,7 +283,7 @@
             <div class="quick-module-card" onclick="navigateTo('admin')">
               <span class="qm-icon">⚙️</span>
               <strong>Administração</strong>
-              <small>Unidades escolares, usuários, identidade institucional e backup</small>
+              <small>Unidades escolares, brasão, usuários e identidade institucional</small>
             </div>
           </div>
         </section>
@@ -509,7 +515,6 @@
                 </div>
               </div>
 
-              <!-- Seleção de Equipamentos em Tempo Real -->
               <div class="form-group" style="margin-top:8px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
                   <label style="margin:0;">💻 Selecione os Equipamentos Disponíveis (Bloqueio automático enquanto em uso)</label>
@@ -548,7 +553,7 @@
           <div class="card-box">
             <div class="form-row" style="margin-bottom:12px;align-items:center;">
               <div class="form-group" style="margin-bottom:0;">
-                <input type="search" id="inventorySearchInput" oninput="renderInventoryView()" placeholder="🔍 Filtrar por Número, Patrimônio, Marca, Série ou Nota Fiscal..." />
+                <input type="search" id="inventorySearchInput" oninput="renderInventoryView()" placeholder="🔍 Filtrar por Número, Patrimônio, Marca, Modelo, Série, IMEI ou NF..." />
               </div>
               <div class="form-group" style="max-width:220px;margin-bottom:0;">
                 <select id="inventoryStatusFilter" onchange="renderInventoryView()">
@@ -757,13 +762,16 @@
               </div>
               <div class="form-group" style="min-width:220px;">
                 <label for="labelFilterInput">Filtrar Equipamentos</label>
-                <input type="search" id="labelFilterInput" oninput="renderLabelsView()" placeholder="Nº, Patrimônio, Marca ou Série..." />
+                <input type="search" id="labelFilterInput" oninput="renderLabelsView()" placeholder="Nº, Patrimônio, Marca, Modelo, SN ou IMEI..." />
               </div>
               <div class="form-group" style="max-width:170px;">
                 <label for="labelSkipSlotsInput">Pular Etiquetas (A4)</label>
                 <input type="number" id="labelSkipSlotsInput" min="0" max="29" value="0" oninput="renderLabelsView()" />
               </div>
             </div>
+            <p class="muted-hint" style="margin-top:4px;">
+              Cada etiqueta exibe o <strong>Nº próprio do CSV</strong>, <strong>Marca / Modelo</strong>, <strong>SN</strong> e, quando for celular/smartphone, <strong>IMEI 1 e IMEI 2</strong>.
+            </p>
           </div>
 
           <div id="qrLabelsPreviewGrid" class="labels-preview-grid"></div>
@@ -858,6 +866,21 @@
 
           <div class="card-box" style="margin-bottom:16px;">
             <h3 style="font-size:15px;margin-bottom:10px;">🏛️ Identidade Institucional da Unidade Ativa</h3>
+
+            <!-- Bloco de Brasão Oficial -->
+            <div class="sige-brasao-box" style="display:flex;align-items:center;gap:14px;padding:12px;margin-bottom:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;flex-wrap:wrap;">
+              <div class="sige-brasao-preview" style="width:64px;height:64px;border:1px dashed #94a3b8;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden;"></div>
+              <div style="flex:1;min-width:200px;">
+                <strong style="display:block;font-size:13.5px;color:#06223b;margin-bottom:4px;">Brasão Oficial da Escola</strong>
+                <span class="muted-hint" style="display:block;margin-bottom:8px;">Exibido nas carteirinhas estudantis, etiquetas e documentos impressos.</span>
+                <input type="file" class="sige-brasao-file" accept="image/*" style="display:none;" />
+                <div style="display:flex;gap:8px;">
+                  <button type="button" class="btn btn-primary btn-sm sige-brasao-add">📷 Inserir / Alterar Brasão</button>
+                  <button type="button" class="btn btn-danger btn-sm sige-brasao-del">🗑️ Excluir Brasão</button>
+                </div>
+              </div>
+            </div>
+
             <form onsubmit="event.preventDefault(); saveSchoolIdentity();">
               <div class="form-row">
                 <div class="form-group">
@@ -1148,6 +1171,7 @@
             <option value="NOTEBOOK">NOTEBOOK</option>
             <option value="CHROMEBOOK">CHROMEBOOK</option>
             <option value="TABLET">TABLET</option>
+            <option value="CELULAR">CELULAR / SMARTPHONE</option>
             <option value="DESKTOP">DESKTOP</option>
             <option value="PROJETOR">PROJETOR</option>
           </select>
@@ -1174,12 +1198,22 @@
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label for="eqSerialInput">Nº de Série</label>
+          <label for="eqSerialInput">Nº de Série (SN)</label>
           <input type="text" id="eqSerialInput" />
         </div>
         <div class="form-group">
           <label for="sigeEquipInvoiceInput">Nota Fiscal (NF)</label>
           <input type="text" id="sigeEquipInvoiceInput" />
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="eqImei1Input">IMEI 1 (se celular)</label>
+          <input type="text" id="eqImei1Input" placeholder="Opcional" />
+        </div>
+        <div class="form-group">
+          <label for="eqImei2Input">IMEI 2 (se celular)</label>
+          <input type="text" id="eqImei2Input" placeholder="Opcional" />
         </div>
       </div>
       <div class="form-group">
@@ -1276,643 +1310,658 @@
   <script src="sige-core-sync.js"></script>
 
   <!-- ======================================================================
-       6. MOTOR INTEGRADO: AGENDAMENTO REALTIME + TURMAS + CARTEIRINHAS
-       (Compatível com janelas flutuantes clonadas e sem horários)
+       6. CAMADA DE ESTABILIZAÇÃO SÊNIOR (ZERO LOOPS / EVENT-DRIVEN)
        ====================================================================== -->
   <script>
-    (function () {
-      var REALTIME_BOOKINGS_KEY = 'sige_realtime_bookings_v2';
+  (function () {
+    'use strict';
 
-      // Helper: sempre busca o elemento visível (dentro da janela flutuante ativa ou da view principal)
-      function getVisibleEl(selector) {
-        var all = Array.from(document.querySelectorAll(selector));
-        if (!all.length) return null;
-        var visible = all.reverse().find(function (el) {
-          return el.offsetParent !== null && !el.closest('.hidden');
-        });
-        return visible || all[0];
+    window.ensureInvoiceFieldsInForms = window.ensureInvoiceFieldsInForms || function () { return true; };
+
+    var BRASAO_KEY = 'sige_school_brasao_v1';
+    var REALTIME_BOOKINGS_KEY = 'sige_realtime_bookings_v2';
+
+    function getVisible(selector) {
+      var list = Array.from(document.querySelectorAll(selector));
+      if (!list.length) return null;
+      for (var i = list.length - 1; i >= 0; i--) {
+        if (list[i].offsetParent !== null && !list[i].closest('.hidden')) return list[i];
       }
+      return list[0];
+    }
 
-      // Helper: coleta dados reais do localStorage (escolas, usuários, turmas, equipamentos)
-      function getSigeStoreData() {
-        var classes = [];
-        var users = [];
-        var equipments = [];
-        var activeLoans = [];
-
-        Object.keys(localStorage).forEach(function (key) {
-          try {
-            var val = JSON.parse(localStorage.getItem(key));
-            if (!val) return;
-
-            // Caso o banco esteja em um objeto único por escola ou global
-            if (typeof val === 'object' && !Array.isArray(val)) {
-              if (Array.isArray(val.classes)) classes = classes.concat(val.classes);
-              if (Array.isArray(val.users)) users = users.concat(val.users);
-              if (Array.isArray(val.equipments)) equipments = equipments.concat(val.equipments);
-              if (Array.isArray(val.loans)) activeLoans = activeLoans.concat(val.loans);
-              if (Array.isArray(val.schools)) {
-                val.schools.forEach(function (sc) {
-                  if (Array.isArray(sc.classes)) classes = classes.concat(sc.classes);
-                  if (Array.isArray(sc.users)) users = users.concat(sc.users);
-                  if (Array.isArray(sc.equipments)) equipments = equipments.concat(sc.equipments);
-                  if (Array.isArray(sc.loans)) activeLoans = activeLoans.concat(sc.loans);
-                });
-              }
-            } else if (Array.isArray(val)) {
-              val.forEach(function (item) {
-                if (!item || typeof item !== 'object') return;
-                if (Array.isArray(item.students) && (item.name || item.turma)) classes.push(item);
-                if (item.email && (item.role || item.perfil)) users.push(item);
-                if (item.patrimony || item.patrimonio || item.serialNumber || item.serie) equipments.push(item);
-                if (item.equipId || item.patrimony || item.studentName) activeLoans.push(item);
-              });
-            }
-          } catch (e) {}
-        });
-
-        // Deduplica turmas pelo nome + período
-        var uniqueClassesMap = new Map();
-        classes.forEach(function (c) {
-          var name = (c.name || c.turma || '').trim();
-          if (name) {
-            var k = name.toUpperCase();
-            if (!uniqueClassesMap.has(k)) uniqueClassesMap.set(k, c);
-          }
-        });
-
-        // Deduplica usuários pelo e-mail/nome
-        var uniqueUsersMap = new Map();
-        users.forEach(function (u) {
-          var name = (u.name || u.nome || '').trim();
-          if (name && name.toLowerCase() !== 'super admin') {
-            var k = (u.email || name).toLowerCase();
-            if (!uniqueUsersMap.has(k)) uniqueUsersMap.set(k, u);
-          }
-        });
-
-        // Deduplica equipamentos pelo id/patrimônio
-        var uniqueEquipsMap = new Map();
-        equipments.forEach(function (eq) {
-          var id = String(eq.id || eq.patrimony || eq.patrimonio || eq.num || '');
-          if (id && !uniqueEquipsMap.has(id)) uniqueEquipsMap.set(id, eq);
-        });
-
-        return {
-          classes: Array.from(uniqueClassesMap.values()),
-          users: Array.from(uniqueUsersMap.values()),
-          equipments: Array.from(uniqueEquipsMap.values()),
-          activeLoans: activeLoans
-        };
+    function getBrasaoHTML(sizePx) {
+      var src = localStorage.getItem(BRASAO_KEY) || '';
+      if (src) {
+        return '<img src="' + src + '" alt="Brasão" style="width:' + sizePx + 'px;height:' + sizePx + 'px;object-fit:contain;border-radius:4px;background:#fff;padding:2px;flex-shrink:0;" />';
       }
+      return '<svg viewBox="0 0 64 64" style="width:' + sizePx + 'px;height:' + sizePx + 'px;flex-shrink:0;"><path d="M12 8h40v24c0 14-20 24-20 24S12 46 12 32V8z" fill="#1e293b" stroke="#facc15" stroke-width="3"/><path d="M16 16h32M16 24h32M16 32h32" stroke="#f8fafc" stroke-width="3"/><circle cx="32" cy="24" r="7" fill="#dc2626" stroke="#facc15" stroke-width="2"/></svg>';
+    }
 
-      function getRealtimeBookings() {
+    function readStore() {
+      var classes = [];
+      var users = [];
+      var equips = [];
+
+      Object.keys(localStorage).forEach(function (key) {
+        if (key === BRASAO_KEY || key === REALTIME_BOOKINGS_KEY) return;
         try {
-          return JSON.parse(localStorage.getItem(REALTIME_BOOKINGS_KEY) || '[]');
-        } catch (e) {
-          return [];
-        }
-      }
+          var raw = localStorage.getItem(key);
+          if (!raw || (raw[0] !== '{' && raw[0] !== '[')) return;
+          var val = JSON.parse(raw);
 
-      function saveRealtimeBookings(list) {
-        localStorage.setItem(REALTIME_BOOKINGS_KEY, JSON.stringify(list));
-      }
-
-      // ==================================================================
-      // 1. AGENDAMENTOS EM TEMPO REAL (Professores + Equipamentos + Liberação)
-      // ==================================================================
-      function syncRealtimeBookingUI() {
-        var data = getSigeStoreData();
-        var bookings = getRealtimeBookings();
-
-        // A. Preenche lista de professores cadastrados pela gestão/admin
-        document.querySelectorAll('#bookingTeacherInput').forEach(function (sel) {
-          if (sel.tagName !== 'SELECT') return;
-          var current = sel.value;
-          var html = '<option value="">Selecione o professor cadastrado...</option>';
-          data.users.forEach(function (u) {
-            var uName = u.name || u.nome || '';
-            var uRole = u.subject ? ' (' + u.subject + ')' : '';
-            html += '<option value="' + uName + '">' + uName + uRole + '</option>';
-          });
-          if (sel.innerHTML !== html) {
-            sel.innerHTML = html;
-            if (current) sel.value = current;
+          function scanObj(obj) {
+            if (!obj || typeof obj !== 'object') return;
+            if (Array.isArray(obj.classes)) classes = classes.concat(obj.classes);
+            if (Array.isArray(obj.users)) users = users.concat(obj.users);
+            if (Array.isArray(obj.equipments)) equips = equips.concat(obj.equipments);
+            if (Array.isArray(obj.schools)) obj.schools.forEach(scanObj);
           }
-        });
 
-        // B. Preenche lista de turmas únicas sem horários
-        document.querySelectorAll('#bookingClassSelect, #cardsClassSelect, #roomClassSelect').forEach(function (sel) {
-          var current = sel.value;
-          var html = '<option value="">Selecione a turma...</option>';
-          data.classes.forEach(function (c) {
-            var val = c.id || c.name;
-            var label = (c.name || c.turma || '').trim();
-            html += '<option value="' + val + '">' + label + '</option>';
-          });
-          if (data.classes.length > 0 && sel.options.length !== data.classes.length + 1) {
-            sel.innerHTML = html;
-            if (current) sel.value = current;
-          }
-        });
-
-        // C. Descobre quais equipamentos estão ocupados no momento (via Agendamento ativo ou Controle em Sala)
-        var busyMap = {};
-        bookings.forEach(function (bk) {
-          if (bk.status === 'active' && Array.isArray(bk.allocatedEquips)) {
-            bk.allocatedEquips.forEach(function (eqItem) {
-              if (!eqItem.released) {
-                busyMap[String(eqItem.id)] = {
-                  className: bk.className,
-                  teacher: bk.teacher,
-                  lessons: bk.lessons
-                };
-              }
+          if (Array.isArray(val)) {
+            val.forEach(function (item) {
+              if (!item || typeof item !== 'object') return;
+              if (Array.isArray(item.students) && (item.name || item.turma)) classes.push(item);
+              else if (item.email && (item.role || item.perfil)) users.push(item);
+              else if (item.patrimony || item.patrimonio || item.serialNumber || item.serie || item.sn || item.imei1) equips.push(item);
             });
+          } else {
+            scanObj(val);
           }
-        });
+        } catch (e) {}
+      });
 
-        // D. Renderiza grade de equipamentos disponíveis / em uso em tempo real
-        document.querySelectorAll('#bookingRealtimeEquipGrid').forEach(function (grid) {
-          var selectedIds = Array.from(grid.querySelectorAll('input[type="checkbox"]:checked')).map(function (cb) {
-            return cb.value;
-          });
+      var clsMap = new Map();
+      classes.forEach(function (c) {
+        var name = String(c.name || c.turma || '').trim();
+        if (name && !clsMap.has(name.toUpperCase())) clsMap.set(name.toUpperCase(), c);
+      });
 
-          if (!data.equipments.length) {
-            grid.innerHTML = '<p class="muted-hint" style="grid-column:1/-1;margin:0;">Nenhum equipamento cadastrado no inventário.</p>';
-            return;
-          }
-
-          grid.innerHTML = data.equipments.map(function (eq) {
-            var eqId = String(eq.id || eq.patrimony || eq.num);
-            var numLabel = eq.num ? '#' + String(eq.num).padStart(2, '0') + ' • ' : '';
-            var patLabel = eq.patrimony || eq.patrimonio || eqId;
-            var modelLabel = (eq.brand || eq.marca || '') + ' ' + (eq.model || eq.modelo || '');
-            var statusRaw = String(eq.status || 'Funcionando').toLowerCase();
-            var isBroken = statusRaw.includes('manut') || statusRaw.includes('defeito') || statusRaw.includes('baix');
-            var busyInfo = busyMap[eqId];
-
-            if (busyInfo) {
-              return '' +
-                '<div style="padding:8px;border:1px solid #fca5a5;background:#fef2f2;border-radius:6px;font-size:12px;opacity:0.9;">' +
-                  '<div style="font-weight:700;color:#b91c1c;">🔴 ' + numLabel + patLabel + '</div>' +
-                  '<div style="color:#7f1d1d;font-size:11px;">Em uso: <strong>' + busyInfo.className + '</strong></div>' +
-                  '<div style="color:#991b1b;font-size:10.5px;">Prof. ' + busyInfo.teacher + ' (' + busyInfo.lessons + ')</div>' +
-                '</div>';
-            }
-
-            if (isBroken) {
-              return '' +
-                '<div style="padding:8px;border:1px solid #cbd5e1;background:#e2e8f0;border-radius:6px;font-size:12px;color:#475569;">' +
-                  '<div style="font-weight:700;">🛠️ ' + numLabel + patLabel + '</div>' +
-                  '<div style="font-size:11px;">Indisponível (' + (eq.status || 'Manutenção') + ')</div>' +
-                '</div>';
-            }
-
-            var isChecked = selectedIds.includes(eqId) ? 'checked' : '';
-            return '' +
-              '<label style="display:flex;align-items:flex-start;gap:6px;padding:8px;border:1px solid #86efac;background:#f0fdf4;border-radius:6px;cursor:pointer;font-size:12px;">' +
-                '<input type="checkbox" class="sige-bk-equip-chk" value="' + eqId + '" data-label="' + (numLabel + patLabel).trim() + '" ' + isChecked + ' style="margin-top:2px;">' +
-                '<div>' +
-                  '<div style="font-weight:700;color:#166534;">🟢 ' + numLabel + patLabel + '</div>' +
-                  '<div style="color:#15803d;font-size:11px;">' + (modelLabel.trim() || 'Disponível') + '</div>' +
-                '</div>' +
-              '</label>';
-          }).join('');
-        });
-
-        // E. Renderiza lista de reservas ativas com liberação em lote ou individual
-        document.querySelectorAll('#realtimeBookingsListContainer').forEach(function (container) {
-          var activeList = bookings.filter(function (b) { return b.status === 'active'; });
-          if (!activeList.length) {
-            container.innerHTML = '<p class="muted-hint">Nenhuma turma utilizando equipamentos agendados neste momento. Todos os equipamentos estão livres.</p>';
-            return;
-          }
-
-          container.innerHTML = activeList.map(function (bk) {
-            var inUseEquips = (bk.allocatedEquips || []).filter(function (e) { return !e.released; });
-            return '' +
-              '<div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;margin-bottom:12px;background:#ffffff;">' +
-                '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">' +
-                  '<div>' +
-                    '<strong style="font-size:14px;color:#06223b;">🎓 Turma: ' + bk.className + '</strong> • ' +
-                    '<span style="font-size:13px;color:#334155;">Prof. <strong>' + bk.teacher + '</strong></span> • ' +
-                    '<span style="font-size:12px;background:#fef08a;color:#854d0e;padding:2px 8px;border-radius:12px;font-weight:600;">' + bk.lessons + ' (' + bk.date + ')</span>' +
-                  '</div>' +
-                  '<button type="button" class="btn btn-warning btn-sm" onclick="sigeReleaseBookingBatch(\'' + bk.id + '\')">🔓 Liberar Todos da Turma (' + inUseEquips.length + ')</button>' +
-                '</div>' +
-                '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-                  inUseEquips.map(function (eq) {
-                    return '' +
-                      '<div style="display:inline-flex;align-items:center;gap:8px;background:#fef2f2;border:1px solid #fecaca;padding:5px 10px;border-radius:6px;font-size:12px;">' +
-                        '<span style="color:#991b1b;font-weight:600;">💻 ' + eq.label + (eq.studentName ? ' (' + eq.studentName + ')' : '') + '</span>' +
-                        '<button type="button" onclick="sigeReleaseSingleBookingEquip(\'' + bk.id + '\', \'' + eq.id + '\')" style="background:#16a34a;color:#fff;border:none;border-radius:4px;padding:2px 7px;font-size:11px;cursor:pointer;" title="Liberar apenas este equipamento">Liberar</button>' +
-                      '</div>';
-                  }).join('') +
-                '</div>' +
-              '</div>';
-          }).join('');
-        });
-      }
-
-      window.sigeSelectAllAvailableBookingEquips = function (selectAll) {
-        var grid = getVisibleEl('#bookingRealtimeEquipGrid');
-        if (!grid) return;
-        grid.querySelectorAll('.sige-bk-equip-chk').forEach(function (cb) {
-          cb.checked = selectAll;
-        });
-      };
-
-      window.sigeSubmitRealtimeBooking = function () {
-        var dateEl = getVisibleEl('#bookingDateInput');
-        var slotEl = getVisibleEl('#bookingSlotSelect');
-        var teacherEl = getVisibleEl('#bookingTeacherInput');
-        var classEl = getVisibleEl('#bookingClassSelect');
-        var notesEl = getVisibleEl('#bookingNotesInput');
-        var grid = getVisibleEl('#bookingRealtimeEquipGrid');
-
-        var teacher = teacherEl ? teacherEl.value.trim() : '';
-        var classVal = classEl ? classEl.value : '';
-        var className = (classEl && classEl.selectedIndex > 0) ? classEl.options[classEl.selectedIndex].textContent.trim() : '';
-
-        if (!teacher) return alert('Selecione o Professor(a) responsável.');
-        if (!classVal) return alert('Selecione a Turma.');
-
-        var checkedLessons = slotEl
-          ? Array.from(slotEl.querySelectorAll('input[name="bookingLessons"]:checked')).map(function (c) { return c.value; })
-          : ['1ª Aula'];
-        if (!checkedLessons.length) return alert('Selecione pelo menos uma aula.');
-
-        var selectedEquips = grid
-          ? Array.from(grid.querySelectorAll('.sige-bk-equip-chk:checked')).map(function (cb) {
-              return { id: cb.value, label: cb.getAttribute('data-label') || cb.value, released: false };
-            })
-          : [];
-
-        if (!selectedEquips.length) {
-          return alert('Selecione pelo menos 1 equipamento disponível para alocar à turma.');
+      var usrMap = new Map();
+      users.forEach(function (u) {
+        var name = String(u.name || u.nome || '').trim();
+        if (name && name.toLowerCase() !== 'super admin') {
+          var k = String(u.email || name).toLowerCase();
+          if (!usrMap.has(k)) usrMap.set(k, u);
         }
+      });
 
-        var bookings = getRealtimeBookings();
-        bookings.unshift({
-          id: 'bk_' + Date.now(),
-          date: dateEl ? dateEl.value : new Date().toISOString().slice(0, 10),
-          lessons: checkedLessons.join(', '),
-          teacher: teacher,
-          classId: classVal,
-          className: className,
-          notes: notesEl ? notesEl.value.trim() : '',
-          status: 'active',
-          allocatedEquips: selectedEquips
+      var eqMap = new Map();
+      equips.forEach(function (eq, idx) {
+        var id = String(eq.id || eq.patrimony || eq.patrimonio || eq.serialNumber || eq.serie || idx);
+        if (eqMap.has(id)) return;
+
+        var num = eq.num || eq.numero || eq.number || eq['Nº'] || eq['N°'] || (idx + 1);
+        var cat = String(eq.category || eq.categoria || eq.tipo || 'EQUIPAMENTO').toUpperCase();
+        var brand = String(eq.brand || eq.marca || '').trim();
+        var model = String(eq.model || eq.modelo || '').trim();
+        var sn = String(eq.serialNumber || eq.serial || eq.serie || eq.sn || eq['S/N'] || '').trim();
+        var pat = String(eq.patrimony || eq.patrimonio || sn || 'S/N').trim();
+        var imei1 = String(eq.imei1 || eq.IMEI1 || eq['IMEI 1'] || eq.imei || '').trim();
+        var imei2 = String(eq.imei2 || eq.IMEI2 || eq['IMEI 2'] || '').trim();
+        var status = String(eq.status || 'Funcionando');
+        var isPhone = /CELULAR|SMARTPHONE|TELEFONE|IPHONE|MOBILE|CHIP/.test(cat) || Boolean(imei1 || imei2);
+
+        eqMap.set(id, {
+          id: id,
+          num: num,
+          category: cat,
+          brand: brand,
+          model: model,
+          sn: sn,
+          patrimony: pat,
+          imei1: imei1,
+          imei2: imei2,
+          status: status,
+          isPhone: isPhone
         });
+      });
 
-        saveRealtimeBookings(bookings);
-        syncRealtimeBookingUI();
-        alert('✅ Reserva confirmada! ' + selectedEquips.length + ' equipamento(s) alocado(s) para a turma ' + className + '.');
+      return {
+        classes: Array.from(clsMap.values()),
+        users: Array.from(usrMap.values()),
+        equipments: Array.from(eqMap.values())
       };
+    }
 
-      window.sigeReleaseBookingBatch = function (bookingId) {
-        if (!confirm('Deseja liberar TODOS os equipamentos desta turma para uso de outras turmas?')) return;
-        var bookings = getRealtimeBookings();
-        bookings.forEach(function (bk) {
-          if (bk.id === bookingId) {
-            bk.status = 'released';
-            (bk.allocatedEquips || []).forEach(function (e) { e.released = true; });
-          }
-        });
-        saveRealtimeBookings(bookings);
-        syncRealtimeBookingUI();
-      };
+    function getRealtimeBookings() {
+      try { return JSON.parse(localStorage.getItem(REALTIME_BOOKINGS_KEY) || '[]'); } catch (e) { return []; }
+    }
+    function saveRealtimeBookings(list) {
+      localStorage.setItem(REALTIME_BOOKINGS_KEY, JSON.stringify(list));
+    }
 
-      window.sigeReleaseSingleBookingEquip = function (bookingId, equipId) {
-        var bookings = getRealtimeBookings();
-        bookings.forEach(function (bk) {
-          if (bk.id === bookingId) {
-            (bk.allocatedEquips || []).forEach(function (e) {
-              if (String(e.id) === String(equipId)) e.released = true;
-            });
-            var stillBusy = (bk.allocatedEquips || []).some(function (e) { return !e.released; });
-            if (!stillBusy) bk.status = 'released';
-          }
-        });
-        saveRealtimeBookings(bookings);
-        syncRealtimeBookingUI();
-      };
+    // ------------------------------------------------------------------
+    // A. BRASÃO NA ABA ADMINISTRAÇÃO
+    // ------------------------------------------------------------------
+    function bindBrasaoManagers() {
+      document.querySelectorAll('.sige-brasao-box').forEach(function (box) {
+        var preview = box.querySelector('.sige-brasao-preview');
+        if (preview) preview.innerHTML = getBrasaoHTML(56);
+        if (box.dataset.bound === '1') return;
+        box.dataset.bound = '1';
 
-      // ==================================================================
-      // 2. TURMAS: Deduplicação de Cartões + Exclusão Real
-      // ==================================================================
-      function deleteClassByIdOrName(classId, className) {
-        if (!confirm('Tem certeza que deseja EXCLUIR a turma "' + className + '" e todos os seus alunos?')) return;
+        var fileInput = box.querySelector('.sige-brasao-file');
+        var addBtn = box.querySelector('.sige-brasao-add');
+        var delBtn = box.querySelector('.sige-brasao-del');
 
-        Object.keys(localStorage).forEach(function (key) {
-          try {
-            var data = JSON.parse(localStorage.getItem(key));
-            if (!data) return;
-            var changed = false;
-
-            if (Array.isArray(data)) {
-              var filtered = data.filter(function (item) {
-                return String(item.id) !== String(classId) && String(item.name || item.turma).trim() !== className;
+        if (addBtn && fileInput) {
+          addBtn.onclick = function () { fileInput.click(); };
+          fileInput.onchange = function (e) {
+            var file = e.target.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function (ev) {
+              localStorage.setItem(BRASAO_KEY, ev.target.result);
+              document.querySelectorAll('.sige-brasao-preview').forEach(function (p) {
+                p.innerHTML = getBrasaoHTML(56);
               });
-              if (filtered.length !== data.length) {
-                localStorage.setItem(key, JSON.stringify(filtered));
-              }
-            } else if (typeof data === 'object') {
-              if (Array.isArray(data.classes)) {
-                var f1 = data.classes.filter(function (c) {
-                  return String(c.id) !== String(classId) && String(c.name || c.turma).trim() !== className;
-                });
-                if (f1.length !== data.classes.length) { data.classes = f1; changed = true; }
-              }
-              if (Array.isArray(data.schools)) {
-                data.schools.forEach(function (sc) {
-                  if (Array.isArray(sc.classes)) {
-                    var f2 = sc.classes.filter(function (c) {
-                      return String(c.id) !== String(classId) && String(c.name || c.turma).trim() !== className;
-                    });
-                    if (f2.length !== sc.classes.length) { sc.classes = f2; changed = true; }
-                  }
-                });
-              }
-              if (changed) localStorage.setItem(key, JSON.stringify(data));
-            }
-          } catch (e) {}
-        });
+              alert('Brasão salvo com sucesso!');
+            };
+            reader.readAsDataURL(file);
+          };
+        }
+        if (delBtn) {
+          delBtn.onclick = function () {
+            if (!confirm('Deseja excluir o brasão atual?')) return;
+            localStorage.removeItem(BRASAO_KEY);
+            document.querySelectorAll('.sige-brasao-preview').forEach(function (p) {
+              p.innerHTML = getBrasaoHTML(56);
+            });
+          };
+        }
+      });
+    }
 
-        if (typeof window.renderClassesView === 'function') window.renderClassesView();
-        syncRealtimeBookingUI();
-        alert('Turma "' + className + '" excluída com sucesso!');
+    // ------------------------------------------------------------------
+    // B. AGENDAMENTOS EM TEMPO REAL
+    // ------------------------------------------------------------------
+    function syncRealtimeBookingUI() {
+      var data = readStore();
+      var bookings = getRealtimeBookings();
+
+      var teacherSel = getVisible('#bookingTeacherInput');
+      if (teacherSel && teacherSel.tagName === 'SELECT') {
+        var curT = teacherSel.value;
+        teacherSel.innerHTML = '<option value="">Selecione o professor cadastrado...</option>' +
+          data.users.map(function (u) {
+            var n = u.name || u.nome || '';
+            return '<option value="' + n + '">' + n + (u.subject ? ' (' + u.subject + ')' : '') + '</option>';
+          }).join('');
+        if (curT) teacherSel.value = curT;
       }
 
-      window.sigeDeleteSelectedClass = function () {
-        var sel = getVisibleEl('#studentsClassSelect');
-        if (!sel || !sel.value) return alert('Selecione uma turma para excluir.');
-        var label = sel.options[sel.selectedIndex].textContent.replace(/\s*\(.*?\)/g, '').trim();
-        deleteClassByIdOrName(sel.value, label);
-      };
+      var classSel = getVisible('#bookingClassSelect');
+      if (classSel) {
+        var curC = classSel.value;
+        classSel.innerHTML = '<option value="">Selecione a turma...</option>' +
+          data.classes.map(function (c) {
+            return '<option value="' + String(c.id || c.name) + '">' + (c.name || c.turma) + '</option>';
+          }).join('');
+        if (curC) classSel.value = curC;
+      }
 
-      function deduplicateAndEnhanceClassCards() {
-        document.querySelectorAll('#classesCardsGrid').forEach(function (grid) {
-          var seenNames = new Set();
-          Array.from(grid.children).forEach(function (card) {
-            var titleEl = card.querySelector('strong, h4, .class-title') || card;
-            var rawText = (titleEl.textContent || '').trim().split('\n')[0].trim();
-            if (!rawText) return;
-
-            if (seenNames.has(rawText.toUpperCase())) {
-              card.remove();
-              return;
-            }
-            seenNames.add(rawText.toUpperCase());
-
-            if (!card.querySelector('.sige-card-del-btn')) {
-              var delBtn = document.createElement('button');
-              delBtn.type = 'button';
-              delBtn.className = 'btn btn-danger btn-sm sige-card-del-btn';
-              delBtn.style.cssText = 'margin-top:8px;width:100%;font-size:11.5px;padding:4px 8px;';
-              delBtn.innerHTML = '🗑️ Excluir Turma';
-              delBtn.onclick = function (ev) {
-                ev.stopPropagation();
-                deleteClassByIdOrName('', rawText);
-              };
-              card.appendChild(delBtn);
+      var busyMap = {};
+      bookings.forEach(function (bk) {
+        if (bk.status === 'active' && Array.isArray(bk.allocatedEquips)) {
+          bk.allocatedEquips.forEach(function (eqItem) {
+            if (!eqItem.released) {
+              busyMap[String(eqItem.id)] = { className: bk.className, teacher: bk.teacher, lessons: bk.lessons };
             }
           });
-        });
+        }
+      });
+
+      var grid = getVisible('#bookingRealtimeEquipGrid');
+      if (grid) {
+        var checkedIds = Array.from(grid.querySelectorAll('input[type="checkbox"]:checked')).map(function (c) { return c.value; });
+        if (!data.equipments.length) {
+          grid.innerHTML = '<p class="muted-hint" style="grid-column:1/-1;margin:0;">Nenhum equipamento cadastrado.</p>';
+        } else {
+          grid.innerHTML = data.equipments.map(function (eq) {
+            var label = '#' + String(eq.num).padStart(2, '0') + ' • ' + eq.patrimony;
+            var modelLabel = [eq.brand, eq.model].filter(Boolean).join(' ') || eq.category;
+            var stLower = eq.status.toLowerCase();
+            var isBroken = stLower.includes('manut') || stLower.includes('defeito') || stLower.includes('baix');
+            var busy = busyMap[eq.id];
+
+            if (busy) {
+              return '<div style="padding:8px;border:1px solid #fca5a5;background:#fef2f2;border-radius:6px;font-size:12px;">' +
+                '<div style="font-weight:700;color:#b91c1c;">🔴 ' + label + '</div>' +
+                '<div style="color:#7f1d1d;font-size:11px;">Em uso: <strong>' + busy.className + '</strong></div>' +
+                '<div style="color:#991b1b;font-size:10.5px;">Prof. ' + busy.teacher + ' (' + busy.lessons + ')</div>' +
+              '</div>';
+            }
+            if (isBroken) {
+              return '<div style="padding:8px;border:1px solid #cbd5e1;background:#e2e8f0;border-radius:6px;font-size:12px;color:#475569;">' +
+                '<div style="font-weight:700;">🛠️ ' + label + '</div>' +
+                '<div style="font-size:11px;">Indisponível (' + eq.status + ')</div>' +
+              '</div>';
+            }
+            return '<label style="display:flex;align-items:flex-start;gap:6px;padding:8px;border:1px solid #86efac;background:#f0fdf4;border-radius:6px;cursor:pointer;font-size:12px;">' +
+              '<input type="checkbox" class="sige-bk-equip-chk" value="' + eq.id + '" data-label="' + label + '" ' + (checkedIds.includes(eq.id) ? 'checked' : '') + ' style="margin-top:2px;">' +
+              '<div><div style="font-weight:700;color:#166534;">🟢 ' + label + '</div><div style="color:#15803d;font-size:11px;">' + modelLabel + '</div></div>' +
+            '</label>';
+          }).join('');
+        }
       }
 
-      // ==================================================================
-      // 3. CARTEIRINHAS: Sincronização com Turmas + Layout Azul/Dourado
-      // ==================================================================
-      function buildNavyGoldCardHTML(st) {
-        var name = st.name || st.nome || 'ESTUDANTE';
-        var ra = st.ra || st.RA || '---';
-        var turma = st.className || st.turma || '---';
-        var photo = st.photo || st.foto || '';
-        var qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=' + encodeURIComponent('https://saladofuturo.educacao.sp.gov.br/?ra=' + ra) + '&color=06223b&bgcolor=facc15';
-        var brasaoSvg = '<svg viewBox="0 0 64 64" style="width:34px;height:34px;flex-shrink:0;"><path d="M12 8h40v24c0 14-20 24-20 24S12 46 12 32V8z" fill="#1e293b" stroke="#facc15" stroke-width="3"/><path d="M16 16h32M16 24h32M16 32h32" stroke="#f8fafc" stroke-width="3"/><circle cx="32" cy="24" r="7" fill="#dc2626" stroke="#facc15" stroke-width="2"/></svg>';
-
-        return '' +
-          '<div style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;">' +
-            '<div style="background:linear-gradient(135deg,#06223b 0%,#0f3460 100%);color:#facc15;border:2px solid #facc15;border-radius:10px;width:330px;height:208px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,sans-serif;">' +
-              '<div style="display:flex;align-items:center;gap:8px;border-bottom:1px solid rgba(250,204,21,0.4);padding-bottom:6px;">' +
-                brasaoSvg +
-                '<div>' +
-                  '<div style="font-size:8.5px;letter-spacing:0.8px;color:#fef08a;text-transform:uppercase;">Governo do Estado de São Paulo</div>' +
-                  '<div style="font-size:10.5px;font-weight:700;">IDENTIFICAÇÃO ESTUDANTIL</div>' +
-                '</div>' +
+      var listContainer = getVisible('#realtimeBookingsListContainer');
+      if (listContainer) {
+        var active = bookings.filter(function (b) { return b.status === 'active'; });
+        if (!active.length) {
+          listContainer.innerHTML = '<p class="muted-hint">Nenhuma turma utilizando equipamentos agendados neste momento.</p>';
+        } else {
+          listContainer.innerHTML = active.map(function (bk) {
+            var inUse = (bk.allocatedEquips || []).filter(function (e) { return !e.released; });
+            return '<div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;margin-bottom:12px;background:#fff;">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">' +
+                '<div><strong style="font-size:14px;color:#06223b;">🎓 ' + bk.className + '</strong> • Prof. <strong>' + bk.teacher + '</strong> • <span style="font-size:12px;background:#fef08a;color:#854d0e;padding:2px 8px;border-radius:12px;font-weight:600;">' + bk.lessons + ' (' + bk.date + ')</span></div>' +
+                '<button type="button" class="btn btn-warning btn-sm" onclick="sigeReleaseBookingBatch(\'' + bk.id + '\')">🔓 Liberar Todos (' + inUse.length + ')</button>' +
               '</div>' +
-              '<div style="display:flex;gap:10px;align-items:center;">' +
-                '<div style="width:68px;height:90px;border:1.5px solid #facc15;border-radius:4px;overflow:hidden;background:#0a192f;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
-                  (photo ? '<img src="' + photo + '" style="width:100%;height:100%;object-fit:cover;">' : '<span style="font-size:10px;color:#fef08a;">3x4</span>') +
-                '</div>' +
-                '<div style="font-size:11px;line-height:1.4;overflow:hidden;">' +
-                  '<div style="font-size:8.5px;color:#fef08a;">ESTUDANTE</div>' +
-                  '<div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;">' + name + '</div>' +
-                  '<div><span style="font-size:9px;color:#fef08a;">RA:</span> <strong>' + ra + '</strong></div>' +
-                  '<div><span style="font-size:9px;color:#fef08a;">TURMA:</span> <strong>' + turma + '</strong></div>' +
-                  '<div><span style="font-size:9px;color:#fef08a;">VALIDADE:</span> <strong>2026</strong></div>' +
-                '</div>' +
-              '</div>' +
-              '<div style="font-size:8px;text-align:right;color:#fef08a;">Secretaria da Educação • SP</div>' +
-            '</div>' +
-            '<div style="background:#06223b;color:#facc15;border:2px solid #facc15;border-radius:10px;width:330px;height:208px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,sans-serif;">' +
-              '<div style="text-align:center;border-bottom:1px solid rgba(250,204,21,0.4);padding-bottom:5px;font-size:11px;font-weight:700;letter-spacing:0.8px;">SALA DO FUTURO • ACESSO DIGITAL</div>' +
-              '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
-                '<div style="font-size:9.5px;color:#fef08a;line-height:1.35;">' +
-                  '<p style="margin:0 0 6px 0;">Aponte a câmera para o QR Code para acessar o portal <strong>Sala do Futuro</strong>, tarefas, frequência e boletim.</p>' +
-                  '<p style="margin:0;font-size:8.5px;color:#facc15;">Documento de uso escolar pessoal.</p>' +
-                '</div>' +
-                '<div style="background:#facc15;padding:4px;border-radius:6px;flex-shrink:0;">' +
-                  '<img src="' + qrUrl + '" style="width:80px;height:80px;display:block;">' +
-                '</div>' +
-              '</div>' +
-              '<div style="border-top:1px dashed rgba(250,204,21,0.5);padding-top:5px;text-align:center;font-size:8.5px;color:#fef08a;">Direção / Coordenação da Unidade Escolar</div>' +
-            '</div>' +
-          '</div>';
-      }
-
-      window.renderCardsView = function () {
-        var select = getVisibleEl('#cardsClassSelect');
-        var container = getVisibleEl('#cardsPreviewContainer');
-        if (!container) return;
-
-        var data = getSigeStoreData();
-        var selectedVal = select ? select.value : '';
-
-        if (!selectedVal && data.classes.length > 0 && select) {
-          selectedVal = String(data.classes[0].id || data.classes[0].name);
-          select.value = selectedVal;
-        }
-
-        var targetClass = data.classes.find(function (c) {
-          return String(c.id) === String(selectedVal) || String(c.name) === String(selectedVal);
-        });
-
-        var students = (targetClass && Array.isArray(targetClass.students))
-          ? targetClass.students.map(function (st) { return Object.assign({ className: targetClass.name }, st); })
-          : [];
-
-        if (!students.length) {
-          container.innerHTML = '<p class="muted-hint">Selecione uma turma com alunos cadastrados para visualizar as carteirinhas.</p>';
-          return;
-        }
-
-        container.innerHTML = students.map(function (st) {
-          var ra = st.ra || st.RA || '';
-          var name = (st.name || st.nome || 'Estudante').replace(/'/g, "\\'");
-          return '' +
-            '<div class="card-box" style="margin-bottom:16px;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
-              buildNavyGoldCardHTML(st) +
-              '<div style="display:flex;gap:10px;justify-content:center;margin-top:4px;">' +
-                '<button type="button" class="btn btn-secondary btn-sm" onclick="openSigePhotoModal(\'' + ra + '\', \'' + name + '\')">📷 Foto 3x4</button>' +
-                '<button type="button" class="btn btn-primary btn-sm" onclick="printIndividualStudentCard(\'' + ra + '\')">🖨️ Imprimir Individual</button>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+                inUse.map(function (eq) {
+                  return '<div style="display:inline-flex;align-items:center;gap:8px;background:#fef2f2;border:1px solid #fecaca;padding:5px 10px;border-radius:6px;font-size:12px;">' +
+                    '<span style="color:#991b1b;font-weight:600;">💻 ' + eq.label + '</span>' +
+                    '<button type="button" onclick="sigeReleaseSingleBookingEquip(\'' + bk.id + '\', \'' + eq.id + '\')" style="background:#16a34a;color:#fff;border:none;border-radius:4px;padding:2px 7px;font-size:11px;cursor:pointer;">Liberar</button>' +
+                  '</div>';
+                }).join('') +
               '</div>' +
             '</div>';
+          }).join('');
+        }
+      }
+    }
+
+    window.sigeSelectAllAvailableBookingEquips = function (flag) {
+      var grid = getVisible('#bookingRealtimeEquipGrid');
+      if (grid) grid.querySelectorAll('.sige-bk-equip-chk').forEach(function (c) { c.checked = flag; });
+    };
+
+    window.sigeSubmitRealtimeBooking = function () {
+      var dateEl = getVisible('#bookingDateInput');
+      var slotEl = getVisible('#bookingSlotSelect');
+      var teacherEl = getVisible('#bookingTeacherInput');
+      var classEl = getVisible('#bookingClassSelect');
+      var notesEl = getVisible('#bookingNotesInput');
+      var grid = getVisible('#bookingRealtimeEquipGrid');
+
+      var teacher = teacherEl ? teacherEl.value.trim() : '';
+      var classVal = classEl ? classEl.value : '';
+      var className = (classEl && classEl.selectedIndex > 0) ? classEl.options[classEl.selectedIndex].textContent.trim() : '';
+      if (!teacher) return alert('Selecione o Professor(a).');
+      if (!classVal) return alert('Selecione a Turma.');
+
+      var lessons = slotEl ? Array.from(slotEl.querySelectorAll('input[name="bookingLessons"]:checked')).map(function (c) { return c.value; }) : ['1ª Aula'];
+      if (!lessons.length) return alert('Selecione ao menos uma aula.');
+
+      var equips = grid ? Array.from(grid.querySelectorAll('.sige-bk-equip-chk:checked')).map(function (c) {
+        return { id: c.value, label: c.getAttribute('data-label') || c.value, released: false };
+      }) : [];
+      if (!equips.length) return alert('Selecione ao menos 1 equipamento disponível.');
+
+      var list = getRealtimeBookings();
+      list.unshift({
+        id: 'bk_' + Date.now(),
+        date: dateEl ? dateEl.value : new Date().toISOString().slice(0, 10),
+        lessons: lessons.join(', '),
+        teacher: teacher,
+        classId: classVal,
+        className: className,
+        notes: notesEl ? notesEl.value.trim() : '',
+        status: 'active',
+        allocatedEquips: equips
+      });
+      saveRealtimeBookings(list);
+      syncRealtimeBookingUI();
+      alert('✅ Reserva confirmada! ' + equips.length + ' equipamento(s) alocado(s).');
+    };
+
+    window.sigeReleaseBookingBatch = function (bkId) {
+      if (!confirm('Liberar TODOS os equipamentos desta turma?')) return;
+      var list = getRealtimeBookings();
+      list.forEach(function (bk) {
+        if (bk.id === bkId) {
+          bk.status = 'released';
+          (bk.allocatedEquips || []).forEach(function (e) { e.released = true; });
+        }
+      });
+      saveRealtimeBookings(list);
+      syncRealtimeBookingUI();
+    };
+
+    window.sigeReleaseSingleBookingEquip = function (bkId, eqId) {
+      var list = getRealtimeBookings();
+      list.forEach(function (bk) {
+        if (bk.id === bkId) {
+          (bk.allocatedEquips || []).forEach(function (e) {
+            if (String(e.id) === String(eqId)) e.released = true;
+          });
+          if (!(bk.allocatedEquips || []).some(function (e) { return !e.released; })) bk.status = 'released';
+        }
+      });
+      saveRealtimeBookings(list);
+      syncRealtimeBookingUI();
+    };
+
+    // ------------------------------------------------------------------
+    // C. EXCLUIR TURMA & DEDUPLICAR CARTÕES
+    // ------------------------------------------------------------------
+    function deleteClassByIdOrName(classId, className) {
+      if (!confirm('Tem certeza que deseja EXCLUIR a turma "' + className + '" e todos os seus alunos?')) return;
+      Object.keys(localStorage).forEach(function (key) {
+        try {
+          var data = JSON.parse(localStorage.getItem(key));
+          if (!data) return;
+          var changed = false;
+          if (Array.isArray(data)) {
+            var f = data.filter(function (item) {
+              return String(item.id) !== String(classId) && String(item.name || item.turma).trim() !== className;
+            });
+            if (f.length !== data.length) localStorage.setItem(key, JSON.stringify(f));
+          } else if (typeof data === 'object') {
+            if (Array.isArray(data.classes)) {
+              var f1 = data.classes.filter(function (c) {
+                return String(c.id) !== String(classId) && String(c.name || c.turma).trim() !== className;
+              });
+              if (f1.length !== data.classes.length) { data.classes = f1; changed = true; }
+            }
+            if (Array.isArray(data.schools)) {
+              data.schools.forEach(function (sc) {
+                if (Array.isArray(sc.classes)) {
+                  var f2 = sc.classes.filter(function (c) {
+                    return String(c.id) !== String(classId) && String(c.name || c.turma).trim() !== className;
+                  });
+                  if (f2.length !== sc.classes.length) { sc.classes = f2; changed = true; }
+                }
+              });
+            }
+            if (changed) localStorage.setItem(key, JSON.stringify(data));
+          }
+        } catch (e) {}
+      });
+      if (typeof window.renderClassesView === 'function') window.renderClassesView();
+      syncRealtimeBookingUI();
+      alert('Turma "' + className + '" excluída com sucesso!');
+    }
+
+    window.sigeDeleteSelectedClass = function () {
+      var sel = getVisible('#studentsClassSelect');
+      if (!sel || !sel.value) return alert('Selecione uma turma para excluir.');
+      var label = sel.options[sel.selectedIndex].textContent.replace(/\s*\(.*?\)/g, '').trim();
+      deleteClassByIdOrName(sel.value, label);
+    };
+
+    // ------------------------------------------------------------------
+    // D. CARTEIRINHAS CR80 (Com Brasão Oficial + Foto 3x4 + Imprimir Individual)
+    // ------------------------------------------------------------------
+    function buildCardPairHTML(st) {
+      var name = st.name || st.nome || 'ESTUDANTE';
+      var ra = st.ra || st.RA || '---';
+      var turma = st.className || st.turma || '---';
+      var photo = st.photo || st.foto || '';
+      var qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=' + encodeURIComponent('https://saladofuturo.educacao.sp.gov.br/?ra=' + ra) + '&color=06223b&bgcolor=facc15';
+
+      return (
+        '<div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;">' +
+          '<div style="background:linear-gradient(135deg,#06223b 0%,#0f3460 100%);color:#facc15;border:2px solid #facc15;border-radius:10px;width:336px;height:212px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;">' +
+            '<div style="display:flex;align-items:center;gap:10px;border-bottom:1px solid rgba(250,204,21,0.4);padding-bottom:6px;">' +
+              getBrasaoHTML(36) +
+              '<div>' +
+                '<div style="font-size:8.5px;letter-spacing:0.6px;color:#fef08a;text-transform:uppercase;">Governo do Estado de São Paulo</div>' +
+                '<div style="font-size:11px;font-weight:700;">IDENTIFICAÇÃO ESTUDANTIL</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:flex;gap:12px;align-items:center;">' +
+              '<div style="width:70px;height:92px;border:1.5px solid #facc15;border-radius:4px;overflow:hidden;background:#0a192f;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
+                (photo ? '<img src="' + photo + '" style="width:100%;height:100%;object-fit:cover;" />' : '<span style="font-size:10px;color:#fef08a;">3x4</span>') +
+              '</div>' +
+              '<div style="font-size:11px;line-height:1.45;overflow:hidden;flex:1;">' +
+                '<div style="font-size:8.5px;color:#fef08a;">ESTUDANTE</div>' +
+                '<div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;">' + name + '</div>' +
+                '<div><span style="font-size:9px;color:#fef08a;">RA:</span> <strong>' + ra + '</strong></div>' +
+                '<div><span style="font-size:9px;color:#fef08a;">TURMA:</span> <strong>' + turma + '</strong></div>' +
+                '<div><span style="font-size:9px;color:#fef08a;">VALIDADE:</span> <strong>2026</strong></div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="font-size:8px;text-align:right;color:#fef08a;">Secretaria da Educação • SP</div>' +
+          '</div>' +
+          '<div style="background:#06223b;color:#facc15;border:2px solid #facc15;border-radius:10px;width:336px;height:212px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;">' +
+            '<div style="text-align:center;border-bottom:1px solid rgba(250,204,21,0.4);padding-bottom:5px;font-size:11px;font-weight:700;letter-spacing:0.8px;">SALA DO FUTURO • ACESSO DIGITAL</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+              '<div style="font-size:9.5px;color:#fef08a;line-height:1.4;">' +
+                '<p style="margin:0 0 6px 0;">Aponte a câmera para o QR Code para acessar o portal <strong>Sala do Futuro</strong>.</p>' +
+                '<p style="margin:0;font-size:8.5px;color:#facc15;">Documento pessoal de uso escolar.</p>' +
+              '</div>' +
+              '<div style="background:#facc15;padding:4px;border-radius:6px;flex-shrink:0;">' +
+                '<img src="' + qrUrl + '" style="width:82px;height:82px;display:block;" />' +
+              '</div>' +
+            '</div>' +
+            '<div style="border-top:1px dashed rgba(250,204,21,0.5);padding-top:5px;text-align:center;font-size:8.5px;color:#fef08a;">Direção / Coordenação da Unidade Escolar</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    function syncCardsSelectAndRender() {
+      var data = readStore();
+      var select = getVisible('#cardsClassSelect');
+      var container = getVisible('#cardsPreviewContainer');
+      if (!select || !container) return;
+
+      var prev = select.value;
+      select.innerHTML = '<option value="">Selecione a turma...</option>' +
+        data.classes.map(function (c) {
+          return '<option value="' + String(c.id || c.name) + '">' + (c.name || c.turma) + '</option>';
         }).join('');
-      };
 
-      window.openSigePhotoModal = function (ra, name) {
-        var old = document.getElementById('sigeFloatingPhotoModal');
-        if (old) old.remove();
+      if (prev && Array.from(select.options).some(function (o) { return o.value === prev; })) select.value = prev;
+      else if (data.classes.length) select.value = String(data.classes[0].id || data.classes[0].name);
 
-        var modal = document.createElement('div');
-        modal.id = 'sigeFloatingPhotoModal';
-        modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:99999;';
-        modal.innerHTML =
-          '<div style="background:#06223b;color:#facc15;border:2px solid #facc15;border-radius:12px;padding:20px;width:330px;max-width:92%;box-shadow:0 12px 30px rgba(0,0,0,0.5);">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
-              '<strong style="font-size:15px;">📷 Foto 3x4 — ' + name + '</strong>' +
-              '<button type="button" id="closeSigePhotoBtn" style="background:none;border:none;color:#facc15;font-size:18px;cursor:pointer;">✖</button>' +
-            '</div>' +
-            '<input type="file" id="sigePhotoFilePicker" accept="image/*" style="display:none;">' +
-            '<div style="display:flex;gap:8px;justify-content:center;">' +
-              '<button type="button" id="btnAddSigePhoto" style="background:#facc15;color:#06223b;font-weight:700;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;">➕ Escolher Foto</button>' +
-              '<button type="button" id="btnDelSigePhoto" style="background:#dc2626;color:#fff;font-weight:600;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;">🗑️ Remover Foto</button>' +
-            '</div>' +
-          '</div>';
+      var target = data.classes.find(function (c) {
+        return String(c.id) === select.value || String(c.name) === select.value;
+      });
 
-        document.body.appendChild(modal);
+      if (!target || !Array.isArray(target.students) || !target.students.length) {
+        container.innerHTML = '<p class="muted-hint">Nenhuma turma com alunos cadastrados encontrada.</p>';
+        return;
+      }
 
-        function updatePhotoInLocalStorage(dataUrl) {
-          Object.keys(localStorage).forEach(function (key) {
-            try {
-              var parsed = JSON.parse(localStorage.getItem(key));
-              var changed = false;
-              function scanClasses(clsList) {
-                clsList.forEach(function (cls) {
-                  if (Array.isArray(cls.students)) {
-                    cls.students.forEach(function (st) {
-                      if (String(st.ra || st.RA) === String(ra)) {
-                        if (dataUrl) { st.photo = dataUrl; st.foto = dataUrl; }
-                        else { delete st.photo; delete st.foto; }
-                        changed = true;
-                      }
-                    });
+      container.innerHTML = target.students.map(function (st) {
+        var ra = st.ra || st.RA || '';
+        var name = String(st.name || st.nome || 'Estudante').replace(/'/g, "\\'");
+        return '<div class="card-box" style="margin-bottom:16px;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
+          buildCardPairHTML(Object.assign({ className: target.name || target.turma }, st)) +
+          '<div style="display:flex;gap:10px;justify-content:center;">' +
+            '<button type="button" class="btn btn-secondary btn-sm" onclick="openSigePhotoModal(\'' + ra + '\', \'' + name + '\')">📷 Foto 3x4</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" onclick="printIndividualStudentCard(\'' + ra + '\')">🖨️ Imprimir Individual</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    window.renderCardsView = syncCardsSelectAndRender;
+
+    window.openSigePhotoModal = function (ra, name) {
+      var old = document.getElementById('sigeFloatingPhotoModal');
+      if (old) old.remove();
+      var modal = document.createElement('div');
+      modal.id = 'sigeFloatingPhotoModal';
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:99999;';
+      modal.innerHTML =
+        '<div style="background:#06223b;color:#facc15;border:2px solid #facc15;border-radius:12px;padding:20px;width:330px;max-width:92%;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
+            '<strong style="font-size:15px;">📷 Foto 3x4 — ' + name + '</strong>' +
+            '<button type="button" id="closeSigePhotoBtn" style="background:none;border:none;color:#facc15;font-size:18px;cursor:pointer;">✖</button>' +
+          '</div>' +
+          '<input type="file" id="sigePhotoFilePicker" accept="image/*" style="display:none;" />' +
+          '<div style="display:flex;gap:8px;justify-content:center;">' +
+            '<button type="button" id="btnAddSigePhoto" style="background:#facc15;color:#06223b;font-weight:700;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;">➕ Escolher Foto</button>' +
+            '<button type="button" id="btnDelSigePhoto" style="background:#dc2626;color:#fff;font-weight:600;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;">🗑️ Remover</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(modal);
+
+      function updatePhoto(dataUrl) {
+        Object.keys(localStorage).forEach(function (key) {
+          try {
+            var parsed = JSON.parse(localStorage.getItem(key));
+            var changed = false;
+            function scan(list) {
+              list.forEach(function (cls) {
+                (cls.students || []).forEach(function (st) {
+                  if (String(st.ra || st.RA) === String(ra)) {
+                    if (dataUrl) { st.photo = dataUrl; st.foto = dataUrl; }
+                    else { delete st.photo; delete st.foto; }
+                    changed = true;
                   }
                 });
-              }
-              if (Array.isArray(parsed)) scanClasses(parsed);
-              else if (parsed && Array.isArray(parsed.classes)) scanClasses(parsed.classes);
-              else if (parsed && Array.isArray(parsed.schools)) {
-                parsed.schools.forEach(function (sc) { if (Array.isArray(sc.classes)) scanClasses(sc.classes); });
-              }
-              if (changed) localStorage.setItem(key, JSON.stringify(parsed));
-            } catch (e) {}
-          });
-        }
-
-        var picker = modal.querySelector('#sigePhotoFilePicker');
-        modal.querySelector('#closeSigePhotoBtn').onclick = function () { modal.remove(); };
-        modal.querySelector('#btnAddSigePhoto').onclick = function () { picker.click(); };
-        picker.onchange = function (e) {
-          var file = e.target.files[0];
-          if (!file) return;
-          var reader = new FileReader();
-          reader.onload = function (ev) {
-            updatePhotoInLocalStorage(ev.target.result);
-            modal.remove();
-            window.renderCardsView();
-          };
-          reader.readAsDataURL(file);
-        };
-        modal.querySelector('#btnDelSigePhoto').onclick = function () {
-          updatePhotoInLocalStorage(null);
-          modal.remove();
-          window.renderCardsView();
-        };
-      };
-
-      window.printIndividualStudentCard = function (ra) {
-        var data = getSigeStoreData();
-        var foundStudent = null;
-        data.classes.forEach(function (c) {
-          (c.students || []).forEach(function (st) {
-            if (String(st.ra || st.RA) === String(ra)) {
-              foundStudent = Object.assign({ className: c.name }, st);
+              });
             }
-          });
+            if (Array.isArray(parsed)) scan(parsed);
+            else if (parsed && Array.isArray(parsed.classes)) scan(parsed.classes);
+            else if (parsed && Array.isArray(parsed.schools)) parsed.schools.forEach(function (s) { if (Array.isArray(s.classes)) scan(s.classes); });
+            if (changed) localStorage.setItem(key, JSON.stringify(parsed));
+          } catch (e) {}
         });
-        if (!foundStudent) return alert('Estudante não encontrado.');
+      }
 
-        var win = window.open('', '_blank', 'width=820,height=600');
-        win.document.write(
-          '<!DOCTYPE html><html><head><title>Carteirinha - ' + (foundStudent.name || foundStudent.nome) + '</title>' +
-          '<style>@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:12mm;}}body{display:flex;justify-content:center;padding-top:20px;}</style>' +
-          '</head><body>' + buildNavyGoldCardHTML(foundStudent) +
-          '<script>window.onload=function(){setTimeout(function(){window.print();window.close();},350);};<\/script></body></html>'
-        );
-        win.document.close();
+      var picker = modal.querySelector('#sigePhotoFilePicker');
+      modal.querySelector('#closeSigePhotoBtn').onclick = function () { modal.remove(); };
+      modal.querySelector('#btnAddSigePhoto').onclick = function () { picker.click(); };
+      picker.onchange = function (e) {
+        var file = e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) { updatePhoto(ev.target.result); modal.remove(); syncCardsSelectAndRender(); };
+        reader.readAsDataURL(file);
       };
+      modal.querySelector('#btnDelSigePhoto').onclick = function () { updatePhoto(null); modal.remove(); syncCardsSelectAndRender(); };
+    };
 
-      // ==================================================================
-      // INICIALIZAÇÃO E SINCRONIZAÇÃO CONTÍNUA
-      // ==================================================================
-      function runAllSyncs() {
-        syncRealtimeBookingUI();
-        deduplicateAndEnhanceClassCards();
-
-        // Remove horários injetados dinamicamente em qualquer dropdown
-        var timeRegex = /\s*\(?\d{1,2}:\d{2}\s*(?:[-–aà]|às)\s*\d{1,2}:\d{2}\)?/gi;
-        document.querySelectorAll('select option').forEach(function (opt) {
-          if (timeRegex.test(opt.textContent)) {
-            opt.textContent = opt.textContent.replace(timeRegex, '').trim();
-          }
+    window.printIndividualStudentCard = function (ra) {
+      var data = readStore();
+      var found = null;
+      data.classes.forEach(function (c) {
+        (c.students || []).forEach(function (st) {
+          if (String(st.ra || st.RA) === String(ra)) found = Object.assign({ className: c.name || c.turma }, st);
         });
+      });
+      if (!found) return alert('Estudante não encontrado.');
+      var win = window.open('', '_blank', 'width=840,height=600');
+      if (!win) return alert('Permita pop-ups para imprimir.');
+      win.document.write(
+        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Carteirinha</title>' +
+        '<style>@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:10mm;}}body{display:flex;justify-content:center;padding-top:20px;}</style></head><body>' +
+        buildCardPairHTML(found) +
+        '<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script></body></html>'
+      );
+      win.document.close();
+    };
+
+    // ------------------------------------------------------------------
+    // E. ETIQUETAS (Nº CSV + Marca + Modelo + SN + IMEI 1/2 + Impressão Isolada)
+    // ------------------------------------------------------------------
+    function buildLabelCardHTML(eq) {
+      var schoolName = (document.getElementById('schoolIdentityName') && document.getElementById('schoolIdentityName').value) || 'SIGE-Tech';
+      var qrPayload = 'EQ#' + eq.num + '|PAT:' + eq.patrimony + '|SN:' + eq.sn + (eq.imei1 ? '|IMEI1:' + eq.imei1 : '') + (eq.imei2 ? '|IMEI2:' + eq.imei2 : '');
+      var qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=' + encodeURIComponent(qrPayload);
+      var brandModel = [eq.brand, eq.model].filter(Boolean).join(' ') || eq.category;
+      var imeiLines = '';
+      if (eq.isPhone) {
+        imeiLines =
+          (eq.imei1 ? '<div style="font-size:9px;color:#0f172a;"><strong>IMEI 1:</strong> ' + eq.imei1 + '</div>' : '') +
+          (eq.imei2 ? '<div style="font-size:9px;color:#0f172a;"><strong>IMEI 2:</strong> ' + eq.imei2 + '</div>' : '');
       }
 
+      return '<div style="border:1.5px dashed #334155;border-radius:6px;padding:7px 9px;background:#fff;display:flex;align-items:center;gap:9px;font-family:Arial,sans-serif;box-sizing:border-box;page-break-inside:avoid;">' +
+        '<img src="' + qrUrl + '" style="width:62px;height:62px;flex-shrink:0;" />' +
+        '<div style="line-height:1.25;overflow:hidden;flex:1;">' +
+          '<div style="font-size:12.5px;font-weight:800;color:#06223b;">EQUIPAMENTO #' + String(eq.num).padStart(2, '0') + '</div>' +
+          '<div style="font-size:9.5px;font-weight:700;color:#1e293b;">' + brandModel + '</div>' +
+          '<div style="font-size:9px;color:#0f172a;"><strong>SN:</strong> ' + (eq.sn || '---') + '</div>' +
+          imeiLines +
+          '<div style="font-size:8.5px;color:#475569;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + schoolName + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function renderLabelsEnhanced() {
+      var grid = getVisible('#qrLabelsPreviewGrid');
+      if (!grid) return;
+      var filterEl = getVisible('#labelFilterInput');
+      var q = filterEl ? filterEl.value.trim().toLowerCase() : '';
+      var list = readStore().equipments.filter(function (eq) {
+        if (!q) return true;
+        return [eq.num, eq.patrimony, eq.brand, eq.model, eq.sn, eq.imei1, eq.imei2, eq.category].join(' ').toLowerCase().includes(q);
+      });
+      if (!list.length) {
+        grid.innerHTML = '<p class="muted-hint">Nenhum equipamento encontrado para gerar etiquetas.</p>';
+        return;
+      }
+      grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:10px;';
+      grid.innerHTML = list.map(buildLabelCardHTML).join('');
+    }
+
+    window.renderLabelsView = renderLabelsEnhanced;
+
+    window.printLabelsSheet = function () {
+      var formatEl = getVisible('#labelFormatSelect');
+      var skipEl = getVisible('#labelSkipSlotsInput');
+      var filterEl = getVisible('#labelFilterInput');
+      var format = formatEl ? formatEl.value : 'pimaco_21';
+      var skip = skipEl ? Math.max(0, parseInt(skipEl.value || '0', 10)) : 0;
+      var q = filterEl ? filterEl.value.trim().toLowerCase() : '';
+
+      var list = readStore().equipments.filter(function (eq) {
+        if (!q) return true;
+        return [eq.num, eq.patrimony, eq.brand, eq.model, eq.sn, eq.imei1, eq.imei2].join(' ').toLowerCase().includes(q);
+      });
+      if (!list.length) return alert('Nenhum equipamento para imprimir.');
+
+      var cols = format === 'pimaco_14' ? 2 : (format.startsWith('thermal') ? 1 : 3);
+      var blanks = '';
+      if (!format.startsWith('thermal')) {
+        for (var i = 0; i < skip; i++) blanks += '<div></div>';
+      }
+
+      var win = window.open('', '_blank', 'width=960,height=700');
+      if (!win) return alert('Pop-up bloqueado pelo navegador. Permita pop-ups para imprimir as etiquetas.');
+      win.document.write(
+        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Impressão de Etiquetas — SIGE-Tech</title>' +
+        '<style>body{font-family:Arial,sans-serif;margin:8mm;}.sheet{display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:4mm;}@media print{body{margin:4mm;}}</style></head><body>' +
+        '<div class="sheet">' + blanks + list.map(buildLabelCardHTML).join('') + '</div>' +
+        '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script></body></html>'
+      );
+      win.document.close();
+    };
+
+    // ------------------------------------------------------------------
+    // INICIALIZAÇÃO EVENT-DRIVEN (ZERO LOOPS / ZERO TRAVAMENTOS)
+    // ------------------------------------------------------------------
+    function refreshActiveViews() {
+      bindBrasaoManagers();
+      if (getVisible('#bookingRealtimeEquipGrid')) syncRealtimeBookingUI();
+      if (getVisible('#cardsPreviewContainer')) syncCardsSelectAndRender();
+      if (getVisible('#qrLabelsPreviewGrid')) renderLabelsEnhanced();
+    }
+
+    window.addEventListener('DOMContentLoaded', function () {
+      bindBrasaoManagers();
+      document.addEventListener('click', function (e) {
+        if (e.target.closest('.nav-item, .quick-module-card, .floating-window-tab')) {
+          setTimeout(refreshActiveViews, 180);
+        }
+      });
       document.addEventListener('change', function (e) {
-        if (e.target && e.target.id === 'cardsClassSelect') {
-          window.renderCardsView();
-        }
+        if (e.target && e.target.id === 'cardsClassSelect') syncCardsSelectAndRender();
       });
-
-     var isSyncing = false;
-      function safeRunAllSyncs() {
-        if (isSyncing) return;
-        isSyncing = true;
-        try {
-          runAllSyncs();
-        } finally {
-          isSyncing = false;
-        }
-      }
-
-      window.addEventListener('DOMContentLoaded', function () {
-        safeRunAllSyncs();
-
-        // Atualiza apenas ao clicar no menu, em abas ou em botões (sem loop)
-        document.addEventListener('click', function (e) {
-          if (e.target.closest('.nav-item, .quick-module-card, button, .floating-window-tab')) {
-            setTimeout(safeRunAllSyncs, 150);
-          }
-        });
-
-        // Garante atualização ao trocar de turma ou filtro
-        document.addEventListener('change', function (e) {
-          if (e.target && ['cardsClassSelect', 'studentsClassSelect', 'roomClassSelect', 'bookingClassSelect'].includes(e.target.id)) {
-            setTimeout(safeRunAllSyncs, 100);
-          }
-        });
+      document.addEventListener('input', function (e) {
+        if (e.target && e.target.id === 'labelFilterInput') renderLabelsEnhanced();
       });
+    });
+  })();
+  </script>
+
+</body>
+</html>
