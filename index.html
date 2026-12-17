@@ -1888,15 +1888,31 @@
         }
       });
 
-      window.addEventListener('DOMContentLoaded', function () {
-        runAllSyncs();
-        var obs = new MutationObserver(function () {
+     var isSyncing = false;
+      function safeRunAllSyncs() {
+        if (isSyncing) return;
+        isSyncing = true;
+        try {
           runAllSyncs();
-        });
-        obs.observe(document.body, { childList: true, subtree: true });
-      });
-    })();
-  </script>
+        } finally {
+          isSyncing = false;
+        }
+      }
 
-</body>
-</html>
+      window.addEventListener('DOMContentLoaded', function () {
+        safeRunAllSyncs();
+
+        // Atualiza apenas ao clicar no menu, em abas ou em botões (sem loop)
+        document.addEventListener('click', function (e) {
+          if (e.target.closest('.nav-item, .quick-module-card, button, .floating-window-tab')) {
+            setTimeout(safeRunAllSyncs, 150);
+          }
+        });
+
+        // Garante atualização ao trocar de turma ou filtro
+        document.addEventListener('change', function (e) {
+          if (e.target && ['cardsClassSelect', 'studentsClassSelect', 'roomClassSelect', 'bookingClassSelect'].includes(e.target.id)) {
+            setTimeout(safeRunAllSyncs, 100);
+          }
+        });
+      });
