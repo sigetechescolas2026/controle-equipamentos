@@ -2027,9 +2027,9 @@
     };
 
     // Validação automática de formato em qualquer campo de e-mail ao sair do campo (blur)
-    document.addEventListener('blur', function (e) {
-      var el = e.target;
+    function validateEmailOrLoginField(el) {
       if (!el || el.tagName !== 'INPUT') return;
+      var isLoginField = el.id === 'loginEmail';
       var isEmailField = el.type === 'email' || /email/i.test(el.id || '');
       if (!isEmailField) return;
       var val = String(el.value || '').trim();
@@ -2038,10 +2038,23 @@
         el.style.borderColor = '';
         return;
       }
-      if (!window.isValidEmailFormat(val)) {
-        el.setCustomValidity('Formato de e-mail inválido.');
+      var isAllowedAdmin = isLoginField && /^(admin|adm)$/i.test(val);
+      if (!isAllowedAdmin && !window.isValidEmailFormat(val)) {
+        el.setCustomValidity(isLoginField ? 'Informe um e-mail válido ou o usuário admin/adm.' : 'Formato de e-mail inválido.');
         el.style.borderColor = '#dc2626';
       } else {
+        el.setCustomValidity('');
+        el.style.borderColor = '';
+      }
+    }
+
+    document.addEventListener('blur', function (e) {
+      validateEmailOrLoginField(e.target);
+    }, true);
+
+    document.addEventListener('input', function (e) {
+      var el = e.target;
+      if (el && el.tagName === 'INPUT' && (el.type === 'email' || /email/i.test(el.id || ''))) {
         el.setCustomValidity('');
         el.style.borderColor = '';
       }
