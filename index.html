@@ -21,6 +21,14 @@
   <script>
     window.ensureInvoiceFieldsInForms = window.ensureInvoiceFieldsInForms || function () { return true; };
     window.hookInventorySaveFunctions = window.hookInventorySaveFunctions || function () { return true; };
+    window.renderSchoolCrestManagerUI = window.renderSchoolCrestManagerUI || function () { return true; };
+    window.getVisibleById = window.getVisibleById || function (id) {
+      var list = document.querySelectorAll('#' + String(id || '').replace(/^#/, ''));
+      for (var i = list.length - 1; i >= 0; i--) {
+        if (list[i].offsetParent !== null && !list[i].closest('.hidden')) return list[i];
+      }
+      return list.length ? list[0] : document.getElementById(id);
+    };
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function (regs) {
@@ -1712,9 +1720,9 @@
 
       return (
         '<div class="cr80-pair" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;page-break-inside:avoid;">' +
-          // FRENTE (Fundo branco limpo + cabeçalho azul-marinho/dourado — ideal para tela e impressão)
-          '<div style="background:#ffffff;color:#0f172a;border:2px solid #06223b;border-radius:10px;width:336px;height:212px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;box-shadow:0 2px 8px rgba(6,34,59,0.12);">' +
-            '<div style="background:#06223b;color:#facc15;padding:7px 11px;display:flex;align-items:center;gap:9px;border-bottom:3px solid #facc15;">' +
+          // FRENTE (Fundo azul-marinho #06223b + detalhes dourados #facc15)
+          '<div style="background:#06223b;color:#ffffff;border:2px solid #facc15;border-radius:10px;width:336px;height:212px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;box-shadow:0 3px 10px rgba(6,34,59,0.28);-webkit-print-color-adjust:exact;print-color-adjust:exact;">' +
+            '<div style="background:#04182b;color:#facc15;padding:7px 11px;display:flex;align-items:center;gap:9px;border-bottom:2px solid #facc15;">' +
               getBrasaoHTML(32) +
               '<div style="overflow:hidden;">' +
                 '<div style="font-size:8px;letter-spacing:0.5px;color:#fef08a;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + schoolName + (schoolCie ? ' • CIE ' + schoolCie : '') + '</div>' +
@@ -1722,35 +1730,35 @@
               '</div>' +
             '</div>' +
             '<div style="display:flex;gap:11px;align-items:center;padding:8px 12px;flex:1;">' +
-              '<div onclick="openSigePhotoModal(\'' + ra + '\', \'' + safeNameForJs + '\')" title="Clique para inserir/alterar foto 3x4" style="width:68px;height:88px;border:1.5px solid #06223b;border-radius:5px;overflow:hidden;background:#f1f5f9;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;">' +
-                (photo ? '<img src="' + photo + '" style="width:100%;height:100%;object-fit:cover;" />' : '<span style="font-size:9.5px;color:#475569;text-align:center;font-weight:600;">FOTO<br/>3x4</span>') +
+              '<div onclick="openSigePhotoModal(\'' + ra + '\', \'' + safeNameForJs + '\')" title="Clique para inserir/alterar foto 3x4" style="width:68px;height:88px;border:1.5px solid #facc15;border-radius:5px;overflow:hidden;background:#0a3052;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;">' +
+                (photo ? '<img src="' + photo + '" style="width:100%;height:100%;object-fit:cover;" />' : '<span style="font-size:9.5px;color:#fef08a;text-align:center;font-weight:600;">FOTO<br/>3x4</span>') +
               '</div>' +
-              '<div style="font-size:10.5px;line-height:1.45;overflow:hidden;flex:1;color:#0f172a;">' +
-                '<div style="font-size:8px;font-weight:700;color:#64748b;letter-spacing:0.4px;">ESTUDANTE</div>' +
-                '<div style="font-weight:800;font-size:11.5px;color:#06223b;margin-bottom:4px;word-break:break-word;">' + name + '</div>' +
-                '<div><span style="font-size:9px;color:#475569;font-weight:600;">RA:</span> <strong style="color:#06223b;">' + ra + '</strong></div>' +
-                '<div><span style="font-size:9px;color:#475569;font-weight:600;">TURMA:</span> <strong style="color:#06223b;">' + turma + '</strong></div>' +
-                '<div><span style="font-size:9px;color:#475569;font-weight:600;">VALIDADE:</span> <strong style="color:#06223b;">Dez/2026</strong></div>' +
+              '<div style="font-size:10.5px;line-height:1.45;overflow:hidden;flex:1;color:#e2e8f0;">' +
+                '<div style="font-size:8px;font-weight:700;color:#93c5fd;letter-spacing:0.4px;">ESTUDANTE</div>' +
+                '<div style="font-weight:800;font-size:11.5px;color:#facc15;margin-bottom:4px;word-break:break-word;">' + name + '</div>' +
+                '<div><span style="font-size:9px;color:#cbd5e1;font-weight:600;">RA:</span> <strong style="color:#ffffff;">' + ra + '</strong></div>' +
+                '<div><span style="font-size:9px;color:#cbd5e1;font-weight:600;">TURMA:</span> <strong style="color:#ffffff;">' + turma + '</strong></div>' +
+                '<div><span style="font-size:9px;color:#cbd5e1;font-weight:600;">VALIDADE:</span> <strong style="color:#ffffff;">Dez/2026</strong></div>' +
               '</div>' +
             '</div>' +
-            '<div style="background:#f1f5f9;border-top:1px solid #cbd5e1;padding:3px 11px;font-size:7.5px;color:#475569;display:flex;justify-content:space-between;">' +
+            '<div style="background:#04182b;border-top:1px solid rgba(250,204,21,0.45);padding:3px 11px;font-size:7.5px;color:#cbd5e1;display:flex;justify-content:space-between;">' +
               '<span>SIGE-Tech • Uso Escolar</span><span>Secretaria da Educação • SP</span>' +
             '</div>' +
           '</div>' +
-          // VERSO (QR Code preto no branco com Nome + RA + Turma)
-          '<div style="background:#ffffff;color:#0f172a;border:2px solid #06223b;border-radius:10px;width:336px;height:212px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;box-shadow:0 2px 8px rgba(6,34,59,0.12);">' +
-            '<div style="background:#06223b;color:#facc15;padding:7px 11px;text-align:center;font-size:10.5px;font-weight:800;letter-spacing:0.6px;border-bottom:3px solid #facc15;">CONTROLE DE EQUIPAMENTOS • QR CODE</div>' +
+          // VERSO (Fundo azul-marinho #06223b + QR Code preto no quadro branco)
+          '<div style="background:#06223b;color:#ffffff;border:2px solid #facc15;border-radius:10px;width:336px;height:212px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;box-shadow:0 3px 10px rgba(6,34,59,0.28);-webkit-print-color-adjust:exact;print-color-adjust:exact;">' +
+            '<div style="background:#04182b;color:#facc15;padding:7px 11px;text-align:center;font-size:10.5px;font-weight:800;letter-spacing:0.6px;border-bottom:2px solid #facc15;">CONTROLE DE EQUIPAMENTOS • QR CODE</div>' +
             '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;flex:1;">' +
-              '<div style="background:#ffffff;border:1px solid #cbd5e1;padding:4px;border-radius:6px;flex-shrink:0;">' +
+              '<div style="background:#ffffff;border:2px solid #facc15;padding:4px;border-radius:6px;flex-shrink:0;">' +
                 '<img src="' + qrUrl + '" alt="QR Code ' + ra + '" style="width:94px;height:94px;display:block;" />' +
               '</div>' +
-              '<div style="font-size:9.5px;color:#334155;line-height:1.4;flex:1;overflow:hidden;">' +
-                '<div style="font-weight:800;color:#06223b;font-size:10px;margin-bottom:3px;word-break:break-word;">' + name + '</div>' +
-                '<div style="margin-bottom:5px;"><strong style="color:#06223b;">RA:</strong> ' + ra + '</div>' +
-                '<p style="margin:0;font-size:8.5px;color:#475569;">Carteirinha pessoal para retirada e devolução de equipamentos na unidade escolar.</p>' +
+              '<div style="font-size:9.5px;color:#e2e8f0;line-height:1.4;flex:1;overflow:hidden;">' +
+                '<div style="font-weight:800;color:#facc15;font-size:10px;margin-bottom:3px;word-break:break-word;">' + name + '</div>' +
+                '<div style="margin-bottom:5px;"><strong style="color:#ffffff;">RA:</strong> ' + ra + '</div>' +
+                '<p style="margin:0;font-size:8.5px;color:#cbd5e1;">Carteirinha pessoal para retirada e devolução de equipamentos na unidade escolar.</p>' +
               '</div>' +
             '</div>' +
-            '<div style="background:#f1f5f9;border-top:1px solid #cbd5e1;padding:3px 11px;text-align:center;font-size:7.5px;color:#475569;">Em caso de perda, comunicar imediatamente à Secretaria / PROATI.</div>' +
+            '<div style="background:#04182b;border-top:1px solid rgba(250,204,21,0.45);padding:3px 11px;text-align:center;font-size:7.5px;color:#cbd5e1;">Em caso de perda, comunicar imediatamente à Secretaria / PROATI.</div>' +
           '</div>' +
         '</div>'
       );
@@ -2003,6 +2011,59 @@
       if (getVisible('#cardsPreviewContainer')) syncCardsSelectAndRender();
       if (getVisible('#qrLabelsPreviewGrid')) renderLabelsEnhanced();
     }
+
+    // ------------------------------------------------------------------
+    // F. VALIDAÇÃO DE E-MAIL E FILTRO SEDUC-SP (CSV DE PROFESSORES)
+    // ------------------------------------------------------------------
+    var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
+    var SEDUC_CORP_REGEX = /^[a-z0-9._%+-]+@(prof\.)?educacao\.sp\.gov\.br$/i;
+
+    window.isValidEmailFormat = function (email) {
+      return EMAIL_REGEX.test(String(email || '').trim());
+    };
+
+    window.isSeducCorporateEmail = function (email) {
+      return SEDUC_CORP_REGEX.test(String(email || '').trim());
+    };
+
+    // Validação automática de formato em qualquer campo de e-mail ao sair do campo (blur)
+    document.addEventListener('blur', function (e) {
+      var el = e.target;
+      if (!el || el.tagName !== 'INPUT') return;
+      var isEmailField = el.type === 'email' || /email/i.test(el.id || '');
+      if (!isEmailField) return;
+      var val = String(el.value || '').trim();
+      if (!val) {
+        el.setCustomValidity('');
+        el.style.borderColor = '';
+        return;
+      }
+      if (!window.isValidEmailFormat(val)) {
+        el.setCustomValidity('Formato de e-mail inválido.');
+        el.style.borderColor = '#dc2626';
+      } else {
+        el.setCustomValidity('');
+        el.style.borderColor = '';
+      }
+    }, true);
+
+    // Extrai apenas e-mails corporativos da SEDUC-SP (@educacao.sp.gov.br / @prof.educacao.sp.gov.br)
+    window.extractSeducEmailsFromCSVText = function (text) {
+      var lines = String(text || '').split(/\r?\n/);
+      var found = [];
+      var seen = {};
+      lines.forEach(function (line) {
+        var cols = line.split(/[;,]/);
+        cols.forEach(function (col) {
+          var clean = col.replace(/^"|"$/g, '').trim().toLowerCase();
+          if (window.isSeducCorporateEmail(clean) && !seen[clean]) {
+            seen[clean] = true;
+            found.push(clean);
+          }
+        });
+      });
+      return found;
+    };
 
     window.addEventListener('DOMContentLoaded', function () {
       bindBrasaoManagers();
