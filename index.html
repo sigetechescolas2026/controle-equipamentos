@@ -20,6 +20,7 @@
   <!-- Shim Defensivo Antecipado + Limpeza Preventiva de Service Workers -->
   <script>
     window.ensureInvoiceFieldsInForms = window.ensureInvoiceFieldsInForms || function () { return true; };
+    window.hookInventorySaveFunctions = window.hookInventorySaveFunctions || function () { return true; };
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function (regs) {
@@ -728,7 +729,7 @@
         <section id="view-cards" class="view-section hidden">
           <div class="section-header">
             <h2>🪪 Carteirinhas Estudantis (Padrão CR80 Frente &amp; Verso)</h2>
-            <button type="button" class="btn btn-primary btn-sm" onclick="printStudentCards()">🖨️ Imprimir Turma Inteira (A4 / PDF)</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="printStudentCards()">🖨️ Gerar / Imprimir em Lote (A4 / PDF)</button>
           </div>
 
           <div class="card-box" style="margin-bottom:16px;">
@@ -1317,6 +1318,7 @@
     'use strict';
 
     window.ensureInvoiceFieldsInForms = window.ensureInvoiceFieldsInForms || function () { return true; };
+    window.hookInventorySaveFunctions = window.hookInventorySaveFunctions || function () { return true; };
 
     var BRASAO_KEY = 'sige_school_brasao_v1';
     var REALTIME_BOOKINGS_KEY = 'sige_realtime_bookings_v2';
@@ -1693,51 +1695,62 @@
     };
 
     // ------------------------------------------------------------------
-    // D. CARTEIRINHAS CR80 (Com Brasão Oficial + Foto 3x4 + Imprimir Individual)
+    // D. CARTEIRINHAS CR80 (Alto contraste + QR Nome/RA + Foto 3x4 + Lote)
     // ------------------------------------------------------------------
     function buildCardPairHTML(st) {
-      var name = st.name || st.nome || 'ESTUDANTE';
-      var ra = st.ra || st.RA || '---';
-      var turma = st.className || st.turma || '---';
+      var name = String(st.name || st.nome || 'ESTUDANTE').trim();
+      var ra = String(st.ra || st.RA || '---').trim();
+      var turma = String(st.className || st.turma || '---').trim();
       var photo = st.photo || st.foto || '';
-      var qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=' + encodeURIComponent('https://saladofuturo.educacao.sp.gov.br/?ra=' + ra) + '&color=06223b&bgcolor=facc15';
+      var schoolName = (document.getElementById('schoolIdentityName') && document.getElementById('schoolIdentityName').value) || 'SIGE-Tech • Unidade Escolar';
+      var schoolCie = (document.getElementById('schoolIdentityCie') && document.getElementById('schoolIdentityCie').value) || '';
+      var safeNameForJs = name.replace(/'/g, "\\'");
+
+      // QR Code contém APENAS os dados do aluno (Nome, RA e Turma) — sem link de site
+      var qrData = 'NOME: ' + name + ' | RA: ' + ra + ' | TURMA: ' + turma;
+      var qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=' + encodeURIComponent(qrData) + '&color=06223b&bgcolor=ffffff';
 
       return (
-        '<div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;">' +
-          '<div style="background:linear-gradient(135deg,#06223b 0%,#0f3460 100%);color:#facc15;border:2px solid #facc15;border-radius:10px;width:336px;height:212px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;">' +
-            '<div style="display:flex;align-items:center;gap:10px;border-bottom:1px solid rgba(250,204,21,0.4);padding-bottom:6px;">' +
-              getBrasaoHTML(36) +
-              '<div>' +
-                '<div style="font-size:8.5px;letter-spacing:0.6px;color:#fef08a;text-transform:uppercase;">Governo do Estado de São Paulo</div>' +
-                '<div style="font-size:11px;font-weight:700;">IDENTIFICAÇÃO ESTUDANTIL</div>' +
+        '<div class="cr80-pair" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;page-break-inside:avoid;">' +
+          // FRENTE (Fundo branco limpo + cabeçalho azul-marinho/dourado — ideal para tela e impressão)
+          '<div style="background:#ffffff;color:#0f172a;border:2px solid #06223b;border-radius:10px;width:336px;height:212px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;box-shadow:0 2px 8px rgba(6,34,59,0.12);">' +
+            '<div style="background:#06223b;color:#facc15;padding:7px 11px;display:flex;align-items:center;gap:9px;border-bottom:3px solid #facc15;">' +
+              getBrasaoHTML(32) +
+              '<div style="overflow:hidden;">' +
+                '<div style="font-size:8px;letter-spacing:0.5px;color:#fef08a;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + schoolName + (schoolCie ? ' • CIE ' + schoolCie : '') + '</div>' +
+                '<div style="font-size:11px;font-weight:800;color:#ffffff;">IDENTIFICAÇÃO ESTUDANTIL • 2026</div>' +
               '</div>' +
             '</div>' +
-            '<div style="display:flex;gap:12px;align-items:center;">' +
-              '<div style="width:70px;height:92px;border:1.5px solid #facc15;border-radius:4px;overflow:hidden;background:#0a192f;display:flex;align-items:center;justify-content:center;flex-shrink:0;">' +
-                (photo ? '<img src="' + photo + '" style="width:100%;height:100%;object-fit:cover;" />' : '<span style="font-size:10px;color:#fef08a;">3x4</span>') +
+            '<div style="display:flex;gap:11px;align-items:center;padding:8px 12px;flex:1;">' +
+              '<div onclick="openSigePhotoModal(\'' + ra + '\', \'' + safeNameForJs + '\')" title="Clique para inserir/alterar foto 3x4" style="width:68px;height:88px;border:1.5px solid #06223b;border-radius:5px;overflow:hidden;background:#f1f5f9;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;">' +
+                (photo ? '<img src="' + photo + '" style="width:100%;height:100%;object-fit:cover;" />' : '<span style="font-size:9.5px;color:#475569;text-align:center;font-weight:600;">FOTO<br/>3x4</span>') +
               '</div>' +
-              '<div style="font-size:11px;line-height:1.45;overflow:hidden;flex:1;">' +
-                '<div style="font-size:8.5px;color:#fef08a;">ESTUDANTE</div>' +
-                '<div style="font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;">' + name + '</div>' +
-                '<div><span style="font-size:9px;color:#fef08a;">RA:</span> <strong>' + ra + '</strong></div>' +
-                '<div><span style="font-size:9px;color:#fef08a;">TURMA:</span> <strong>' + turma + '</strong></div>' +
-                '<div><span style="font-size:9px;color:#fef08a;">VALIDADE:</span> <strong>2026</strong></div>' +
+              '<div style="font-size:10.5px;line-height:1.45;overflow:hidden;flex:1;color:#0f172a;">' +
+                '<div style="font-size:8px;font-weight:700;color:#64748b;letter-spacing:0.4px;">ESTUDANTE</div>' +
+                '<div style="font-weight:800;font-size:11.5px;color:#06223b;margin-bottom:4px;word-break:break-word;">' + name + '</div>' +
+                '<div><span style="font-size:9px;color:#475569;font-weight:600;">RA:</span> <strong style="color:#06223b;">' + ra + '</strong></div>' +
+                '<div><span style="font-size:9px;color:#475569;font-weight:600;">TURMA:</span> <strong style="color:#06223b;">' + turma + '</strong></div>' +
+                '<div><span style="font-size:9px;color:#475569;font-weight:600;">VALIDADE:</span> <strong style="color:#06223b;">Dez/2026</strong></div>' +
               '</div>' +
             '</div>' +
-            '<div style="font-size:8px;text-align:right;color:#fef08a;">Secretaria da Educação • SP</div>' +
+            '<div style="background:#f1f5f9;border-top:1px solid #cbd5e1;padding:3px 11px;font-size:7.5px;color:#475569;display:flex;justify-content:space-between;">' +
+              '<span>SIGE-Tech • Uso Escolar</span><span>Secretaria da Educação • SP</span>' +
+            '</div>' +
           '</div>' +
-          '<div style="background:#06223b;color:#facc15;border:2px solid #facc15;border-radius:10px;width:336px;height:212px;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;">' +
-            '<div style="text-align:center;border-bottom:1px solid rgba(250,204,21,0.4);padding-bottom:5px;font-size:11px;font-weight:700;letter-spacing:0.8px;">SALA DO FUTURO • ACESSO DIGITAL</div>' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
-              '<div style="font-size:9.5px;color:#fef08a;line-height:1.4;">' +
-                '<p style="margin:0 0 6px 0;">Aponte a câmera para o QR Code para acessar o portal <strong>Sala do Futuro</strong>.</p>' +
-                '<p style="margin:0;font-size:8.5px;color:#facc15;">Documento pessoal de uso escolar.</p>' +
+          // VERSO (QR Code preto no branco com Nome + RA + Turma)
+          '<div style="background:#ffffff;color:#0f172a;border:2px solid #06223b;border-radius:10px;width:336px;height:212px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;box-shadow:0 2px 8px rgba(6,34,59,0.12);">' +
+            '<div style="background:#06223b;color:#facc15;padding:7px 11px;text-align:center;font-size:10.5px;font-weight:800;letter-spacing:0.6px;border-bottom:3px solid #facc15;">CONTROLE DE EQUIPAMENTOS • QR CODE</div>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;flex:1;">' +
+              '<div style="background:#ffffff;border:1px solid #cbd5e1;padding:4px;border-radius:6px;flex-shrink:0;">' +
+                '<img src="' + qrUrl + '" alt="QR Code ' + ra + '" style="width:94px;height:94px;display:block;" />' +
               '</div>' +
-              '<div style="background:#facc15;padding:4px;border-radius:6px;flex-shrink:0;">' +
-                '<img src="' + qrUrl + '" style="width:82px;height:82px;display:block;" />' +
+              '<div style="font-size:9.5px;color:#334155;line-height:1.4;flex:1;overflow:hidden;">' +
+                '<div style="font-weight:800;color:#06223b;font-size:10px;margin-bottom:3px;word-break:break-word;">' + name + '</div>' +
+                '<div style="margin-bottom:5px;"><strong style="color:#06223b;">RA:</strong> ' + ra + '</div>' +
+                '<p style="margin:0;font-size:8.5px;color:#475569;">Carteirinha pessoal para retirada e devolução de equipamentos na unidade escolar.</p>' +
               '</div>' +
             '</div>' +
-            '<div style="border-top:1px dashed rgba(250,204,21,0.5);padding-top:5px;text-align:center;font-size:8.5px;color:#fef08a;">Direção / Coordenação da Unidade Escolar</div>' +
+            '<div style="background:#f1f5f9;border-top:1px solid #cbd5e1;padding:3px 11px;text-align:center;font-size:7.5px;color:#475569;">Em caso de perda, comunicar imediatamente à Secretaria / PROATI.</div>' +
           '</div>' +
         '</div>'
       );
@@ -1770,10 +1783,10 @@
       container.innerHTML = target.students.map(function (st) {
         var ra = st.ra || st.RA || '';
         var name = String(st.name || st.nome || 'Estudante').replace(/'/g, "\\'");
-        return '<div class="card-box" style="margin-bottom:16px;display:flex;flex-direction:column;align-items:center;gap:10px;">' +
+        return '<div class="card-box" style="margin-bottom:16px;display:flex;flex-direction:column;align-items:center;gap:10px;background:#f8fafc;">' +
           buildCardPairHTML(Object.assign({ className: target.name || target.turma }, st)) +
           '<div style="display:flex;gap:10px;justify-content:center;">' +
-            '<button type="button" class="btn btn-secondary btn-sm" onclick="openSigePhotoModal(\'' + ra + '\', \'' + name + '\')">📷 Foto 3x4</button>' +
+            '<button type="button" class="btn btn-secondary btn-sm" onclick="openSigePhotoModal(\'' + ra + '\', \'' + name + '\')">📷 Inserir / Alterar Foto 3x4</button>' +
             '<button type="button" class="btn btn-primary btn-sm" onclick="printIndividualStudentCard(\'' + ra + '\')">🖨️ Imprimir Individual</button>' +
           '</div>' +
         '</div>';
@@ -1789,15 +1802,16 @@
       modal.id = 'sigeFloatingPhotoModal';
       modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:99999;';
       modal.innerHTML =
-        '<div style="background:#06223b;color:#facc15;border:2px solid #facc15;border-radius:12px;padding:20px;width:330px;max-width:92%;">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
+        '<div style="background:#ffffff;color:#06223b;border:2px solid #06223b;border-radius:12px;padding:20px;width:340px;max-width:92%;box-shadow:0 12px 32px rgba(0,0,0,0.35);">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">' +
             '<strong style="font-size:15px;">📷 Foto 3x4 — ' + name + '</strong>' +
-            '<button type="button" id="closeSigePhotoBtn" style="background:none;border:none;color:#facc15;font-size:18px;cursor:pointer;">✖</button>' +
+            '<button type="button" id="closeSigePhotoBtn" style="background:none;border:none;color:#06223b;font-size:18px;cursor:pointer;">✖</button>' +
           '</div>' +
+          '<p style="font-size:12px;color:#475569;margin-bottom:14px;">Selecione uma foto do dispositivo para o estudante <strong>' + name + '</strong> (RA: ' + ra + ').</p>' +
           '<input type="file" id="sigePhotoFilePicker" accept="image/*" style="display:none;" />' +
           '<div style="display:flex;gap:8px;justify-content:center;">' +
-            '<button type="button" id="btnAddSigePhoto" style="background:#facc15;color:#06223b;font-weight:700;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;">➕ Escolher Foto</button>' +
-            '<button type="button" id="btnDelSigePhoto" style="background:#dc2626;color:#fff;font-weight:600;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;">🗑️ Remover</button>' +
+            '<button type="button" id="btnAddSigePhoto" class="btn btn-primary btn-sm">➕ Escolher Foto</button>' +
+            '<button type="button" id="btnDelSigePhoto" class="btn btn-danger btn-sm">🗑️ Remover Foto</button>' +
           '</div>' +
         '</div>';
       document.body.appendChild(modal);
@@ -1805,12 +1819,14 @@
       function updatePhoto(dataUrl) {
         Object.keys(localStorage).forEach(function (key) {
           try {
-            var parsed = JSON.parse(localStorage.getItem(key));
+            var raw = localStorage.getItem(key);
+            if (!raw || (raw[0] !== '{' && raw[0] !== '[')) return;
+            var parsed = JSON.parse(raw);
             var changed = false;
             function scan(list) {
               list.forEach(function (cls) {
                 (cls.students || []).forEach(function (st) {
-                  if (String(st.ra || st.RA) === String(ra)) {
+                  if (String(st.ra || st.RA || '').trim() === String(ra).trim()) {
                     if (dataUrl) { st.photo = dataUrl; st.foto = dataUrl; }
                     else { delete st.photo; delete st.foto; }
                     changed = true;
@@ -1833,28 +1849,70 @@
         var file = e.target.files[0];
         if (!file) return;
         var reader = new FileReader();
-        reader.onload = function (ev) { updatePhoto(ev.target.result); modal.remove(); syncCardsSelectAndRender(); };
+        reader.onload = function (ev) {
+          updatePhoto(ev.target.result);
+          modal.remove();
+          syncCardsSelectAndRender();
+        };
         reader.readAsDataURL(file);
       };
-      modal.querySelector('#btnDelSigePhoto').onclick = function () { updatePhoto(null); modal.remove(); syncCardsSelectAndRender(); };
+      modal.querySelector('#btnDelSigePhoto').onclick = function () {
+        updatePhoto(null);
+        modal.remove();
+        syncCardsSelectAndRender();
+      };
     };
 
+    // Impressão Individual (idêntica ao preview)
     window.printIndividualStudentCard = function (ra) {
       var data = readStore();
       var found = null;
       data.classes.forEach(function (c) {
         (c.students || []).forEach(function (st) {
-          if (String(st.ra || st.RA) === String(ra)) found = Object.assign({ className: c.name || c.turma }, st);
+          if (String(st.ra || st.RA || '').trim() === String(ra).trim()) {
+            found = Object.assign({ className: c.name || c.turma }, st);
+          }
         });
       });
       if (!found) return alert('Estudante não encontrado.');
       var win = window.open('', '_blank', 'width=840,height=600');
       if (!win) return alert('Permita pop-ups para imprimir.');
       win.document.write(
-        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Carteirinha</title>' +
-        '<style>@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:10mm;}}body{display:flex;justify-content:center;padding-top:20px;}</style></head><body>' +
+        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Carteirinha — ' + (found.name || found.nome) + '</title>' +
+        '<style>*{box-sizing:border-box;}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:10mm;}}body{font-family:Segoe UI,Arial,sans-serif;display:flex;justify-content:center;padding-top:20px;background:#fff;}</style></head><body>' +
         buildCardPairHTML(found) +
-        '<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script></body></html>'
+        '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script></body></html>'
+      );
+      win.document.close();
+    };
+
+    // Impressão em Lote da Turma Inteira (A4 / PDF)
+    window.printStudentCards = function () {
+      var data = readStore();
+      var select = getVisible('#cardsClassSelect');
+      var val = select ? select.value : '';
+      var target = data.classes.find(function (c) {
+        return String(c.id) === val || String(c.name) === val;
+      }) || data.classes[0];
+
+      if (!target || !Array.isArray(target.students) || !target.students.length) {
+        return alert('Nenhuma turma com alunos encontrada para impressão em lote.');
+      }
+
+      var win = window.open('', '_blank', 'width=980,height=740');
+      if (!win) return alert('Pop-up bloqueado pelo navegador. Permita pop-ups para imprimir em lote.');
+
+      var cardsHtml = target.students.map(function (st) {
+        return '<div style="margin-bottom:14px;page-break-inside:avoid;">' +
+          buildCardPairHTML(Object.assign({ className: target.name || target.turma }, st)) +
+        '</div>';
+      }).join('');
+
+      win.document.write(
+        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Carteirinhas em Lote — ' + (target.name || target.turma) + '</title>' +
+        '<style>*{box-sizing:border-box;}body{font-family:Segoe UI,Arial,sans-serif;margin:8mm;background:#fff;}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:6mm;}}</style></head><body>' +
+        cardsHtml +
+        '<script>window.onload=function(){setTimeout(function(){window.print();},500);};<\/script></body></html>'
       );
       win.document.close();
     };
