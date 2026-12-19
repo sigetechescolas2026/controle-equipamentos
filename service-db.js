@@ -1,12 +1,58 @@
 // ==========================================================================
-// service-db.js — SIGE-Tech v70 (Estado Global, Persistência Local & Supabase)
+// service-db.js — SIGE-Tech v71 (Estado Global, Helpers Unificados & Supabase)
 // ==========================================================================
 
-window.STORAGE_KEY_SIGE = 'sigetech_state_v70';
+window.STORAGE_KEY_SIGE = 'sigetech_state_v71';
+
+// Helpers globais compatíveis com janelas flutuantes (evitam bugs com IDs duplicados)
+window.getActiveEl = function (id) {
+  const all = document.querySelectorAll('#' + id);
+  if (!all.length) return null;
+  for (let i = all.length - 1; i >= 0; i--) {
+    if (all[i].offsetParent !== null) return all[i];
+  }
+  return all[all.length - 1];
+};
+
+window.getAllEls = function (id) {
+  return Array.from(document.querySelectorAll('#' + id));
+};
+
+// Normalizador único de status de equipamentos (fonte da verdade para todos os módulos)
+window.normalizeEquipStatus = function (rawStatus) {
+  const key = String(rawStatus || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+  if (!key || key === 'todos' || key === 'all') return 'todos';
+  if (['disponivel', 'funcionando', 'ok', 'ativo', 'operacional', 'bom', 'emfuncionamento'].includes(key)) return 'disponivel';
+  if (['comdefeito', 'defeito', 'quebrado', 'danificado'].includes(key)) return 'defeito';
+  if (['manutencao', 'emmanutencao', 'reparo', 'assistencia'].includes(key)) return 'manutencao';
+  if (['extraviado', 'perdido', 'roubado', 'furtado', 'desaparecido', 'sumido'].includes(key)) return 'extraviado';
+  if (['emuso', 'uso', 'emprestado', 'sala', 'aula'].includes(key)) return 'em_uso';
+  if (['posse', 'termodeposse', 'cautela', 'custodia'].includes(key)) return 'posse';
+  if (['baixado', 'inativo', 'descartado', 'sucata'].includes(key)) return 'baixado';
+  return 'disponivel';
+};
+
+window.getEquipStatusLabel = function (internalStatus) {
+  const norm = window.normalizeEquipStatus(internalStatus);
+  const labels = {
+    disponivel: 'Funcionando',
+    em_uso: 'Em Uso (Sala)',
+    posse: 'Termo de Posse',
+    manutencao: 'Em Manutenção',
+    defeito: 'Com Defeito',
+    extraviado: 'Extraviado',
+    baixado: 'Baixado'
+  };
+  return labels[norm] || 'Funcionando';
+};
 
 function getDefaultAppState() {
   return {
-    version: 'v70',
+    version: 'v71',
     activeSchoolId: null,
     currentSession: null,
     currentUser: null,
@@ -27,6 +73,7 @@ function loadInitialAppState() {
   try {
     const keysToTry = [
       window.STORAGE_KEY_SIGE,
+      'sigetech_state_v70',
       'sigetech_state_70',
       'sigetech_state_v53',
       'sigetech_state_v52',
@@ -39,7 +86,7 @@ function loadInitialAppState() {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           return Object.assign(base, parsed, {
-            version: 'v70',
+            version: 'v71',
             superAdmin: Object.assign(base.superAdmin, parsed.superAdmin || {}),
             supabase: Object.assign(base.supabase, parsed.supabase || {}),
             schools: Array.isArray(parsed.schools) ? parsed.schools : []
@@ -70,6 +117,29 @@ window.getSchool = function () {
   const s = window.appState || loadInitialAppState();
   const id = s.currentSession?.schoolId || s.activeSchoolId || s.schools?.[0]?.id;
   return (s.schools || []).find(sc => String(sc.id) === String(id)) || s.schools?.[0] || null;
+};
+
+window.getUnifiedEquipments = function (school) {
+  const sc = school || window.getSchool();
+  if (!sc) return [];
+  if (!Array.isArray(sc.equipments)) sc.equipments = [];
+  if (Array.isArray(sc.inventory) && sc.inventory.length > 0 && sc.equipments.length === 0) {
+    sc.equipments = sc.inventory.map((it, i) => ({
+      id: it.id || `eq_mig_${Date.now()}_${i}`,
+      num: Number(it.num || it.number || i + 1),
+      patrimony: it.patrimony || it.patrimonio || '',
+      category: String(it.category || 'CHROMEBOOK').toUpperCase(),
+      brand: it.brand || '',
+      model: it.model || '',
+      serial: it.serial || it.serialNumber || it.sn || '',
+      invoiceNumber: it.invoiceNumber || it.notaFiscal || '',
+      status: window.normalizeEquipStatus(it.status || 'disponivel'),
+      notes: it.notes || '',
+      warrantyHistory: Array.isArray(it.warrantyHistory) ? it.warrantyHistory : []
+    }));
+    sc.inventory = [];
+  }
+  return sc.equipments;
 };
 
 window.isSuperAdminUser = function () {
@@ -119,8 +189,17 @@ window.notify = window.notify || function (message, type = 'info') {
 };
 window.showToast = window.notify;
 
-window.openModal = window.openModal || function (id) { document.getElementById(id)?.classList.remove('hidden'); };
-window.closeModal = window.closeModal || function (id) { document.getElementById(id)?.classList.add('hidden'); };
+window.openModal = function (id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.classList.remove('hidden');
+  const firstInput = el.querySelector('input:not([type="hidden"]), select');
+  if (firstInput) setTimeout(() => firstInput.focus(), 50);
+};
+
+window.closeModal = function (id) {
+  document.getElementById(id)?.classList.add('hidden');
+};
 
 window.todayIsoDate = function () {
   const now = new Date();
