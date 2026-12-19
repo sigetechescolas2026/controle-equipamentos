@@ -22,6 +22,7 @@
     window.ensureInvoiceFieldsInForms = window.ensureInvoiceFieldsInForms || function () { return true; };
     window.hookInventorySaveFunctions = window.hookInventorySaveFunctions || function () { return true; };
     window.renderSchoolCrestManagerUI = window.renderSchoolCrestManagerUI || function () { return true; };
+    window.renderCardLogoManagerUI = window.renderCardLogoManagerUI || function () { return true; };
     window.getVisibleById = window.getVisibleById || function (id) {
       var list = document.querySelectorAll('#' + String(id || '').replace(/^#/, ''));
       for (var i = list.length - 1; i >= 0; i--) {
@@ -233,6 +234,10 @@
             <div class="kpi-card">
               <span class="kpi-label">Manutenção / Baixados</span>
               <span id="kpiMaintEquip" class="kpi-value" style="color:#dc2626;">0</span>
+            </div>
+            <div class="kpi-card" style="cursor:pointer;" onclick="navigateTo('classes')" title="Ver Turmas &amp; Alunos">
+              <span class="kpi-label">Turmas Cadastradas</span>
+              <span id="kpiTotalClasses" class="kpi-value" style="color:#0284c7;">0</span>
             </div>
           </div>
 
@@ -1691,6 +1696,7 @@
         } catch (e) {}
       });
       if (typeof window.renderClassesView === 'function') window.renderClassesView();
+      updateHomeClassesCountKPI();
       syncRealtimeBookingUI();
       alert('Turma "' + className + '" excluída com sucesso!');
     }
@@ -1752,10 +1758,14 @@
               '<div style="background:#ffffff;border:2px solid #facc15;padding:4px;border-radius:6px;flex-shrink:0;">' +
                 '<img src="' + qrUrl + '" alt="QR Code ' + ra + '" style="width:94px;height:94px;display:block;" />' +
               '</div>' +
-              '<div style="font-size:9.5px;color:#e2e8f0;line-height:1.4;flex:1;overflow:hidden;">' +
-                '<div style="font-weight:800;color:#facc15;font-size:10px;margin-bottom:3px;word-break:break-word;">' + name + '</div>' +
-                '<div style="margin-bottom:5px;"><strong style="color:#ffffff;">RA:</strong> ' + ra + '</div>' +
-                '<p style="margin:0;font-size:8.5px;color:#cbd5e1;">Carteirinha pessoal para retirada e devolução de equipamentos na unidade escolar.</p>' +
+              '<div style="font-size:8.5px;color:#e2e8f0;line-height:1.35;flex:1;overflow:hidden;">' +
+                '<div style="font-weight:800;color:#facc15;font-size:9.5px;margin-bottom:4px;letter-spacing:0.3px;">REGRAS DE UTILIZAÇÃO</div>' +
+                '<ul style="margin:0;padding-left:13px;font-size:8px;color:#e2e8f0;line-height:1.4;">' +
+                  '<li>Uso pessoal e intransferível.</li>' +
+                  '<li>Obrigatória para retirada e devolução de equipamentos.</li>' +
+                  '<li>Zele pela conservação do aparelho recebido.</li>' +
+                  '<li>Comunique danos ou defeitos imediatamente ao professor.</li>' +
+                '</ul>' +
               '</div>' +
             '</div>' +
             '<div style="background:#04182b;border-top:1px solid rgba(250,204,21,0.45);padding:3px 11px;text-align:center;font-size:7.5px;color:#cbd5e1;">Em caso de perda, comunicar imediatamente à Secretaria / PROATI.</div>' +
@@ -2005,8 +2015,17 @@
     // ------------------------------------------------------------------
     // INICIALIZAÇÃO EVENT-DRIVEN (ZERO LOOPS / ZERO TRAVAMENTOS)
     // ------------------------------------------------------------------
+    function updateHomeClassesCountKPI() {
+      var data = readStore();
+      var count = Array.isArray(data.classes) ? data.classes.length : 0;
+      document.querySelectorAll('#kpiTotalClasses').forEach(function (el) {
+        el.textContent = String(count);
+      });
+    }
+
     function refreshActiveViews() {
       bindBrasaoManagers();
+      updateHomeClassesCountKPI();
       if (getVisible('#bookingRealtimeEquipGrid')) syncRealtimeBookingUI();
       if (getVisible('#cardsPreviewContainer')) syncCardsSelectAndRender();
       if (getVisible('#qrLabelsPreviewGrid')) renderLabelsEnhanced();
