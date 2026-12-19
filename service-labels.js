@@ -1,8 +1,22 @@
 // ==========================================================================
-// service-labels.js — SIGE-Tech v57 (Etiquetas PIMACO 21/folha & Térmica + QR Offline)
+// service-labels.js — SIGE-Tech v70 (Etiquetas PIMACO 21/folha & Térmica + QR Offline)
+// Compatível com Janelas Flutuantes (getActiveEl / getAllEls)
 // ==========================================================================
 
 (function () {
+  function getActiveEl(id) {
+    const all = document.querySelectorAll('#' + id);
+    if (!all.length) return null;
+    for (let i = all.length - 1; i >= 0; i--) {
+      if (all[i].offsetParent !== null) return all[i];
+    }
+    return all[all.length - 1];
+  }
+
+  function getAllEls(id) {
+    return Array.from(document.querySelectorAll('#' + id));
+  }
+
   const LABEL_PRESETS = {
     pimaco_21: {
       name: 'PIMACO A4 — 21 etiquetas por folha (3×7 • 63,5 × 38,1 mm)',
@@ -132,8 +146,7 @@
       console.warn('[SIGE-Tech] Fallback SVG QR ativado:', e);
     }
 
-    // Fallback SVG local nítido caso QRCode.js ainda não tenha carregado
-    const fallbackSvg = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${sizePx}" height="${sizePx}" viewBox="0 0 100 100">
         <rect width="100" height="100" fill="#ffffff" stroke="#0f172a" stroke-width="4"/>
         <rect x="12" y="12" width="24" height="24" fill="none" stroke="#000" stroke-width="6"/>
@@ -148,21 +161,19 @@
         <text x="50" y="96" font-family="monospace" font-size="9" text-anchor="middle" fill="#000">${cleanText.slice(0, 14)}</text>
       </svg>`
     );
-    return fallbackSvg;
   };
 
   function getActiveLabelFormat() {
-    const sel = document.getElementById('labelFormatSelect');
+    const sel = getActiveEl('labelFormatSelect');
     const key = sel && LABEL_PRESETS[sel.value] ? sel.value : 'pimaco_21';
     return { key, preset: LABEL_PRESETS[key] };
   }
 
   function getEquipmentsList(school) {
     if (!school) return [];
-    const list = Array.isArray(school.equipments) && school.equipments.length
+    return Array.isArray(school.equipments) && school.equipments.length
       ? school.equipments
       : (Array.isArray(school.inventory) ? school.inventory : []);
-    return list;
   }
 
   function getEquipmentQrCodeValue(eq) {
@@ -174,7 +185,7 @@
     return num > 0 ? `EQUIP-${String(num).padStart(2, '0')}` : 'SIGE-EQUIP';
   }
 
-  function buildSingleLabelInnerHtml(eq, school, preset, isPrintSheet) {
+  function buildSingleLabelInnerHtml(eq, school, preset) {
     const numStr = String(eq.num || eq.number || 0).padStart(2, '0');
     const patRaw = String(eq.patrimony || '').trim();
     const serialRaw = String(eq.serial || eq.serialNumber || '').trim();
@@ -218,7 +229,7 @@
   function getFilteredEquipments() {
     const s = typeof getSchool === 'function' ? getSchool() : null;
     const all = getEquipmentsList(s);
-    const q = (document.getElementById('labelFilterInput')?.value || '').trim().toLowerCase();
+    const q = (getActiveEl('labelFilterInput')?.value || '').trim().toLowerCase();
     if (!q) return { school: s, items: all };
     const filtered = all.filter(eq => {
       const hay = [
@@ -231,22 +242,20 @@
   }
 
   window.renderLabelsView = function () {
-    const grid = document.getElementById('qrLabelsPreviewGrid');
-    if (!grid) return;
+    const grids = getAllEls('qrLabelsPreviewGrid');
+    if (!grids.length) return;
 
     const { preset } = getActiveLabelFormat();
-    const hintEl = document.getElementById('labelFormatInfoHint');
-    if (hintEl) hintEl.innerHTML = preset.hint;
+    getAllEls('labelFormatInfoHint').forEach(el => { el.innerHTML = preset.hint; });
 
     const { school: s, items } = getFilteredEquipments();
     if (!s || !items.length) {
-      grid.innerHTML = '<div class="card-box"><p class="muted-hint">Nenhum equipamento encontrado para gerar etiquetas. Cadastre itens no módulo <strong>Equipamentos</strong>.</p></div>';
+      const empty = '<div class="card-box"><p class="muted-hint">Nenhum equipamento encontrado para gerar etiquetas. Cadastre itens no módulo <strong>Equipamentos</strong>.</p></div>';
+      grids.forEach(g => { g.innerHTML = empty; });
       return;
     }
 
-    const skip = Math.max(0, Math.min(29, Number(document.getElementById('labelSkipSlotsInput')?.value || 0)));
-
-    // Pré-visualização organizada em grade fiel ao padrão selecionado (ex: 3 colunas na PIMACO 21)
+    const skip = Math.max(0, Math.min(29, Number(getActiveEl('labelSkipSlotsInput')?.value || 0)));
     const previewCols = preset.isThermal ? 'repeat(auto-fill, minmax(230px, 1fr))' : `repeat(${preset.cols}, minmax(220px, 1fr))`;
 
     let slotsHtml = '';
@@ -262,11 +271,11 @@
 
     slotsHtml += items.map(eq => `
       <div style="border:1.5px dashed #334155;border-radius:6px;background:#ffffff;overflow:hidden;min-height:92px;box-shadow:0 1px 3px rgba(0,0,0,0.06);">
-        ${buildSingleLabelInnerHtml(eq, s, preset, false)}
+        ${buildSingleLabelInnerHtml(eq, s, preset)}
       </div>
     `).join('');
 
-    grid.innerHTML = `
+    const html = `
       <div style="margin-bottom:8px;font-size:12px;color:#475569;font-weight:700;">
         Prontas para impressão: <strong>${items.length}</strong> etiqueta(s) • Formato: <strong>${escapeHtml(preset.name)}</strong>
       </div>
@@ -274,6 +283,7 @@
         ${slotsHtml}
       </div>
     `;
+    grids.forEach(g => { g.innerHTML = html; });
   };
 
   window.printLabelsSheet = function () {
@@ -291,32 +301,26 @@
     }
 
     let pagesHtml = '';
-
     if (preset.isThermal) {
-      // Impressão térmica contínua (1 etiqueta por página do rolo térmico)
       pagesHtml = items.map(eq => `
         <div class="thermal-page">
-          ${buildSingleLabelInnerHtml(eq, s, preset, true)}
+          ${buildSingleLabelInnerHtml(eq, s, preset)}
         </div>
       `).join('');
     } else {
-      // Impressão em folha A4 PIMACO (Padrão principal: 21 etiquetas por folha - 3x7 - 63,5mm x 38,1mm)
-      const skip = Math.max(0, Math.min(preset.perPage - 1, Number(document.getElementById('labelSkipSlotsInput')?.value || 0)));
+      const skip = Math.max(0, Math.min(preset.perPage - 1, Number(getActiveEl('labelSkipSlotsInput')?.value || 0)));
       const allCells = [
         ...Array.from({ length: skip }, () => null),
         ...items
       ];
-
       for (let i = 0; i < allCells.length; i += preset.perPage) {
         const chunk = allCells.slice(i, i + preset.perPage);
         while (chunk.length < preset.perPage) chunk.push(null);
-
         const cellsHtml = chunk.map(eq => `
           <div class="pimaco-cell">
-            ${eq ? buildSingleLabelInnerHtml(eq, s, preset, true) : ''}
+            ${eq ? buildSingleLabelInnerHtml(eq, s, preset) : ''}
           </div>
         `).join('');
-
         pagesHtml += `<div class="pimaco-sheet">${cellsHtml}</div>`;
       }
     }
@@ -328,69 +332,18 @@
         <meta charset="UTF-8" />
         <title>Impressão de Etiquetas — ${escapeHtml(preset.name)}</title>
         <style>
-          @page {
-            size: ${preset.isThermal ? `${preset.pageW} ${preset.pageH}` : 'A4 portrait'};
-            margin: 0;
-          }
+          @page { size: ${preset.isThermal ? `${preset.pageW} ${preset.pageH}` : 'A4 portrait'}; margin: 0; }
           * { box-sizing: border-box; margin: 0; padding: 0; }
-          body {
-            font-family: Arial, Helvetica, sans-serif;
-            background: #e2e8f0;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          .print-toolbar {
-            position: sticky;
-            top: 0;
-            z-index: 99;
-            background: #06223b;
-            color: #facc15;
-            padding: 12px 18px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            border-bottom: 3px solid #facc15;
-          }
-          .pimaco-sheet {
-            width: ${preset.pageW};
-            height: ${preset.pageH};
-            background: #ffffff;
-            margin: 12px auto;
-            padding-top: ${preset.marginTop};
-            padding-left: ${preset.marginLeft};
-            display: grid;
-            grid-template-columns: repeat(${preset.cols}, ${preset.labelW});
-            grid-template-rows: repeat(${preset.rows}, ${preset.labelH});
-            column-gap: ${preset.colGap};
-            row-gap: ${preset.rowGap};
-            page-break-after: always;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.18);
-          }
-          .pimaco-cell {
-            width: ${preset.labelW};
-            height: ${preset.labelH};
-            border: 0.2mm dashed #cbd5e1;
-            overflow: hidden;
-          }
-          .thermal-page {
-            width: ${preset.pageW};
-            height: ${preset.pageH};
-            background: #ffffff;
-            margin: 10px auto;
-            overflow: hidden;
-            page-break-after: always;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-          }
+          body { font-family: Arial, Helvetica, sans-serif; background: #e2e8f0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          .print-toolbar { position: sticky; top: 0; z-index: 99; background: #06223b; color: #facc15; padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #facc15; }
+          .pimaco-sheet { width: ${preset.pageW}; height: ${preset.pageH}; background: #ffffff; margin: 12px auto; padding-top: ${preset.marginTop}; padding-left: ${preset.marginLeft}; display: grid; grid-template-columns: repeat(${preset.cols}, ${preset.labelW}); grid-template-rows: repeat(${preset.rows}, ${preset.labelH}); column-gap: ${preset.colGap}; row-gap: ${preset.rowGap}; page-break-after: always; box-shadow: 0 4px 16px rgba(0,0,0,0.18); }
+          .pimaco-cell { width: ${preset.labelW}; height: ${preset.labelH}; border: 0.2mm dashed #cbd5e1; overflow: hidden; }
+          .thermal-page { width: ${preset.pageW}; height: ${preset.pageH}; background: #ffffff; margin: 10px auto; overflow: hidden; page-break-after: always; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
           @media print {
             body { background: #ffffff; }
             .print-toolbar { display: none !important; }
-            .pimaco-sheet, .thermal-page {
-              margin: 0 !important;
-              box-shadow: none !important;
-            }
-            .pimaco-cell {
-              border: none !important;
-            }
+            .pimaco-sheet, .thermal-page { margin: 0 !important; box-shadow: none !important; }
+            .pimaco-cell { border: none !important; }
           }
         </style>
       </head>
@@ -398,13 +351,9 @@
         <div class="print-toolbar">
           <div>
             <strong>🏷️ ${escapeHtml(preset.name)}</strong>
-            <div style="font-size:12px;color:#e2e8f0;margin-top:2px;">
-              Na janela de impressão, mantenha <strong>Escala: 100% (Tamanho real)</strong> e <strong>Margens: Nenhuma</strong>.
-            </div>
+            <div style="font-size:12px;color:#e2e8f0;margin-top:2px;">Na janela de impressão, mantenha <strong>Escala: 100% (Tamanho real)</strong> e <strong>Margens: Nenhuma</strong>.</div>
           </div>
-          <button onclick="window.print()" style="padding:9px 18px;background:#facc15;color:#06223b;border:none;border-radius:6px;font-weight:900;cursor:pointer;">
-            🖨️ Imprimir Agora
-          </button>
+          <button onclick="window.print()" style="padding:9px 18px;background:#facc15;color:#06223b;border:none;border-radius:6px;font-weight:900;cursor:pointer;">🖨️ Imprimir Agora</button>
         </div>
         ${pagesHtml}
       </body>
