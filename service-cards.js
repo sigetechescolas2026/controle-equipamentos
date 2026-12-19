@@ -1,7 +1,6 @@
 // ==========================================================================
-// service-cards.js — SIGE-Tech v70 (Carteirinhas CR-80 Frente/Verso Fiel ao
-//                    Modelo Oficial + Upload de Foto Blindado para Janelas
-//                    Flutuantes + Lote por RA + Impressão Unitária / A4)
+// service-cards.js — SIGE-Tech v70 (Carteirinhas CR-80 + IndexedDB + Clique
+//                    Blindado em Janelas Flutuantes + Lote por RA)
 // ==========================================================================
 
 (function () {
@@ -42,6 +41,28 @@
 
   function normalizeRaDigits(val) {
     return String(val || '').replace(/[^0-9]/g, '').replace(/^0+/, '');
+  }
+
+  function getSchoolKey(school) {
+    return school?.id || school?.cie || school?.name || 'default';
+  }
+
+  function getStudentPhotoKey(school, student) {
+    if (student?.photoKey) return student.photoKey;
+    if (window.SIGEPhotoStore) {
+      return window.SIGEPhotoStore.makeKey(getSchoolKey(school), student?.id, student?.ra);
+    }
+    return `${getSchoolKey(school)}::${student?.id || ''}`;
+  }
+
+  function getStudentPhotoDataUrl(school, student) {
+    if (student?.photo && typeof student.photo === 'string' && student.photo.startsWith('data:')) {
+      return student.photo;
+    }
+    if (window.SIGEPhotoStore) {
+      return window.SIGEPhotoStore.getSync(getStudentPhotoKey(school, student));
+    }
+    return '';
   }
 
   function buildQrUrl(raOnly) {
@@ -97,18 +118,19 @@
     const clsName = safeEscape(cls?.name || 'Turma');
     const clsPeriod = safeEscape(cls?.period || 'Manhã');
     const qrSrc = buildQrUrl(student.ra);
+    const photoUrl = getStudentPhotoDataUrl(school, student);
 
-    const photoImg = student.photo
-      ? `<img src="${student.photo}" alt="Foto 3x4" style="width:100%;height:100%;object-fit:cover;display:block;" />`
+    const photoImg = photoUrl
+      ? `<img src="${photoUrl}" alt="Foto 3x4" style="width:100%;height:100%;object-fit:cover;display:block;" />`
       : `<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#1e293b;color:#cbd5e1;font-size:${isPrint ? '5.6pt' : '8px'};text-align:center;font-weight:700;gap:2px;"><span style="font-size:${isPrint ? '9pt' : '14px'};">📷</span><span>Sem Foto</span></div>`;
 
     const alterPhotoBtn = isPrint
       ? ''
-      : `<button type="button" class="sige-card-photo-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(student.id)}" title="Alterar foto 3x4" style="position:absolute;bottom:0;left:0;right:0;border:none;background:rgba(4,26,46,0.9);color:#facc15;font-size:8px;font-weight:800;padding:3px 0;cursor:pointer;z-index:30;">📷 Alterar</button>`;
+      : `<button type="button" class="sige-card-photo-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(student.id)}" title="Alterar foto 3x4" style="position:absolute;bottom:0;left:0;right:0;border:none;background:rgba(4,26,46,0.92);color:#facc15;font-size:8px;font-weight:800;padding:3px 0;cursor:pointer;z-index:50;pointer-events:auto;">📷 Alterar</button>`;
 
     const actionBtnsHeader = isPrint
       ? ''
-      : `<div style="display:flex;gap:4px;align-items:center;flex-shrink:0;z-index:30;">
+      : `<div style="display:flex;gap:4px;align-items:center;flex-shrink:0;z-index:50;pointer-events:auto;">
           <button type="button" class="sige-card-photo-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(student.id)}" style="background:#334155;color:#ffffff;border:1px solid #64748b;border-radius:4px;font-size:9px;font-weight:700;padding:3px 6px;cursor:pointer;">📷 Foto</button>
           <button type="button" class="sige-card-print-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(student.id)}" style="background:#16a34a;color:#ffffff;border:none;border-radius:4px;font-size:9px;font-weight:700;padding:3px 6px;cursor:pointer;">🖨️ Unitário</button>
         </div>`;
@@ -131,7 +153,6 @@
 
     const frontHtml = `
       <div style="${cardStyle}">
-        <!-- Cabeçalho Frente -->
         <div style="padding:${isPrint ? '1.6mm 2.6mm' : '6px 10px'};display:flex;align-items:center;gap:${isPrint ? '2mm' : '8px'};border-bottom:${isPrint ? '0.6mm' : '2px'} solid #facc15;background:rgba(2,12,24,0.6);">
           ${brasaoHtml}
           <div style="min-width:0;flex:1;line-height:1.15;">
@@ -140,16 +161,11 @@
           </div>
           ${actionBtnsHeader}
         </div>
-
-        <!-- Corpo Frente -->
         <div style="flex:1;display:flex;gap:${isPrint ? '2mm' : '8px'};padding:${isPrint ? '2mm 2.6mm' : '8px 10px'};align-items:center;min-height:0;">
-          <!-- Foto 3x4 à esquerda -->
           <div style="position:relative;width:${isPrint ? '17.5mm' : '64px'};height:${isPrint ? '23mm' : '84px'};border:${isPrint ? '0.4mm' : '1.5px'} solid #38bdf8;border-radius:${isPrint ? '1.2mm' : '5px'};overflow:hidden;flex-shrink:0;background:#1e293b;">
             ${photoImg}
             ${alterPhotoBtn}
           </div>
-
-          <!-- Dados do Estudante -->
           <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:${isPrint ? '0.8mm' : '3px'};line-height:1.18;">
             <div style="font-size:${isPrint ? '6.8pt' : '9.5px'};font-weight:900;color:#ffffff;line-height:1.12;margin-bottom:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
               ${stName}
@@ -167,42 +183,26 @@
               <strong style="color:#facc15;">Microsoft:</strong> ${stEmailMicrosoft}
             </div>
           </div>
-
-          <!-- QR Code à direita -->
           <div style="width:${isPrint ? '18.5mm' : '68px'};height:${isPrint ? '18.5mm' : '68px'};padding:${isPrint ? '0.8mm' : '3px'};border-radius:${isPrint ? '1.2mm' : '5px'};background:#ffffff;flex-shrink:0;display:flex;align-items:center;justify-content:center;">
             <img src="${qrSrc}" alt="QR ${stRa}" style="width:100%;height:100%;display:block;object-fit:contain;" />
           </div>
         </div>
-
         ${footerHtml}
       </div>
     `;
 
-    // VERSO EXATAMENTE COM A ESCRITA DO SEU MODELO
     const backHtml = `
       <div style="${cardStyle}">
-        <!-- Cabeçalho Verso -->
         <div style="background:rgba(2,12,24,0.7);color:#ffffff;padding:${isPrint ? '2mm 3mm' : '7px 12px'};font-size:${isPrint ? '6.6pt' : '9.5px'};font-weight:900;display:flex;justify-content:space-between;align-items:center;border-bottom:${isPrint ? '0.6mm' : '2px'} solid #facc15;letter-spacing:0.3px;">
           <span>REGRAS DE USO DO EQUIPAMENTO</span>
           <span style="color:#facc15;font-size:${isPrint ? '6.6pt' : '9.5px'};">${year}</span>
         </div>
-
-        <!-- Corpo Verso (texto idêntico ao modelo enviado) -->
         <div style="flex:1;padding:${isPrint ? '2.4mm 3.2mm' : '10px 14px'};display:flex;flex-direction:column;justify-content:center;gap:${isPrint ? '1.8mm' : '7px'};font-size:${isPrint ? '5.4pt' : '7.9px'};line-height:1.28;color:#f1f5f9;">
-          <div>
-            <strong style="color:#facc15;">• Uso pedagógico:</strong> utilizar o equipamento exclusivamente para atividades escolares orientadas pelo professor.
-          </div>
-          <div>
-            <strong style="color:#facc15;">• Cuidado e conservação:</strong> não remover etiquetas patrimoniais, não apoiar objetos pesados e manter as mãos limpas.
-          </div>
-          <div>
-            <strong style="color:#facc15;">• Devolução obrigatória:</strong> devolver o aparelho ao final da aula no estado em que recebeu.
-          </div>
-          <div>
-            <strong style="color:#facc15;">• Avaria ou extravio:</strong> comunicar imediatamente o professor, a Gestão ou o PROATI.
-          </div>
+          <div><strong style="color:#facc15;">• Uso pedagógico:</strong> utilizar o equipamento exclusivamente para atividades escolares orientadas pelo professor.</div>
+          <div><strong style="color:#facc15;">• Cuidado e conservação:</strong> não remover etiquetas patrimoniais, não apoiar objetos pesados e manter as mãos limpas.</div>
+          <div><strong style="color:#facc15;">• Devolução obrigatória:</strong> devolver o aparelho ao final da aula no estado em que recebeu.</div>
+          <div><strong style="color:#facc15;">• Avaria ou extravio:</strong> comunicar imediatamente o professor, a Gestão ou o PROATI.</div>
         </div>
-
         ${footerHtml}
       </div>
     `;
@@ -253,15 +253,22 @@
         const file = ev.target.files?.[0];
         if (!file || !pendingPhotoTarget) return;
         const { classId, studentId } = pendingPhotoTarget;
-        resizeImageToDataUrl(file, function (dataUrl) {
+        resizeImageToDataUrl(file, async function (dataUrl) {
           const s = typeof getSchool === 'function' ? getSchool() : null;
           const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
           const stu = (cls?.students || []).find(st => String(st.id) === String(studentId));
-          if (stu) {
-            stu.photo = dataUrl;
+          if (stu && s) {
+            const key = getStudentPhotoKey(s, stu);
+            if (window.SIGEPhotoStore) {
+              await window.SIGEPhotoStore.set(key, dataUrl);
+              stu.photoKey = key;
+              delete stu.photo;
+            } else {
+              stu.photo = dataUrl;
+            }
             if (typeof saveAppState === 'function') saveAppState();
             window.renderCardsView();
-            if (typeof notify === 'function') notify(`Foto de ${stu.name} atualizada!`, 'success');
+            if (typeof notify === 'function') notify(`Foto de ${stu.name} salva no IndexedDB!`, 'success');
           }
         });
         ev.target.value = '';
@@ -307,14 +314,21 @@
           if (!stu) return;
 
           pending++;
-          resizeImageToDataUrl(file, function (dataUrl) {
-            stu.photo = dataUrl;
+          resizeImageToDataUrl(file, async function (dataUrl) {
+            const key = getStudentPhotoKey(s, stu);
+            if (window.SIGEPhotoStore) {
+              await window.SIGEPhotoStore.set(key, dataUrl);
+              stu.photoKey = key;
+              delete stu.photo;
+            } else {
+              stu.photo = dataUrl;
+            }
             matched++;
             pending--;
             if (pending === 0) {
               if (typeof saveAppState === 'function') saveAppState();
               window.renderCardsView();
-              const msg = `Importação em lote concluída: ${matched} foto(s) vinculada(s) por RA.`;
+              const msg = `Importação em lote concluída: ${matched} foto(s) salva(s) no IndexedDB.`;
               if (typeof notify === 'function') notify(msg, 'success');
               else alert(msg);
             }
@@ -347,18 +361,27 @@
     ensureBatchPhotoInputBound().click();
   };
 
-  window.removeStudentCardPhoto = function (classId, studentId) {
+  window.removeStudentCardPhoto = async function (classId, studentId) {
     const s = typeof getSchool === 'function' ? getSchool() : null;
     const cls = (s?.classes || []).find(c => String(c.id) === String(classId));
     const stu = (cls?.students || []).find(st => String(st.id) === String(studentId));
-    if (!stu) return;
-    stu.photo = '';
+    if (!stu || !s) return;
+    if (window.SIGEPhotoStore) {
+      await window.SIGEPhotoStore.remove(getStudentPhotoKey(s, stu));
+    }
+    delete stu.photoKey;
+    delete stu.photo;
     if (typeof saveAppState === 'function') saveAppState();
     window.renderCardsView();
     if (typeof notify === 'function') notify('Foto removida da carteirinha.', 'info');
   };
 
-  function openPrintWindow(title, students, cls, s) {
+  async function openPrintWindow(title, students, cls, s) {
+    if (window.SIGEPhotoStore) {
+      const keys = students.map(st => getStudentPhotoKey(s, st));
+      await window.SIGEPhotoStore.preloadMany(keys);
+    }
+
     const win = window.open('', '_blank', 'width=1024,height=780');
     if (!win) {
       alert('Permita pop-ups no navegador para gerar o PDF das carteirinhas.');
@@ -435,11 +458,15 @@
     openPrintWindow(`Carteirinhas CR-80 — ${cls.name}`, students, cls, s);
   };
 
-  window.renderCardsView = function () {
+  window.renderCardsView = async function () {
     const s = typeof getSchool === 'function' ? getSchool() : null;
     const containers = getAllEls('cardsPreviewContainer');
     const selects = getAllEls('cardsClassSelect');
     if (!s || !containers.length) return;
+
+    if (window.SIGEPhotoStore) {
+      await window.SIGEPhotoStore.migrateLegacyPhotosFromSchool(s);
+    }
 
     const classes = getAvailableClasses(s);
     const activeSel = getActiveEl('cardsClassSelect');
@@ -487,11 +514,16 @@
       return;
     }
 
+    if (window.SIGEPhotoStore) {
+      const keys = students.map(st => getStudentPhotoKey(s, st));
+      await window.SIGEPhotoStore.preloadMany(keys);
+    }
+
     const batchBarHtml = `
       <div class="card-box" style="margin-bottom:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:#f8fafc;">
         <div style="font-size:12.5px;color:#334155;">
           <strong>${safeEscape(cls.name)}</strong> • ${students.length} estudante(s)
-          <div style="font-size:11px;color:#64748b;">Para lote, nomeie as fotos com o RA (ex.: <code>1148168771.jpg</code>).</div>
+          <div style="font-size:11px;color:#64748b;">Fotos salvas no <strong>IndexedDB</strong> (sem limite de espaço). Para lote, nomeie com o RA (ex.: <code>1148168771.jpg</code>).</div>
         </div>
         <button type="button" class="btn btn-secondary btn-sm sige-card-batch-btn" data-class-id="${safeEscape(cls.id)}">📂 Importar Fotos em Lote (por RA)</button>
       </div>
@@ -499,6 +531,7 @@
 
     const cardsHtml = students.map((st, idx) => {
       const pair = buildCardPairHtml(st, cls, s, false, idx + 1);
+      const hasPhoto = Boolean(getStudentPhotoDataUrl(s, st));
       return `
         <div style="margin-bottom:18px;display:flex;flex-direction:column;align-items:center;">
           <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center;align-items:flex-start;">
@@ -513,7 +546,7 @@
               ${pair.backHtml}
             </div>
           </div>
-          ${st.photo ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm sige-card-remove-photo-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(st.id)}" style="color:#dc2626;border-color:#fca5a5;">🗑️ Remover Foto</button></div>` : ''}
+          ${hasPhoto ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm sige-card-remove-photo-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(st.id)}" style="color:#dc2626;border-color:#fca5a5;">🗑️ Remover Foto</button></div>` : ''}
         </div>
       `;
     }).join('');
@@ -521,7 +554,7 @@
     containers.forEach(c => { c.innerHTML = batchBarHtml + cardsHtml; });
   };
 
-  // Delegação global em fase de captura (garante clique dentro de Janelas Flutuantes)
+  // Delegação global em fase de captura (nenhuma janela flutuante trava o clique)
   document.addEventListener('click', function (e) {
     const target = e.target;
     if (!target || !target.closest) return;
