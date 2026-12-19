@@ -3,586 +3,233 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SIGE-Tech v56 — Sistema Integrado de Gestão Escolar &amp; Tecnológica</title>
-
-  <!-- Favicon embutido (elimina erro 404 de favicon.ico) -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2306223b'/%3E%3Cpath d='M18 22H46V27H34.5V46H29.5V27H18V22Z' fill='%23facc15'/%3E%3Ccircle cx='46' cy='42' r='5' fill='%2338bdf8'/%3E%3C/svg%3E" />
-
-  <!-- Estilos Principais e Janelas Flutuantes -->
+  <title>SIGE-Tech v70 — Sistema Integrado de Gestão Escolar de Tecnologia</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon-app.svg" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="floating-windows.css" />
-
-  <!-- Bibliotecas Externas (XLSX, QRCode, JsBarcode) -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
-
-  <!-- Shim Defensivo Antecipado + Limpeza Preventiva de Service Workers -->
-  <script>
-    window.ensureInvoiceFieldsInForms = window.ensureInvoiceFieldsInForms || function () { return true; };
-    window.hookInventorySaveFunctions = window.hookInventorySaveFunctions || function () { return true; };
-    window.renderSchoolCrestManagerUI = window.renderSchoolCrestManagerUI || function () { return true; };
-    window.renderCardLogoManagerUI = window.renderCardLogoManagerUI || function () { return true; };
-    window.getVisibleById = window.getVisibleById || function (id) {
-      var list = document.querySelectorAll('#' + String(id || '').replace(/^#/, ''));
-      for (var i = list.length - 1; i >= 0; i--) {
-        if (list[i].offsetParent !== null && !list[i].closest('.hidden')) return list[i];
-      }
-      return list.length ? list[0] : document.getElementById(id);
-    };
-
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(function (regs) {
-        regs.forEach(function (r) { r.unregister(); });
-      });
-    }
-
-    window.navigateTo = function (viewId) {
-      if (typeof window.switchView === 'function') {
-        window.switchView(viewId);
-        return;
-      }
-      if (typeof window.openModuleWindow === 'function' && viewId !== 'home') {
-        window.openModuleWindow(viewId);
-        return;
-      }
-      document.querySelectorAll('.view-section').forEach(function (sec) {
-        sec.classList.add('hidden');
-        sec.classList.remove('active');
-      });
-      var target = document.getElementById('view-' + viewId);
-      if (target) {
-        target.classList.remove('hidden');
-        target.classList.add('active');
-      }
-      document.querySelectorAll('.nav-item').forEach(function (btn) {
-        btn.classList.toggle('active', btn.getAttribute('data-view') === viewId);
-      });
-    };
-  </script>
 </head>
 <body>
+  <!-- Notificações Toast -->
+  <div id="toastContainer" class="toast-container"></div>
 
-  <!-- ======================================================================
-       1. TELA DE AUTENTICAÇÃO
-       ====================================================================== -->
-  <div id="loginScreen" class="auth-overlay">
+  <!-- ====================================================================== -->
+  <!-- TELA DE LOGIN / AUTOCADASTRO                                           -->
+  <!-- ====================================================================== -->
+  <div id="authOverlay" class="auth-overlay">
     <div class="auth-card">
       <div class="auth-brand">
-        <svg class="auth-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect width="64" height="64" rx="14" fill="#06223b" />
-          <path d="M18 22H46V27H34.5V46H29.5V27H18V22Z" fill="#facc15" />
-          <circle cx="46" cy="42" r="5" fill="#38bdf8" />
-        </svg>
+        <img src="icon-app.svg" alt="SIGE-Tech" class="auth-logo" />
         <div>
           <h1>SIGE-Tech</h1>
-          <p>Gestão Escolar, Equipamentos &amp; Identificação</p>
+          <p>Sistema Integrado de Gestão Escolar de Tecnologia</p>
         </div>
       </div>
 
-      <div id="loginSchoolBadge" class="auth-school-badge">
-        ACESSO CENTRAL • ADMINISTRAÇÃO
-      </div>
-
-      <div class="form-group">
-        <label for="loginSchoolSelect">Unidade Escolar / Perfil de Acesso</label>
-        <select id="loginSchoolSelect" onchange="onLoginSchoolChange()">
-          <option value="__super_admin__">🛡️ Administração Geral do Sistema (Super Admin)</option>
-        </select>
-      </div>
-
-      <div id="loginSuperAdminHint" class="auth-hint-box">
-        <strong>Acesso Administrador Geral:</strong> Usuário padrão <code>admin</code> e senha inicial <code>admin123</code> (será solicitada senha forte no primeiro acesso).
-      </div>
-
-      <div id="loginNoSchoolBanner" class="auth-hint-box hidden" style="background:#fef3c7;border-color:#f59e0b;color:#92400e;">
-        ⚠️ Nenhuma Unidade Escolar cadastrada ainda. Entre como <strong>Super Admin</strong> para cadastrar a primeira escola.
+      <div id="authSchoolBadge" class="auth-school-badge">
+        REDE ESTADUAL DE ENSINO • CONTROLE PATRIMONIAL &amp; SALA DE AULA
       </div>
 
       <div class="auth-tabs">
-        <button type="button" id="tabAuthLogin" class="auth-tab active" onclick="switchAuthTab('login')">Entrar</button>
-        <button type="button" id="tabAuthRegister" class="auth-tab hidden" onclick="switchAuthTab('register')">Primeiro Acesso</button>
+        <button type="button" id="tabLoginBtn" class="auth-tab active" onclick="switchAuthTab('login')">Entrar</button>
+        <button type="button" id="tabRegisterBtn" class="auth-tab" onclick="switchAuthTab('register')">Solicitar Acesso</button>
       </div>
 
-      <div id="authFeedbackBox" class="auth-feedback hidden"></div>
+      <div id="authFeedback" class="auth-feedback hidden"></div>
 
+      <!-- Formulário de Login -->
       <form id="loginForm" onsubmit="handleLoginSubmit(event)">
         <div class="form-group">
-          <label for="loginEmail">E-mail ou Usuário</label>
-          <input type="text" id="loginEmail" required placeholder="admin ou seu.nome@educacao.sp.gov.br" autocomplete="username" />
+          <label for="loginUsername">E-mail ou Usuário</label>
+          <input type="text" id="loginUsername" placeholder="admin ou seu@email.educacao.sp.gov.br" required autocomplete="username" />
         </div>
         <div class="form-group">
           <label for="loginPassword">Senha</label>
-          <input type="password" id="loginPassword" required placeholder="••••••••" autocomplete="current-password" />
+          <input type="password" id="loginPassword" placeholder="Digite sua senha" required autocomplete="current-password" />
         </div>
         <button type="submit" class="btn btn-primary btn-block">🔐 Acessar Sistema</button>
       </form>
 
-      <form id="registerForm" class="hidden" onsubmit="handlePublicRegisterSubmit(event)">
+      <!-- Formulário de Solicitação de Acesso -->
+      <form id="registerForm" class="hidden" onsubmit="handleRegisterSubmit(event)">
         <div class="form-group">
           <label for="regName">Nome Completo</label>
-          <input type="text" id="regName" required placeholder="Ex: Prof. Carlos Alberto" />
+          <input type="text" id="regName" placeholder="Ex: Prof. Maria Oliveira" required />
+        </div>
+        <div class="form-group">
+          <label for="regEmail">E-mail Institucional</label>
+          <input type="email" id="regEmail" placeholder="nome@professor.educacao.sp.gov.br" required />
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label for="regEmail">E-mail Institucional</label>
-            <input type="email" id="regEmail" required placeholder="nome@educacao.sp.gov.br" />
+            <label for="regSchoolCie">CIE da Escola</label>
+            <input type="text" id="regSchoolCie" placeholder="Ex: 123456" required />
           </div>
           <div class="form-group">
-            <label for="regRole">Função / Cargo</label>
+            <label for="regRole">Perfil</label>
             <select id="regRole">
               <option value="professor">Professor(a)</option>
-              <option value="proati">PROATEC / PROATI</option>
-              <option value="coordenador">Coordenador(a)</option>
-              <option value="diretor">Diretor(a) / Vice</option>
+              <option value="professor_eventual">Professor(a) Eventual</option>
+              <option value="proati">PROATI</option>
+              <option value="gestao">Gestão Escolar</option>
             </select>
           </div>
         </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="regSubject">Disciplina / Área</label>
-            <input type="text" id="regSubject" placeholder="Ex: Matemática / Tecnologia" />
-          </div>
-          <div class="form-group">
-            <label for="regPassword">Senha Forte (mín. 8 chars)</label>
-            <input type="password" id="regPassword" required minlength="8" placeholder="Ex: Sige@2026" />
-          </div>
+        <div class="form-group">
+          <label for="regPassword">Criar Senha</label>
+          <input type="password" id="regPassword" placeholder="Mínimo 6 caracteres" minlength="6" required />
         </div>
-        <button type="submit" class="btn btn-success btn-block">✅ Concluir Autocadastro</button>
+        <button type="submit" class="btn btn-success btn-block">📩 Enviar Solicitação</button>
       </form>
 
       <div class="auth-footer-links">
-        <button type="button" class="btn-link" onclick="openPasswordResetModal()">Esqueci minha senha / Recuperar acesso</button>
+        <button type="button" class="btn-link" onclick="openForgotPasswordModal()">Esqueci minha senha</button>
       </div>
     </div>
   </div>
 
-  <!-- ======================================================================
-       2. APLICAÇÃO PRINCIPAL
-       ====================================================================== -->
+  <!-- ====================================================================== -->
+  <!-- APLICAÇÃO PRINCIPAL AUTENTICADA                                        -->
+  <!-- ====================================================================== -->
   <div id="appWrapper" class="app-wrapper hidden">
+    <!-- Topbar -->
     <header class="topbar">
       <div class="topbar-left">
-        <svg class="topbar-logo" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect width="64" height="64" rx="14" fill="#facc15" />
-          <path d="M18 22H46V27H34.5V46H29.5V27H18V22Z" fill="#06223b" />
-        </svg>
+        <img src="icon-app.svg" alt="SIGE-Tech" class="topbar-logo" />
         <div>
           <span class="topbar-title">SIGE-Tech</span>
-          <span id="topbarSchoolSubtitle" class="topbar-sub">Gestão Tecnológica Escolar</span>
+          <span class="topbar-sub">v70 • Gestão Escolar de Tecnologia</span>
         </div>
       </div>
 
       <div class="topbar-center">
-        <select id="schoolSelector" class="school-switcher" onchange="handleSchoolSwitch(this.value)" title="Selecionar Unidade Escolar">
+        <select id="schoolSwitcher" class="school-switcher" onchange="switchActiveSchool(this.value)">
           <option value="">Carregando escolas...</option>
         </select>
       </div>
 
       <div class="topbar-right">
         <div class="user-pill">
-          <strong id="currentUserName">Usuário</strong>
-          <small id="currentUserRoleLabel">PERFIL</small>
+          <strong id="topbarUserName">Usuário</strong>
+          <small id="topbarUserRole">Perfil</small>
         </div>
-        <button type="button" class="btn btn-outline btn-sm" onclick="handleLogout()">🚪 Sair</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="manualFullSync()" title="Sincronizar com a nuvem">☁️ Sincronizar</button>
+        <button type="button" class="btn btn-danger btn-sm" onclick="logout()">Sair</button>
       </div>
     </header>
 
     <div class="main-layout">
+      <!-- Barra Lateral de Navegação -->
       <aside class="sidebar">
         <nav class="sidebar-nav">
-          <button type="button" class="nav-item active" data-view="home" onclick="navigateTo('home')">🏠 Início &amp; Atalhos</button>
-          <button type="button" class="nav-item" data-view="loans" onclick="navigateTo('loans')">💻 Controle em Sala</button>
-          <button type="button" class="nav-item" data-view="activeposse" onclick="navigateTo('activeposse')">⚡ Posse Atual</button>
-          <button type="button" class="nav-item" data-view="bookings" onclick="navigateTo('bookings')">📅 Agendamentos</button>
+          <button type="button" class="nav-item active" data-view="viewHome" onclick="navigateTo('viewHome')">🏠 Início &amp; Painel</button>
+          <button type="button" class="nav-item" data-view="viewInventory" onclick="navigateTo('viewInventory')">💻 Equipamentos</button>
+          <button type="button" class="nav-item" data-view="viewClasses" onclick="navigateTo('viewClasses')">🎓 Turmas &amp; Alunos</button>
+          <button type="button" class="nav-item" data-view="viewLoans" onclick="navigateTo('viewLoans')">🏫 Controle em Sala</button>
+          <button type="button" class="nav-item" data-view="viewActivePosse" onclick="navigateTo('viewActivePosse')">⏱️ Em Uso Agora</button>
+          <button type="button" class="nav-item" data-view="viewCustody" onclick="navigateTo('viewCustody')">📋 Termo de Posse</button>
+          <button type="button" class="nav-item" data-view="viewBookings" onclick="navigateTo('viewBookings')">📅 Agendamentos</button>
+          <button type="button" class="nav-item" data-view="viewLabels" onclick="navigateTo('viewLabels')">🏷️ Etiquetas QR</button>
+          <button type="button" class="nav-item" data-view="viewCards" onclick="navigateTo('viewCards')">🪪 Carteirinhas</button>
           <hr class="nav-divider" />
-          <button type="button" class="nav-item" data-view="inventory" onclick="navigateTo('inventory')">📦 Equipamentos</button>
-          <button type="button" class="nav-item" data-view="custody" onclick="navigateTo('custody')">📝 Termo de Posse</button>
-          <button type="button" class="nav-item" data-view="classes" onclick="navigateTo('classes')">🎓 Turmas &amp; Alunos</button>
-          <button type="button" class="nav-item" data-view="cards" onclick="navigateTo('cards')">🪪 Carteirinhas</button>
-          <button type="button" class="nav-item" data-view="labels" onclick="navigateTo('labels')">🏷️ Etiquetas Patrimônio</button>
-          <hr class="nav-divider" />
-          <button type="button" class="nav-item" data-view="dashboard" onclick="navigateTo('dashboard')">📊 Painel Geral</button>
-          <button type="button" class="nav-item" data-view="reports" onclick="navigateTo('reports')">📑 Relatórios &amp; PDF</button>
-          <button type="button" class="nav-item" data-view="logs" onclick="navigateTo('logs')">🛡️ Log de Auditoria</button>
-          <button type="button" class="nav-item" data-view="admin" onclick="navigateTo('admin')">⚙️ Administração</button>
+          <button type="button" class="nav-item" data-view="viewReports" onclick="navigateTo('viewReports')">📑 Relatórios &amp; Auditoria</button>
+          <button type="button" class="nav-item" data-view="viewAdmin" onclick="navigateTo('viewAdmin')">⚙️ Administração</button>
         </nav>
       </aside>
 
+      <!-- Área Principal de Conteúdo -->
       <main class="content-area">
-
-        <!-- VIEW: INÍCIO -->
-        <section id="view-home" class="view-section active">
+        <!-- 1. INÍCIO / PAINEL -->
+        <section id="viewHome" class="app-view">
           <div class="section-header">
-            <h2>🏠 Central Operacional — SIGE-Tech</h2>
-            <span class="muted-hint">Clique em qualquer cartão para abrir o módulo</span>
+            <h2>Painel Geral da Unidade</h2>
+            <span class="muted-hint" id="activeSchoolHeaderLabel">Visão geral dos equipamentos e movimentações</span>
           </div>
 
           <div class="kpi-grid">
             <div class="kpi-card">
               <span class="kpi-label">Total de Equipamentos</span>
-              <span id="kpiTotalEquip" class="kpi-value">0</span>
+              <div class="kpi-value" id="kpiTotalEquip">0</div>
             </div>
             <div class="kpi-card">
               <span class="kpi-label">Disponíveis na Base</span>
-              <span id="kpiAvailEquip" class="kpi-value" style="color:#16a34a;">0</span>
+              <div class="kpi-value" id="kpiAvailEquip" style="color:#16a34a;">0</div>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Em Uso nas Salas</span>
-              <span id="kpiInUseEquip" class="kpi-value" style="color:#d97706;">0</span>
+              <span class="kpi-label">Em Uso (Sala)</span>
+              <div class="kpi-value" id="kpiInUseEquip" style="color:#d97706;">0</div>
             </div>
             <div class="kpi-card">
               <span class="kpi-label">Manutenção / Baixados</span>
-              <span id="kpiMaintEquip" class="kpi-value" style="color:#dc2626;">0</span>
-            </div>
-            <div class="kpi-card" style="cursor:pointer;" onclick="navigateTo('classes')" title="Ver Turmas &amp; Alunos">
-              <span class="kpi-label">Turmas Cadastradas</span>
-              <span id="kpiTotalClasses" class="kpi-value" style="color:#0284c7;">0</span>
+              <div class="kpi-value" id="kpiMaintEquip" style="color:#dc2626;">0</div>
             </div>
           </div>
 
           <div class="card-box" style="margin-bottom:18px;">
-            <h3 style="font-size:15px;margin-bottom:8px;color:#06223b;">⚡ Situação em Tempo Real nas Salas</h3>
+            <strong style="display:block;margin-bottom:8px;">⏱️ Situação Atual em Sala</strong>
             <div id="homeActivePosseContainer">
               <p class="muted-hint">Nenhum equipamento alocado em sala neste momento.</p>
             </div>
           </div>
 
           <div class="quick-modules-grid">
-            <div class="quick-module-card" onclick="navigateTo('loans')">
-              <span class="qm-icon">💻</span>
+            <div class="quick-module-card" onclick="navigateTo('viewLoans')">
+              <span class="qm-icon">🏫</span>
               <strong>Controle em Sala</strong>
-              <small>Bipagem rápida de retirada e devolução por aula/aluno</small>
+              <small>Entregas, devoluções e ocorrências por leitor QR/código.</small>
             </div>
-            <div class="quick-module-card" onclick="navigateTo('activeposse')">
-              <span class="qm-icon">⚡</span>
-              <strong>Posse Atual</strong>
-              <small>Acompanhar equipamentos em uso no momento e devolução em lote</small>
+            <div class="quick-module-card" onclick="navigateTo('viewInventory')">
+              <span class="qm-icon">💻</span>
+              <strong>Inventário</strong>
+              <small>Cadastro, edição, status e importação CSV/XLSX.</small>
             </div>
-            <div class="quick-module-card" onclick="navigateTo('bookings')">
-              <span class="qm-icon">📅</span>
-              <strong>Agendamentos</strong>
-              <small>Reserva de equipamentos em tempo real por docente e turma</small>
-            </div>
-            <div class="quick-module-card" onclick="navigateTo('inventory')">
-              <span class="qm-icon">📦</span>
-              <strong>Equipamentos</strong>
-              <small>Cadastro unitário, em lote, Nota Fiscal e troca em garantia</small>
-            </div>
-            <div class="quick-module-card" onclick="navigateTo('custody')">
-              <span class="qm-icon">📝</span>
+            <div class="quick-module-card" onclick="navigateTo('viewCustody')">
+              <span class="qm-icon">📋</span>
               <strong>Termo de Posse</strong>
-              <small>Cautela individual para docentes e servidores com impressão</small>
+              <small>Emissão, pré-visualização e impressão de termos.</small>
             </div>
-            <div class="quick-module-card" onclick="navigateTo('classes')">
-              <span class="qm-icon">🎓</span>
-              <strong>Turmas &amp; Alunos</strong>
-              <small>Importação via Excel/CSV SED e gerenciamento de estudantes</small>
-            </div>
-            <div class="quick-module-card" onclick="navigateTo('cards')">
+            <div class="quick-module-card" onclick="navigateTo('viewCards')">
               <span class="qm-icon">🪪</span>
-              <strong>Carteirinhas CR80</strong>
-              <small>Emissão frente/verso com foto 3x4, QR Code, Brasão e PDF</small>
-            </div>
-            <div class="quick-module-card" onclick="navigateTo('labels')">
-              <span class="qm-icon">🏷️</span>
-              <strong>Etiquetas Patrimônio</strong>
-              <small>Geração de etiquetas térmicas e A4 com Marca, Modelo, SN e IMEI</small>
-            </div>
-            <div class="quick-module-card" onclick="navigateTo('reports')">
-              <span class="qm-icon">📑</span>
-              <strong>Relatórios &amp; Auditoria</strong>
-              <small>Exportação XLSX completa e histórico de movimentações</small>
-            </div>
-            <div class="quick-module-card" onclick="navigateTo('admin')">
-              <span class="qm-icon">⚙️</span>
-              <strong>Administração</strong>
-              <small>Unidades escolares, brasão, usuários e identidade institucional</small>
+              <strong>Carteirinhas CR-80</strong>
+              <small>Fotos 3×4 em lote por RA e impressão 5 pares/A4.</small>
             </div>
           </div>
         </section>
 
-        <!-- VIEW: CONTROLE EM SALA -->
-        <section id="view-loans" class="view-section hidden">
+        <!-- 2. EQUIPAMENTOS / INVENTÁRIO -->
+        <section id="viewInventory" class="app-view hidden">
           <div class="section-header">
-            <h2>💻 Controle em Sala — Retirada &amp; Devolução Rápida</h2>
-            <button type="button" class="btn btn-warning btn-sm" onclick="returnAllActiveLoans()">↩️ Devolver Todos em Uso</button>
-          </div>
-
-          <div class="card-box" style="margin-bottom:16px;">
-            <form id="roomLoanForm" onsubmit="registerRoomLoanOrReturn(event)">
-              <div class="form-row">
-                <div class="form-group" style="max-width:170px;">
-                  <label for="roomDateInput">Data</label>
-                  <input type="date" id="roomDateInput" required />
-                </div>
-                <div class="form-group" style="flex:2;">
-                  <label>Aulas (Selecione 1 ou mais simultaneamente)</label>
-                  <div id="roomSlotSelect" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="roomLessons" value="1ª Aula" checked /> 1ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="roomLessons" value="2ª Aula" /> 2ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="roomLessons" value="3ª Aula" /> 3ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="roomLessons" value="4ª Aula" /> 4ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="roomLessons" value="5ª Aula" /> 5ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="roomLessons" value="6ª Aula" /> 6ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="roomLessons" value="7ª Aula" /> 7ª Aula
-                    </label>
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label for="roomTeacherInput">Professor(a) Responsável</label>
-                  <input type="text" id="roomTeacherInput" placeholder="Nome do docente" />
-                </div>
-              </div>
-
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="roomClassSelect">Turma</label>
-                  <select id="roomClassSelect" onchange="onRoomClassChange()">
-                    <option value="">Selecione a turma...</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="roomStudentSelect">Aluno (Lista da Turma)</label>
-                  <select id="roomStudentSelect">
-                    <option value="">Ou selecione o aluno na lista...</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="roomStudentCodeInput">RA ou Nome do Aluno (Leitor)</label>
-                  <input type="text" id="roomStudentCodeInput" placeholder="Bipe o QR Code da carteirinha ou RA..." />
-                </div>
-              </div>
-
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="roomIncidentTypeSelect">Condição na Devolução / Ocorrência</label>
-                  <select id="roomIncidentTypeSelect">
-                    <option value="normal">✅ Normal (Sem dano / Retirada comum)</option>
-                    <option value="defeito">🔧 Parou de funcionar (Defeito técnico — Imobilizar)</option>
-                    <option value="dano_aluno">⚠️ Dano provocado por aluno (Imobilizar nos danificados)</option>
-                  </select>
-                </div>
-                <div class="form-group" style="flex:2;">
-                  <label for="roomObservationInput">Observação / Descrição da Ocorrência ou Dano</label>
-                  <input type="text" id="roomObservationInput" placeholder="Opcional em uso normal; descreva o defeito ou dano ao registrar ocorrência..." />
-                </div>
-              </div>
-
-              <div class="form-row" style="align-items:flex-end;">
-                <div class="form-group">
-                  <label for="roomEquipCodeInput">Patrimônio ou Nº do Equipamento (Bipe para Retirar ou Devolver)</label>
-                  <input type="text" id="roomEquipCodeInput" placeholder="Ex: 01, #01 ou 00123456" autofocus />
-                </div>
-                <div class="form-group" style="flex:0 0 auto;">
-                  <button type="submit" class="btn btn-primary">⚡ Registrar Retirada / Devolução</button>
-                </div>
-              </div>
-            </form>
-          </div>
-
-          <div class="card-box" style="margin-bottom:16px;">
-            <h3 style="font-size:15px;margin-bottom:10px;">📋 Equipamentos Atualmente em Uso nas Salas</h3>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Equipamento</th>
-                    <th>Aluno / RA</th>
-                    <th>Turma</th>
-                    <th>Aulas</th>
-                    <th>Professor</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="roomLoansTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="card-box" style="background:#f0fdf4;border:1px solid #86efac;">
-            <h3 style="font-size:15px;margin-bottom:8px;color:#166534;">📤 Enviar Relatório da Turma para Controle da Gestão</h3>
-            <div class="form-row">
-              <div class="form-group">
-                <label for="reportClassSelect">Turma do Relatório</label>
-                <select id="reportClassSelect" onchange="updateClassReportPreviewHint()">
-                  <option value="">Todas as turmas do dia...</option>
-                </select>
-              </div>
-              <div class="form-group" style="max-width:190px;">
-                <label for="reportDateInput">Data das Aulas</label>
-                <input type="date" id="reportDateInput" onchange="updateClassReportPreviewHint()" />
-              </div>
-              <div class="form-group">
-                <label for="reportWhatsappInput">WhatsApp da Gestão</label>
-                <input type="text" id="reportWhatsappInput" placeholder="Ex: 11999998888" />
-              </div>
-              <div class="form-group">
-                <label for="reportEmailInput">E-mail da Gestão</label>
-                <input type="email" id="reportEmailInput" placeholder="gestao@educacao.sp.gov.br" />
-              </div>
-            </div>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-              <button type="button" class="btn btn-success" onclick="sendClassReportWhatsApp()">📱 Enviar WhatsApp</button>
-              <button type="button" class="btn btn-primary" onclick="sendClassReportEmail()">✉️ Enviar E-mail</button>
-              <button type="button" class="btn btn-secondary" onclick="copyClassReportText()">📋 Copiar Texto</button>
-              <span id="classReportSummaryHint" class="muted-hint" style="color:#166534;"></span>
-            </div>
-          </div>
-        </section>
-
-        <!-- VIEW: POSSE ATUAL -->
-        <section id="view-activeposse" class="view-section hidden">
-          <div class="section-header">
-            <h2>⚡ Posse Atual em Tempo Real</h2>
-            <button type="button" class="btn btn-warning btn-sm" onclick="returnAllActiveLoans()">↩️ Encerrar Todos os Empréstimos Ativos</button>
-          </div>
-          <div class="card-box">
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Equipamento</th>
-                    <th>Aluno</th>
-                    <th>Turma</th>
-                    <th>Professor</th>
-                    <th>Aulas / Data</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="activePosseTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- VIEW: AGENDAMENTOS EM TEMPO REAL -->
-        <section id="view-bookings" class="view-section hidden">
-          <div class="section-header">
-            <h2>📅 Agendamento &amp; Alocação em Tempo Real</h2>
-          </div>
-
-          <div class="card-box" style="margin-bottom:16px;">
-            <form id="bookingForm" onsubmit="return false;">
-              <div class="form-row">
-                <div class="form-group" style="max-width:170px;">
-                  <label for="bookingDateInput">Data da Aula</label>
-                  <input type="date" id="bookingDateInput" required />
-                </div>
-                <div class="form-group" style="flex:2;">
-                  <label>Aulas (Selecione 1 ou mais simultaneamente)</label>
-                  <div id="bookingSlotSelect" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="bookingLessons" value="1ª Aula" checked /> 1ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="bookingLessons" value="2ª Aula" /> 2ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="bookingLessons" value="3ª Aula" /> 3ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="bookingLessons" value="4ª Aula" /> 4ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="bookingLessons" value="5ª Aula" /> 5ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="bookingLessons" value="6ª Aula" /> 6ª Aula
-                    </label>
-                    <label style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;border:1px solid #cbd5e1;border-radius:6px;cursor:pointer;background:#f8fafc;font-size:13px;">
-                      <input type="checkbox" name="bookingLessons" value="7ª Aula" /> 7ª Aula
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="bookingTeacherInput">Professor(a) (Cadastrado pela Gestão)</label>
-                  <select id="bookingTeacherInput" required>
-                    <option value="">Selecione o professor...</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="bookingClassSelect">Turma</label>
-                  <select id="bookingClassSelect" required>
-                    <option value="">Selecione a turma...</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="bookingNotesInput">Observações / Recurso</label>
-                  <input type="text" id="bookingNotesInput" placeholder="Ex: Carrinho 01 - Sala 04" />
-                </div>
-              </div>
-
-              <div class="form-group" style="margin-top:8px;">
-                <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-                  <label style="margin:0;">💻 Selecione os Equipamentos Disponíveis (Bloqueio automático enquanto em uso)</label>
-                  <div style="display:flex;gap:6px;">
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="sigeSelectAllAvailableBookingEquips(true)">✅ Selecionar Todos Disponíveis</button>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="sigeSelectAllAvailableBookingEquips(false)">Limpar Seleção</button>
-                  </div>
-                </div>
-                <div id="bookingRealtimeEquipGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px;max-height:240px;overflow-y:auto;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;"></div>
-              </div>
-
-              <button type="button" class="btn btn-primary" onclick="sigeSubmitRealtimeBooking()">📅 Confirmar Reserva e Alocar Equipamentos</button>
-            </form>
-          </div>
-
-          <div class="card-box">
-            <h3 style="font-size:15px;margin-bottom:10px;">⚡ Reservas &amp; Equipamentos Ativos em Tempo Real (Liberação em Lote ou Individual)</h3>
-            <div id="realtimeBookingsListContainer"></div>
-          </div>
-        </section>
-
-        <!-- VIEW: EQUIPAMENTOS -->
-        <section id="view-inventory" class="view-section hidden">
-          <div class="section-header">
-            <h2>📦 Equipamentos — Cadastro &amp; Patrimônio</h2>
+            <h2>💻 Inventário de Equipamentos</h2>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" onclick="openEquipModal()">➕ Novo Equipamento</button>
-              <label class="btn btn-secondary btn-sm" style="margin:0;cursor:pointer;">
-                📤 Importar Planilha
-                <input type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="importEquipmentsSpreadsheet(event)" />
+              <button type="button" class="btn btn-primary btn-sm" onclick="openEquipModal('')">➕ Novo Equipamento</button>
+              <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+                📥 Importar CSV/XLSX
+                <input type="file" accept=".csv,.xlsx,.xls,.txt" style="display:none;" onchange="importEquipmentsSpreadsheet(event)" />
               </label>
-              <button type="button" class="btn btn-danger btn-sm" onclick="clearAllEquipmentsInventory()">🗑️ Limpar Todos</button>
+              <button type="button" class="btn btn-danger btn-sm" onclick="clearAllEquipmentsInventory()">🗑️ Limpar Tudo</button>
             </div>
           </div>
 
           <div class="card-box">
-            <div class="form-row" style="margin-bottom:12px;align-items:center;">
-              <div class="form-group" style="margin-bottom:0;">
-                <input type="search" id="inventorySearchInput" oninput="renderInventoryView()" placeholder="🔍 Filtrar por Número, Patrimônio, Marca, Modelo, Série, IMEI ou NF..." />
+            <div class="form-row" style="margin-bottom:12px;">
+              <div class="form-group">
+                <input type="search" id="inventorySearchInput" placeholder="Buscar por patrimônio, série, NF, marca ou modelo..." />
               </div>
-              <div class="form-group" style="max-width:220px;margin-bottom:0;">
-                <select id="inventoryStatusFilter" onchange="renderInventoryView()">
-                  <option value="all">Todos os Status</option>
-                  <option value="Funcionando">✅ Funcionando</option>
-                  <option value="Em Manutenção">🛠️ Em Manutenção</option>
-                  <option value="Com Defeito">⚠️ Com Defeito</option>
-                  <option value="Baixado">🚫 Baixado</option>
+              <div class="form-group" style="max-width:240px;">
+                <select id="inventoryStatusFilter">
+                  <option value="all">Todos os status</option>
+                  <option value="disponivel">✅ Funcionando</option>
+                  <option value="em_uso">🏫 Em Uso (Sala)</option>
+                  <option value="posse">📋 Termo de Posse</option>
+                  <option value="manutencao">🛠️ Em Manutenção</option>
+                  <option value="defeito">⚠️ Com Defeito</option>
+                  <option value="extraviado">🚨 Extraviado</option>
+                  <option value="baixado">🚫 Baixado</option>
                 </select>
               </div>
             </div>
 
-            <p id="inventoryCountLabel" class="muted-hint sige-equip-count" style="margin-bottom:10px;">
-              Exibindo 0 de 0 equipamento(s) cadastrado(s)
-            </p>
+            <div id="inventoryCountLabel" class="muted-hint" style="margin-bottom:8px;"></div>
 
             <div class="table-responsive">
               <table class="data-table">
@@ -592,8 +239,8 @@
                     <th>Patrimônio</th>
                     <th>Categoria</th>
                     <th>Marca / Modelo</th>
-                    <th>Nº de Série</th>
-                    <th class="th-nf">Nota Fiscal</th>
+                    <th>Nº de Série (S/N)</th>
+                    <th>Nota Fiscal</th>
                     <th>Status</th>
                     <th>Ações</th>
                   </tr>
@@ -604,52 +251,244 @@
           </div>
         </section>
 
-        <!-- VIEW: TERMO DE POSSE -->
-        <section id="view-custody" class="view-section hidden">
+        <!-- 3. TURMAS & ALUNOS -->
+        <section id="viewClasses" class="app-view hidden">
           <div class="section-header">
-            <h2>📝 Termo de Posse &amp; Cautela Individual</h2>
+            <h2>🎓 Turmas &amp; Alunos</h2>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openNewClassModal()">➕ Nova Turma</button>
+          </div>
+
+          <div id="classesCardsGrid" class="kpi-grid"></div>
+
+          <div class="card-box">
+            <div class="form-row" style="align-items:flex-end;margin-bottom:14px;">
+              <div class="form-group">
+                <label for="studentsClassSelect">Turma Selecionada</label>
+                <select id="studentsClassSelect"></select>
+              </div>
+              <div class="form-group" style="max-width:230px;">
+                <label class="btn btn-secondary btn-block" style="cursor:pointer;">
+                  📥 Importar Alunos CSV/XLSX
+                  <input type="file" accept=".csv,.xlsx,.xls,.txt" style="display:none;" onchange="importStudentsSpreadsheet(event)" />
+                </label>
+              </div>
+            </div>
+
+            <form onsubmit="addStudentToSelectedClass(event)" class="form-row" style="align-items:flex-end;margin-bottom:16px;">
+              <div class="form-group">
+                <label for="newStudentNameInput">Nome Completo do Aluno</label>
+                <input type="text" id="newStudentNameInput" placeholder="Ex: João Pedro Silva" />
+              </div>
+              <div class="form-group" style="max-width:190px;">
+                <label for="newStudentRaInput">RA com Dígito</label>
+                <input type="text" id="newStudentRaInput" placeholder="Ex: 114816877-1" />
+              </div>
+              <div class="form-group">
+                <label for="newStudentEmailInput">E-mail Institucional (opcional)</label>
+                <input type="email" id="newStudentEmailInput" placeholder="Gerado automaticamente pelo RA" />
+              </div>
+              <div class="form-group" style="max-width:150px;">
+                <button type="submit" class="btn btn-success btn-block">➕ Adicionar</button>
+              </div>
+            </form>
+
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Nº</th>
+                    <th>Nome do Aluno</th>
+                    <th>RA</th>
+                    <th>E-mail Institucional</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="studentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. CONTROLE EM SALA -->
+        <section id="viewLoans" class="app-view hidden">
+          <div class="section-header">
+            <h2>🏫 Controle em Sala (Retirada &amp; Devolução)</h2>
+            <button type="button" class="btn btn-warning btn-sm" onclick="returnAllActiveLoans()">↩️ Devolver Todos em Lote</button>
           </div>
 
           <div class="card-box" style="margin-bottom:16px;">
-            <form id="custodyForm" onsubmit="createCustodyTerm(event)">
+            <form onsubmit="registerRoomLoanOrReturn(event)">
               <div class="form-row">
                 <div class="form-group">
-                  <label for="custodyUserSelect">Servidor / Docente Responsável</label>
-                  <select id="custodyUserSelect" required>
-                    <option value="">Selecione o servidor...</option>
+                  <label for="roomClassSelect">Turma</label>
+                  <select id="roomClassSelect" onchange="onRoomClassChange()"></select>
+                </div>
+                <div class="form-group" style="max-width:160px;">
+                  <label for="roomDateInput">Data</label>
+                  <input type="date" id="roomDateInput" />
+                </div>
+                <div class="form-group" style="max-width:150px;">
+                  <label for="roomSlotSelect">Aula / Período</label>
+                  <select id="roomSlotSelect"></select>
+                </div>
+                <div class="form-group">
+                  <label for="roomTeacherInput">Professor(a)</label>
+                  <input type="text" id="roomTeacherInput" placeholder="Nome do docente" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="roomEquipCodeInput">Equipamento (Bipe QR, Patrimônio, S/N ou Nº)</label>
+                  <input type="text" id="roomEquipCodeInput" placeholder="Ex: 123456 ou #05" />
+                </div>
+                <div class="form-group">
+                  <label for="roomStudentCodeInput">RA ou Nome do Aluno</label>
+                  <input type="text" id="roomStudentCodeInput" placeholder="Bipe a carteirinha ou digite" />
+                </div>
+                <div class="form-group">
+                  <label for="roomStudentSelect">Ou selecione na lista</label>
+                  <select id="roomStudentSelect"></select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-group" style="max-width:250px;">
+                  <label for="roomIncidentTypeSelect">Condição na Devolução</label>
+                  <select id="roomIncidentTypeSelect">
+                    <option value="normal">✅ Devolução Normal (Sem dano)</option>
+                    <option value="dano_aluno">⚠️ Dano provocado por aluno</option>
+                    <option value="defeito">🔧 Defeito técnico</option>
                   </select>
                 </div>
+                <div class="form-group">
+                  <label for="roomObservationInput">Observação / Descrição da Ocorrência ou Dano</label>
+                  <input type="text" id="roomObservationInput" placeholder="Opcional em devolução normal; obrigatório em caso de dano/defeito" />
+                </div>
+                <div class="form-group" style="max-width:220px;justify-content:flex-end;">
+                  <button type="submit" class="btn btn-primary btn-block">⚡ Registrar Movimentação</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div class="card-box" style="margin-bottom:16px;">
+            <strong style="display:block;margin-bottom:10px;">Equipamentos Atualmente em Sala</strong>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Equipamento</th>
+                    <th>Aluno</th>
+                    <th>Turma</th>
+                    <th>Aula</th>
+                    <th>Professor(a)</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="roomLoansTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card-box">
+            <strong style="display:block;margin-bottom:8px;">📤 Enviar Relatório da Turma para a Gestão</strong>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="reportClassSelect">Turma</label>
+                <select id="reportClassSelect" onchange="updateClassReportPreviewHint()"></select>
+              </div>
+              <div class="form-group" style="max-width:160px;">
+                <label for="reportDateInput">Data</label>
+                <input type="date" id="reportDateInput" onchange="updateClassReportPreviewHint()" />
+              </div>
+              <div class="form-group">
+                <label for="reportWhatsappInput">WhatsApp da Gestão</label>
+                <input type="text" id="reportWhatsappInput" placeholder="(11) 99999-9999" />
+              </div>
+              <div class="form-group">
+                <label for="reportEmailInput">E-mail da Gestão</label>
+                <input type="email" id="reportEmailInput" placeholder="gestao@educacao.sp.gov.br" />
+              </div>
+            </div>
+            <p id="classReportSummaryHint" class="muted-hint" style="margin-bottom:10px;"></p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-success btn-sm" onclick="sendClassReportWhatsApp()">📲 Enviar por WhatsApp</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="sendClassReportEmail()">📧 Enviar por E-mail</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="copyClassReportText()">📋 Copiar Texto</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. EM USO AGORA -->
+        <section id="viewActivePosse" class="app-view hidden">
+          <div class="section-header">
+            <h2>⏱️ Equipamentos em Uso Agora</h2>
+            <button type="button" class="btn btn-warning btn-sm" onclick="returnAllActiveLoans()">↩️ Devolver Todos</button>
+          </div>
+          <div class="card-box">
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Equipamento</th>
+                    <th>Aluno</th>
+                    <th>Turma</th>
+                    <th>Professor(a)</th>
+                    <th>Aula / Data</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="activePosseTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. TERMO DE POSSE -->
+        <section id="viewCustody" class="app-view hidden">
+          <div class="section-header">
+            <h2>📋 Termo de Posse e Guarda de Equipamentos</h2>
+          </div>
+
+          <div class="card-box" style="margin-bottom:16px;">
+            <form onsubmit="createCustodyTerm(event)">
+              <div class="form-row">
                 <div class="form-group">
                   <label for="custodyEquipSelect">Equipamento Disponível</label>
-                  <select id="custodyEquipSelect" required>
-                    <option value="">Selecione o equipamento...</option>
-                  </select>
+                  <select id="custodyEquipSelect" required></select>
+                </div>
+                <div class="form-group">
+                  <label for="custodyUserSelect">Servidor / Responsável</label>
+                  <select id="custodyUserSelect" required></select>
+                </div>
+                <div class="form-group" style="max-width:170px;">
+                  <label for="custodyStartDateInput">Data de Retirada</label>
+                  <input type="date" id="custodyStartDateInput" required />
                 </div>
               </div>
               <div class="form-row">
                 <div class="form-group">
-                  <label for="custodyStartDateInput">Data de Entrega</label>
-                  <input type="date" id="custodyStartDateInput" required />
-                </div>
-                <div class="form-group">
                   <label for="custodyNotesInput">Acessórios / Observações</label>
-                  <input type="text" id="custodyNotesInput" placeholder="Ex: Acompanha fonte carregadora original" />
+                  <input type="text" id="custodyNotesInput" placeholder="Ex: Acompanha carregador original e capa" />
+                </div>
+                <div class="form-group" style="max-width:220px;justify-content:flex-end;">
+                  <button type="submit" class="btn btn-primary btn-block">📄 Emitir Termo de Posse</button>
                 </div>
               </div>
-              <button type="submit" class="btn btn-primary">📄 Emitir Termo de Posse</button>
             </form>
           </div>
 
           <div class="card-box">
             <div class="form-row" style="margin-bottom:12px;">
-              <div class="form-group" style="margin-bottom:0;">
-                <input type="search" id="custodySearchInput" oninput="renderCustodyView()" placeholder="🔍 Buscar termo por servidor ou patrimônio..." />
+              <div class="form-group">
+                <input type="search" id="custodySearchInput" placeholder="Buscar por patrimônio, série, servidor ou observação..." oninput="renderCustodyView()" />
               </div>
-              <div class="form-group" style="max-width:200px;margin-bottom:0;">
+              <div class="form-group" style="max-width:220px;">
                 <select id="custodyStatusFilter" onchange="renderCustodyView()">
-                  <option value="all">Todos os Termos</option>
-                  <option value="active">Ativos</option>
-                  <option value="returned">Devolvidos</option>
+                  <option value="all">Todos os termos</option>
+                  <option value="ativo">Sob Posse Ativa</option>
+                  <option value="devolvido">Devolvidos</option>
                 </select>
               </div>
             </div>
@@ -659,7 +498,7 @@
                   <tr>
                     <th>Equipamento</th>
                     <th>Responsável</th>
-                    <th>Data Entrega</th>
+                    <th>Período</th>
                     <th>Status</th>
                     <th>Ações</th>
                   </tr>
@@ -670,172 +509,100 @@
           </div>
         </section>
 
-        <!-- VIEW: TURMAS & ALUNOS -->
-        <section id="view-classes" class="view-section hidden">
+        <!-- 7. AGENDAMENTOS -->
+        <section id="viewBookings" class="app-view hidden">
           <div class="section-header">
-            <h2>🎓 Turmas &amp; Alunos</h2>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" onclick="openNewClassModal()">➕ Nova Turma</button>
-              <label class="btn btn-success btn-sm" style="margin:0;cursor:pointer;">
-                📤 Importar Planilha SED (.xlsx / .csv)
-                <input type="file" accept=".xlsx,.xls,.csv" style="display:none;" onchange="importStudentsSpreadsheet(event)" />
-              </label>
-            </div>
+            <h2>📅 Agendamentos de Equipamentos</h2>
           </div>
-
-          <div class="card-box" style="margin-bottom:16px;">
-            <h3 style="font-size:15px;margin-bottom:10px;">👤 Adicionar Aluno à Turma Selecionada</h3>
-            <form onsubmit="addStudentToSelectedClass(event)">
-              <div class="form-row" style="align-items:flex-end;">
-                <div class="form-group">
-                  <label for="newStudentNameInput">Nome Completo do Estudante</label>
-                  <input type="text" id="newStudentNameInput" required placeholder="Nome completo" />
-                </div>
-                <div class="form-group" style="max-width:180px;">
-                  <label for="newStudentRaInput">RA (com dígito)</label>
-                  <input type="text" id="newStudentRaInput" required placeholder="000123456789-X" />
-                </div>
-                <div class="form-group" style="max-width:220px;">
-                  <label for="newStudentEmailInput">E-mail Institucional (Opcional)</label>
-                  <input type="email" id="newStudentEmailInput" placeholder="000012345678sp@al.educacao.sp.gov.br" />
-                </div>
-                <div class="form-group" style="flex:0 0 auto;">
-                  <button type="submit" class="btn btn-success">➕ Adicionar Aluno</button>
-                </div>
-              </div>
-            </form>
-          </div>
-
-          <div class="card-box" style="margin-bottom:16px;">
-            <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
-              <div class="form-group" style="margin-bottom:0;min-width:260px;flex:1;">
-                <label for="studentsClassSelect">Turma Ativa</label>
-                <select id="studentsClassSelect" style="margin-top:4px;">
-                  <option value="">Selecione uma turma...</option>
-                </select>
-              </div>
-              <button type="button" class="btn btn-danger btn-sm" onclick="sigeDeleteSelectedClass()">🗑️ Excluir Turma Ativa</button>
-            </div>
-            <div id="classesCardsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:8px;"></div>
-          </div>
-
-          <div class="card-box">
-            <h3 style="font-size:15px;margin-bottom:10px;">📋 Estudantes Matriculados na Turma</h3>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th style="width:65px;">Nº</th>
-                    <th>Nome Completo</th>
-                    <th style="width:155px;">RA</th>
-                    <th>E-mail Institucional</th>
-                    <th style="width:165px;">Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="studentsTableBody"></tbody>
-              </table>
-            </div>
+          <div class="card-box" id="bookingsContainer">
+            <p class="muted-hint">Módulo de agendamentos carregado via <code>service-bookings.js</code>.</p>
           </div>
         </section>
 
-        <!-- VIEW: CARTEIRINHAS -->
-        <section id="view-cards" class="view-section hidden">
+        <!-- 8. ETIQUETAS QR -->
+        <section id="viewLabels" class="app-view hidden">
           <div class="section-header">
-            <h2>🪪 Carteirinhas Estudantis (Padrão CR80 Frente &amp; Verso)</h2>
-            <button type="button" class="btn btn-primary btn-sm" onclick="printStudentCards()">🖨️ Gerar / Imprimir em Lote (A4 / PDF)</button>
+            <h2>🏷️ Etiquetas Patrimoniais com QR Code Offline</h2>
+            <button type="button" class="btn btn-primary btn-sm" onclick="printLabelsSheet()">🖨️ Imprimir Folha / Rolo</button>
           </div>
 
           <div class="card-box" style="margin-bottom:16px;">
-            <label for="cardsClassSelect">Turma para Emissão das Carteirinhas</label>
-            <select id="cardsClassSelect" onchange="renderCardsView()" style="margin-top:6px;">
-              <option value="">Selecione a turma...</option>
-            </select>
-          </div>
-
-          <div id="cardsPreviewContainer" class="cards-preview-grid"></div>
-        </section>
-
-        <!-- VIEW: ETIQUETAS -->
-        <section id="view-labels" class="view-section hidden">
-          <div class="section-header">
-            <h2>🏷️ Etiquetas Patrimoniais &amp; QR Code (PIMACO / Térmica)</h2>
-            <button type="button" class="btn btn-primary btn-sm" onclick="printLabelsSheet()">🖨️ Imprimir Etiquetas (Folha Limpa)</button>
-          </div>
-
-          <div class="card-box" style="margin-bottom:16px;">
-            <div class="form-row" style="align-items:flex-end;">
-              <div class="form-group" style="min-width:290px;">
-                <label for="labelFormatSelect">Padrão de Etiqueta / Impressora</label>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="labelFormatSelect">Formato da Etiqueta</label>
                 <select id="labelFormatSelect" onchange="renderLabelsView()">
-                  <option value="pimaco_21" selected>📄 Folha A4 — PIMACO 21 por folha (3×7 • 63,5 × 38,1 mm)</option>
-                  <option value="pimaco_30">📄 Folha A4 — PIMACO 30 por folha (3×10 • 66,7 × 25,4 mm)</option>
-                  <option value="pimaco_14">📄 Folha A4 — PIMACO 14 por folha (2×7 • 99,1 × 38,1 mm)</option>
-                  <option value="thermal_50x30">🧾 Impressora Térmica — Rolo 50 × 30 mm</option>
-                  <option value="thermal_80x40">🧾 Impressora Térmica — Rolo 80 × 40 mm</option>
+                  <option value="pimaco_21">PIMACO A4 — 21 etiquetas (3×7 • 63,5 × 38,1 mm)</option>
+                  <option value="pimaco_30">PIMACO A4 — 30 etiquetas (3×10 • 66,7 × 25,4 mm)</option>
+                  <option value="pimaco_14">PIMACO A4 — 14 etiquetas (2×7 • 99,1 × 38,1 mm)</option>
+                  <option value="thermal_50x30">Impressora Térmica — Rolo 50 × 30 mm</option>
+                  <option value="thermal_80x40">Impressora Térmica — Rolo 80 × 40 mm</option>
                 </select>
               </div>
-              <div class="form-group" style="min-width:220px;">
-                <label for="labelFilterInput">Filtrar Equipamentos</label>
-                <input type="search" id="labelFilterInput" oninput="renderLabelsView()" placeholder="Nº, Patrimônio, Marca, Modelo, SN ou IMEI..." />
+              <div class="form-group" style="max-width:160px;">
+                <label for="labelSkipSlotsInput">Pular Posições</label>
+                <input type="number" id="labelSkipSlotsInput" min="0" max="29" value="0" onchange="renderLabelsView()" />
               </div>
-              <div class="form-group" style="max-width:170px;">
-                <label for="labelSkipSlotsInput">Pular Etiquetas (A4)</label>
-                <input type="number" id="labelSkipSlotsInput" min="0" max="29" value="0" oninput="renderLabelsView()" />
+              <div class="form-group">
+                <label for="labelFilterInput">Filtrar Equipamentos</label>
+                <input type="search" id="labelFilterInput" placeholder="Filtrar por nº, patrimônio, marca ou modelo..." oninput="renderLabelsView()" />
               </div>
             </div>
-            <p class="muted-hint" style="margin-top:4px;">
-              Cada etiqueta exibe o <strong>Nº próprio do CSV</strong>, <strong>Marca / Modelo</strong>, <strong>SN</strong> e, quando for celular/smartphone, <strong>IMEI 1 e IMEI 2</strong>.
-            </p>
+            <p id="labelFormatInfoHint" class="muted-hint"></p>
           </div>
 
-          <div id="qrLabelsPreviewGrid" class="labels-preview-grid"></div>
+          <div id="qrLabelsPreviewGrid"></div>
         </section>
 
-        <!-- VIEW: DASHBOARD -->
-        <section id="view-dashboard" class="view-section hidden">
+        <!-- 9. CARTEIRINHAS ESTUDANTIS CR-80 -->
+        <section id="viewCards" class="app-view hidden">
           <div class="section-header">
-            <h2>📊 Painel Geral &amp; Indicadores do Parque Tecnológico</h2>
+            <h2>🪪 Carteirinhas Estudantis (Padrão CR-80)</h2>
+            <button type="button" class="btn btn-primary btn-sm" onclick="printStudentCards()">🖨️ Imprimir Turma Completa (A4)</button>
           </div>
+
+          <div class="card-box" style="margin-bottom:14px;">
+            <div class="form-row">
+              <div class="form-group" style="max-width:360px;">
+                <label for="cardsClassSelect">Selecione a Turma</label>
+                <select id="cardsClassSelect"></select>
+              </div>
+            </div>
+          </div>
+
+          <div id="cardsPreviewContainer"></div>
+        </section>
+
+        <!-- 10. RELATÓRIOS & AUDITORIA -->
+        <section id="viewReports" class="app-view hidden">
+          <div class="section-header">
+            <h2>📑 Relatórios Gerenciais &amp; Auditoria</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="printCleanManagementReport()">🖨️ Relatório PDF / Impressão</button>
+              <button type="button" class="btn btn-success btn-sm" onclick="exportFullReportExcel()">📊 Exportar Excel (.xlsx)</button>
+            </div>
+          </div>
+
           <div class="kpi-grid">
             <div class="kpi-card">
-              <span class="kpi-label">Parque Total</span>
-              <span id="dashTotalEquip" class="kpi-value">0</span>
+              <span class="kpi-label">Total</span>
+              <div class="kpi-value" id="dashTotalEquip">0</div>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Em Uso nas Salas</span>
-              <span id="dashInUseEquip" class="kpi-value" style="color:#d97706;">0</span>
+              <span class="kpi-label">Em Uso (Sala)</span>
+              <div class="kpi-value" id="dashInUseEquip">0</div>
             </div>
             <div class="kpi-card">
-              <span class="kpi-label">Em Termo de Posse</span>
-              <span id="dashCustodyEquip" class="kpi-value" style="color:#0284c7;">0</span>
+              <span class="kpi-label">Termo de Posse</span>
+              <div class="kpi-value" id="dashCustodyEquip">0</div>
             </div>
             <div class="kpi-card">
               <span class="kpi-label">Manutenção / Baixados</span>
-              <span id="dashMaintEquip" class="kpi-value" style="color:#dc2626;">0</span>
+              <div class="kpi-value" id="dashMaintEquip">0</div>
             </div>
           </div>
-        </section>
 
-        <!-- VIEW: RELATÓRIOS -->
-        <section id="view-reports" class="view-section hidden">
-          <div class="section-header">
-            <h2>📑 Relatórios Gerenciais &amp; Prestação de Contas</h2>
-          </div>
           <div class="card-box">
-            <p style="margin-bottom:14px;">Exporte a planilha completa contendo Inventário, Movimentações, Termos e Logs de Auditoria.</p>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-success" onclick="exportFullReportExcel()">📊 Baixar Relatório Completo (.xlsx)</button>
-              <button type="button" class="btn btn-secondary" onclick="printCleanManagementReport()">🖨️ Gerar Relatório PDF / Impressão Limpa</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- VIEW: LOGS -->
-        <section id="view-logs" class="view-section hidden">
-          <div class="section-header">
-            <h2>🛡️ Log de Auditoria &amp; Rastreabilidade</h2>
-          </div>
-          <div class="card-box">
+            <strong style="display:block;margin-bottom:10px;">Histórico de Auditoria (Últimos 150 registros)</strong>
             <div class="table-responsive">
               <table class="data-table">
                 <thead>
@@ -853,386 +620,81 @@
           </div>
         </section>
 
-        <!-- VIEW: ADMINISTRAÇÃO -->
-        <section id="view-admin" class="view-section hidden">
+        <!-- 11. ADMINISTRAÇÃO -->
+        <section id="viewAdmin" class="app-view hidden">
           <div class="section-header">
-            <h2>⚙️ Administração, Unidades Escolares &amp; Usuários</h2>
-            <button type="button" class="btn btn-primary btn-sm" onclick="openNewSchoolModal()">➕ Cadastrar Nova Escola</button>
+            <h2>⚙️ Administração &amp; Configurações</h2>
           </div>
-
-          <div id="superAdminSchoolsSection" class="card-box" style="margin-bottom:16px;">
-            <h3 style="font-size:15px;margin-bottom:10px;">🏫 Unidades Escolares Cadastradas</h3>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Unidade Escolar</th>
-                    <th>CIE</th>
-                    <th>Diretoria de Ensino</th>
-                    <th>Resumo</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="schoolsAdminTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="card-box" style="margin-bottom:16px;">
-            <h3 style="font-size:15px;margin-bottom:10px;">🏛️ Identidade Institucional da Unidade Ativa</h3>
-
-            <!-- Bloco de Brasão Oficial -->
-            <div class="sige-brasao-box" style="display:flex;align-items:center;gap:14px;padding:12px;margin-bottom:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;flex-wrap:wrap;">
-              <div class="sige-brasao-preview" style="width:64px;height:64px;border:1px dashed #94a3b8;border-radius:8px;display:flex;align-items:center;justify-content:center;background:#fff;overflow:hidden;"></div>
-              <div style="flex:1;min-width:200px;">
-                <strong style="display:block;font-size:13.5px;color:#06223b;margin-bottom:4px;">Brasão Oficial da Escola</strong>
-                <span class="muted-hint" style="display:block;margin-bottom:8px;">Exibido nas carteirinhas estudantis, etiquetas e documentos impressos.</span>
-                <input type="file" class="sige-brasao-file" accept="image/*" style="display:none;" />
-                <div style="display:flex;gap:8px;">
-                  <button type="button" class="btn btn-primary btn-sm sige-brasao-add">📷 Inserir / Alterar Brasão</button>
-                  <button type="button" class="btn btn-danger btn-sm sige-brasao-del">🗑️ Excluir Brasão</button>
-                </div>
-              </div>
-            </div>
-
-            <form onsubmit="event.preventDefault(); saveSchoolIdentity();">
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="schoolIdentityName">Nome Oficial da Escola</label>
-                  <input type="text" id="schoolIdentityName" placeholder="Ex: E.E. Prof. João da Silva" />
-                </div>
-                <div class="form-group" style="max-width:160px;">
-                  <label for="schoolIdentityCie">Código CIE</label>
-                  <input type="text" id="schoolIdentityCie" placeholder="000000" />
-                </div>
-                <div class="form-group">
-                  <label for="schoolIdentityDe">Diretoria de Ensino</label>
-                  <input type="text" id="schoolIdentityDe" placeholder="Ex: Taboão da Serra" />
-                </div>
-              </div>
-              <div class="form-row">
-                <div class="form-group">
-                  <label for="schoolIdentityCity">Município</label>
-                  <input type="text" id="schoolIdentityCity" placeholder="Ex: Taboão da Serra - SP" />
-                </div>
-                <div class="form-group">
-                  <label for="schoolIdentityPhone">Telefone</label>
-                  <input type="text" id="schoolIdentityPhone" placeholder="(11) 4701-0000" />
-                </div>
-                <div class="form-group">
-                  <label for="schoolIdentityEmail">E-mail Institucional</label>
-                  <input type="email" id="schoolIdentityEmail" placeholder="e000000a@educacao.sp.gov.br" />
-                </div>
-              </div>
-              <div class="form-group">
-                <label for="schoolIdentityAddress">Endereço Completo</label>
-                <input type="text" id="schoolIdentityAddress" placeholder="Rua, Número, Bairro" />
-              </div>
-              <button type="submit" class="btn btn-primary">💾 Salvar Identidade Institucional</button>
-            </form>
-          </div>
-
-          <div class="card-box" style="margin-bottom:16px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-              <h3 style="font-size:15px;">👥 Usuários &amp; Permissões da Unidade Ativa</h3>
-              <button type="button" class="btn btn-success btn-sm" onclick="openUserModal()">➕ Novo Usuário</button>
-            </div>
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Nome</th>
-                    <th>E-mail / Login</th>
-                    <th>Perfil</th>
-                    <th>Disciplina</th>
-                    <th>Status</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="usersAdminTableBody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div id="superAdminSecurityCard" class="card-box">
-            <h3 style="font-size:15px;margin-bottom:6px;">🔐 Segurança Central (Super Admin)</h3>
-            <p class="muted-hint">Chave de recuperação offline padrão do Administrador Geral: <code>SIGE-2026-MASTER-9901</code></p>
+          <div class="card-box" id="adminPanelContainer">
+            <p class="muted-hint">Gerenciamento de escolas, usuários, permissões e integração Supabase.</p>
           </div>
         </section>
-
       </main>
     </div>
   </div>
 
-  <!-- ======================================================================
-       3. MODAIS
-       ====================================================================== -->
-  <div id="loanIncidentModal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width:520px;">
-      <h3 style="font-size:17px;color:#b91c1c;margin-bottom:8px;">⚠️ Registrar Ocorrência / Dano em Sala</h3>
-      <input type="hidden" id="incidentLoanIdInput" />
-      <div id="incidentLoanInfoBox" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:#7f1d1d;"></div>
-      <div class="form-group">
-        <label for="incidentModalTypeSelect">Tipo de Ocorrência</label>
-        <select id="incidentModalTypeSelect">
-          <option value="dano_aluno">⚠️ Dano provocado por aluno</option>
-          <option value="defeito">🔧 Defeito técnico</option>
-          <option value="normal">✅ Normal</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label for="incidentModalNotesInput">Descrição</label>
-        <textarea id="incidentModalNotesInput" rows="3" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;"></textarea>
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('loanIncidentModal')">Cancelar</button>
-        <button type="button" class="btn btn-danger" onclick="confirmLoanIncidentReturn()">⚠️ Confirmar</button>
-      </div>
-    </div>
-  </div>
+  <!-- ====================================================================== -->
+  <!-- MODAIS DO SISTEMA                                                      -->
+  <!-- ====================================================================== -->
 
-  <div id="firstAccessModal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3 id="firstAccessModalTitle" style="font-size:17px;color:#06223b;margin-bottom:8px;">🔐 Defina sua Senha Forte</h3>
-      <div class="form-group">
-        <label for="firstAccessNewPwd">Nova Senha Forte</label>
-        <input type="password" id="firstAccessNewPwd" placeholder="Ex: Sige@2026" />
-      </div>
-      <div class="form-group">
-        <label for="firstAccessConfirmPwd">Confirmar Nova Senha</label>
-        <input type="password" id="firstAccessConfirmPwd" placeholder="Repita a nova senha" />
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('firstAccessModal')">Cancelar</button>
-        <button type="button" class="btn btn-primary" onclick="saveFirstAccessPassword()">✅ Salvar Senha</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="passwordResetModal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <h3 style="font-size:17px;color:#06223b;margin-bottom:8px;">🔑 Recuperação / Redefinição de Senha</h3>
-      <div id="resetModalFeedback" class="auth-feedback hidden"></div>
-      <div class="form-group">
-        <label for="resetTargetMode">Tipo de Conta</label>
-        <select id="resetTargetMode" onchange="onResetModeChange()">
-          <option value="super_admin">Administrador Geral (Chave Mestra Offline)</option>
-          <option value="school_user">Docente / Usuário da Escola</option>
-        </select>
-      </div>
-      <div id="resetOfflineKeySection">
-        <div class="form-group">
-          <label for="resetOfflineKeyInput">Chave Mestra de Recuperação</label>
-          <input type="text" id="resetOfflineKeyInput" placeholder="Ex: SIGE-2026-MASTER-9901" />
-        </div>
-        <div class="form-group">
-          <label for="resetOfflineNewPwd">Nova Senha Forte</label>
-          <input type="password" id="resetOfflineNewPwd" placeholder="Ex: Sige@2026" />
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="btn btn-secondary" onclick="closeModal('passwordResetModal')">Cancelar</button>
-          <button type="button" class="btn btn-primary" onclick="applyOfflineRecoveryKeyReset()">Redefinir Senha Admin</button>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div id="newSchoolModal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width:560px;">
-      <h3 id="newSchoolModalTitle" style="font-size:17px;color:#06223b;margin-bottom:10px;">🏫 Cadastrar Nova Unidade Escolar</h3>
-      <input type="hidden" id="editSchoolIdInput" />
-      <div class="form-group">
-        <label for="newSchoolName">Nome da Unidade Escolar *</label>
-        <input type="text" id="newSchoolName" />
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="newSchoolCie">Código CIE *</label>
-          <input type="text" id="newSchoolCie" />
-        </div>
-        <div class="form-group">
-          <label for="newSchoolDe">Diretoria de Ensino *</label>
-          <input type="text" id="newSchoolDe" />
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="newSchoolCity">Município</label>
-          <input type="text" id="newSchoolCity" />
-        </div>
-        <div class="form-group">
-          <label for="newSchoolPhone">Telefone</label>
-          <input type="text" id="newSchoolPhone" />
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="newSchoolEmail">E-mail da Escola</label>
-          <input type="email" id="newSchoolEmail" />
-        </div>
-        <div class="form-group">
-          <label for="newSchoolAddress">Endereço</label>
-          <input type="text" id="newSchoolAddress" />
-        </div>
-      </div>
-      <div id="newSchoolMasterSection" style="background:#f8fafc;padding:12px;border-radius:8px;border:1px solid #cbd5e1;margin-top:8px;">
-        <strong style="font-size:12.5px;color:#06223b;display:block;margin-bottom:8px;">👤 Usuário Master (PROATI / Gestor Inicial)</strong>
-        <div class="form-group">
-          <label for="newSchoolMasterName">Nome do Responsável *</label>
-          <input type="text" id="newSchoolMasterName" />
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="newSchoolMasterEmail">E-mail Institucional *</label>
-            <input type="email" id="newSchoolMasterEmail" />
-          </div>
-          <div class="form-group">
-            <label for="newSchoolMasterPwd">Senha Forte *</label>
-            <input type="password" id="newSchoolMasterPwd" />
-          </div>
-        </div>
-      </div>
-      <div class="modal-actions">
-        <button type="button" id="btnDeleteSchool" class="btn btn-danger hidden">Excluir Escola</button>
-        <button type="button" class="btn btn-secondary" onclick="closeModal('newSchoolModal')">Cancelar</button>
-        <button type="button" class="btn btn-primary" onclick="saveNewSchool()">💾 Salvar Escola</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="userModal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width:540px;">
-      <h3 id="userModalTitle" style="font-size:17px;color:#06223b;margin-bottom:10px;">👤 Cadastrar Novo Usuário</h3>
-      <input type="hidden" id="editUserIdInput" />
-      <div class="form-group">
-        <label for="userNameInput">Nome Completo *</label>
-        <input type="text" id="userNameInput" />
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="userEmailInput">E-mail Institucional *</label>
-          <input type="email" id="userEmailInput" />
-        </div>
-        <div class="form-group">
-          <label for="userRoleSelect">Perfil</label>
-          <select id="userRoleSelect" onchange="onUserRoleModalChange()">
-            <option value="professor">Professor(a)</option>
-            <option value="professor_eventual">Professor(a) Eventual</option>
-            <option value="proati">PROATI / PROATEC</option>
-            <option value="coordenador">Coordenador(a)</option>
-            <option value="vice">Vice-Diretor(a)</option>
-            <option value="diretor">Diretor(a)</option>
-          </select>
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="userSubjectInput">Disciplina / Função</label>
-          <input type="text" id="userSubjectInput" />
-        </div>
-        <div class="form-group">
-          <label for="userPasswordInput">Senha (padrão: Sige@2026)</label>
-          <input type="password" id="userPasswordInput" />
-        </div>
-      </div>
-      <div id="userAllowedClassesBox" class="form-group">
-        <label>Turmas Permitidas</label>
-        <div id="userAllowedClassesCheckboxes" style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;max-height:110px;overflow:auto;padding:8px;border:1px solid #cbd5e1;border-radius:8px;"></div>
-      </div>
-      <div class="form-row">
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;">
-          <input type="checkbox" id="userMustChangePwdChk" checked /> Exigir troca de senha no próximo login
-        </label>
-        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;">
-          <input type="checkbox" id="userBlockedChk" /> Bloquear acesso
-        </label>
-      </div>
-      <div class="form-row" style="margin-top:8px;">
-        <div class="form-group">
-          <label for="userVacationStartInput">Início Férias/Afastamento</label>
-          <input type="date" id="userVacationStartInput" />
-        </div>
-        <div class="form-group">
-          <label for="userVacationEndInput">Fim Férias/Afastamento</label>
-          <input type="date" id="userVacationEndInput" />
-        </div>
-      </div>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('userModal')">Cancelar</button>
-        <button type="button" class="btn btn-primary" onclick="saveUserAdmin()">💾 Salvar Usuário</button>
-      </div>
-    </div>
-  </div>
-
+  <!-- Modal: Cadastrar / Editar Equipamento -->
   <div id="equipModal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3 id="equipModalTitle" style="font-size:17px;color:#06223b;margin-bottom:10px;">📦 Equipamento</h3>
+      <h3 id="equipModalTitle" style="margin-bottom:12px;">💻 Cadastrar Novo Equipamento</h3>
       <input type="hidden" id="editEquipIdInput" />
       <div class="form-row">
-        <div class="form-group">
-          <label for="eqNumInput">Número (#)</label>
+        <div class="form-group" style="max-width:110px;">
+          <label for="eqNumInput">Nº</label>
           <input type="number" id="eqNumInput" min="1" />
         </div>
         <div class="form-group">
           <label for="eqPatrimonyInput">Patrimônio</label>
-          <input type="text" id="eqPatrimonyInput" />
+          <input type="text" id="eqPatrimonyInput" placeholder="Ex: 123456" />
         </div>
-      </div>
-      <div class="form-row">
         <div class="form-group">
           <label for="eqCategoryInput">Categoria</label>
           <select id="eqCategoryInput">
-            <option value="NOTEBOOK">NOTEBOOK</option>
             <option value="CHROMEBOOK">CHROMEBOOK</option>
+            <option value="NOTEBOOK">NOTEBOOK</option>
             <option value="TABLET">TABLET</option>
-            <option value="CELULAR">CELULAR / SMARTPHONE</option>
             <option value="DESKTOP">DESKTOP</option>
             <option value="PROJETOR">PROJETOR</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="eqStatusInput">Status</label>
-          <select id="eqStatusInput">
-            <option value="Funcionando">Funcionando</option>
-            <option value="Em Manutenção">Em Manutenção</option>
-            <option value="Com Defeito">Com Defeito</option>
-            <option value="Baixado">Baixado</option>
+            <option value="OUTRO">OUTRO</option>
           </select>
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
           <label for="eqBrandInput">Marca</label>
-          <input type="text" id="eqBrandInput" />
+          <input type="text" id="eqBrandInput" placeholder="Ex: Positivo, Samsung, Lenovo" />
         </div>
         <div class="form-group">
           <label for="eqModelInput">Modelo</label>
-          <input type="text" id="eqModelInput" />
+          <input type="text" id="eqModelInput" placeholder="Ex: Chromebook C204" />
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label for="eqSerialInput">Nº de Série (SN)</label>
-          <input type="text" id="eqSerialInput" />
+          <label for="eqSerialInput">Nº de Série (S/N)</label>
+          <input type="text" id="eqSerialInput" placeholder="Ex: 4A1234567" />
         </div>
         <div class="form-group">
           <label for="sigeEquipInvoiceInput">Nota Fiscal (NF)</label>
-          <input type="text" id="sigeEquipInvoiceInput" />
-        </div>
-      </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="eqImei1Input">IMEI 1 (se celular)</label>
-          <input type="text" id="eqImei1Input" placeholder="Opcional" />
-        </div>
-        <div class="form-group">
-          <label for="eqImei2Input">IMEI 2 (se celular)</label>
-          <input type="text" id="eqImei2Input" placeholder="Opcional" />
+          <input type="text" id="sigeEquipInvoiceInput" placeholder="Opcional" />
         </div>
       </div>
       <div class="form-group">
+        <label for="eqStatusInput">Status</label>
+        <select id="eqStatusInput">
+          <option value="Funcionando">✅ Funcionando</option>
+          <option value="Em Manutenção">🛠️ Em Manutenção</option>
+          <option value="Com Defeito">⚠️ Com Defeito</option>
+          <option value="Baixado">🚫 Baixado</option>
+        </select>
+      </div>
+      <div class="form-group">
         <label for="eqNotesInput">Observações</label>
-        <input type="text" id="eqNotesInput" />
+        <textarea id="eqNotesInput" rows="2"></textarea>
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" onclick="closeModal('equipModal')">Cancelar</button>
@@ -1241,12 +703,13 @@
     </div>
   </div>
 
+  <!-- Modal: Nova Turma -->
   <div id="newClassModal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3 style="font-size:17px;color:#06223b;margin-bottom:10px;">🎓 Criar Nova Turma</h3>
+      <h3 style="margin-bottom:12px;">➕ Nova Turma</h3>
       <div class="form-group">
         <label for="newClassNameInput">Nome da Turma</label>
-        <input type="text" id="newClassNameInput" placeholder="Ex: 9º Ano A" />
+        <input type="text" id="newClassNameInput" placeholder="Ex: 1ª Série A - EM" />
       </div>
       <div class="form-group">
         <label for="newClassPeriodSelect">Período</label>
@@ -1264,9 +727,10 @@
     </div>
   </div>
 
+  <!-- Modal: Editar Aluno -->
   <div id="editStudentModal" class="modal-backdrop hidden">
     <div class="modal-card">
-      <h3 style="font-size:17px;color:#06223b;margin-bottom:10px;">✏️ Editar Estudante</h3>
+      <h3 style="margin-bottom:12px;">✏️ Editar Dados do Aluno</h3>
       <input type="hidden" id="editStudentClassIdInput" />
       <input type="hidden" id="editStudentIdInput" />
       <div class="form-group">
@@ -1274,7 +738,7 @@
         <input type="text" id="editStudentNameInput" />
       </div>
       <div class="form-group">
-        <label for="editStudentRaInput">RA</label>
+        <label for="editStudentRaInput">RA com Dígito</label>
         <input type="text" id="editStudentRaInput" />
       </div>
       <div class="form-group">
@@ -1283,836 +747,66 @@
       </div>
       <div class="modal-actions">
         <button type="button" class="btn btn-secondary" onclick="closeModal('editStudentModal')">Cancelar</button>
-        <button type="button" class="btn btn-primary" onclick="saveEditedStudent()">Salvar</button>
+        <button type="button" class="btn btn-primary" onclick="saveEditedStudent()">💾 Salvar</button>
       </div>
     </div>
   </div>
 
-  <div id="custodyPreviewModal" class="modal-backdrop hidden">
-    <div class="modal-card" style="max-width:760px;">
-      <div id="custodyPreviewModalBody"></div>
+  <!-- Modal: Ocorrência / Dano na Devolução -->
+  <div id="loanIncidentModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 style="margin-bottom:10px;">⚠️ Registrar Ocorrência / Dano</h3>
+      <input type="hidden" id="incidentLoanIdInput" />
+      <div id="incidentLoanInfoBox" class="auth-hint-box"></div>
+      <div class="form-group">
+        <label for="incidentModalTypeSelect">Tipo de Ocorrência</label>
+        <select id="incidentModalTypeSelect">
+          <option value="dano_aluno">⚠️ Dano provocado por aluno (imobiliza)</option>
+          <option value="defeito">🔧 Defeito técnico (imobiliza)</option>
+          <option value="normal">✅ Devolução normal com observação</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="incidentModalNotesInput">Descrição detalhada</label>
+        <textarea id="incidentModalNotesInput" rows="3" placeholder="Descreva o ocorrido..."></textarea>
+      </div>
       <div class="modal-actions">
-        <button type="button" id="btnCloseCustodyPreview" class="btn btn-secondary" onclick="closeModal('custodyPreviewModal')">Fechar</button>
-        <button type="button" id="btnPrintCustodyPreview" class="btn btn-primary" onclick="printCurrentCustodyPreview()">🖨️ Imprimir Termo</button>
+        <button type="button" class="btn btn-secondary" onclick="closeModal('loanIncidentModal')">Cancelar</button>
+        <button type="button" class="btn btn-danger" onclick="confirmLoanIncidentReturn()">Confirmar Registro</button>
       </div>
     </div>
   </div>
 
-  <!-- ======================================================================
-       4. CONTAINERS AUXILIARES
-       ====================================================================== -->
-  <div id="toastContainer" class="toast-container"></div>
-  <div id="printAreaContainer" class="print-only-container"></div>
-  <iframe id="sigeCustodyPrintFrame" style="display:none;"></iframe>
-  <input type="file" id="sigeGlobalStudentPhotoInput" accept="image/*" style="display:none;" />
-  <input type="file" id="sigeMasterFileInput" style="display:none;" />
+  <!-- Modal: Esqueci Minha Senha -->
+  <div id="forgotPasswordModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3 style="margin-bottom:10px;">🔑 Recuperação de Senha</h3>
+      <p class="muted-hint" style="margin-bottom:12px;">Informe seu e-mail cadastrado ou entre em contato com o PROATI / Gestão Escolar.</p>
+      <div class="form-group">
+        <label for="forgotEmailInput">E-mail institucional</label>
+        <input type="email" id="forgotEmailInput" placeholder="seu@email.educacao.sp.gov.br" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" onclick="closeModal('forgotPasswordModal')">Fechar</button>
+        <button type="button" class="btn btn-primary" onclick="handleForgotPassword()">Solicitar Redefinição</button>
+      </div>
+    </div>
+  </div>
 
-  <!-- ======================================================================
-       5. SCRIPTS BASE DO SISTEMA
-       ====================================================================== -->
+  <!-- ====================================================================== -->
+  <!-- SCRIPTS — ORDEM OFICIAL LIMPA (COM INDEXEDDB E SEM sige-core-sync.js)  -->
+  <!-- ====================================================================== -->
   <script src="service-db.js"></script>
   <script src="service-auth.js"></script>
-  <script src="service-inventory.js"></script>
-  <script src="service-loans.js"></script>
   <script src="service-bookings.js"></script>
+  <script src="service-inventory.js"></script>
   <script src="service-custody.js"></script>
-  <script src="service-cards.js"></script>
+  <script src="service-loans.js"></script>
   <script src="service-labels.js"></script>
+  <script src="service-photo-store.js"></script>
+  <script src="service-cards.js"></script>
   <script src="service-reports.js"></script>
-  <script src="app.js"></script>
   <script src="floating-windows.js"></script>
-  <script src="sige-core-sync.js"></script>
-
-  <!-- ======================================================================
-       6. CAMADA DE ESTABILIZAÇÃO SÊNIOR (ZERO LOOPS / EVENT-DRIVEN)
-       ====================================================================== -->
-  <script>
-  (function () {
-    'use strict';
-
-    window.ensureInvoiceFieldsInForms = window.ensureInvoiceFieldsInForms || function () { return true; };
-    window.hookInventorySaveFunctions = window.hookInventorySaveFunctions || function () { return true; };
-
-    var BRASAO_KEY = 'sige_school_brasao_v1';
-    var REALTIME_BOOKINGS_KEY = 'sige_realtime_bookings_v2';
-
-    function getVisible(selector) {
-      var list = Array.from(document.querySelectorAll(selector));
-      if (!list.length) return null;
-      for (var i = list.length - 1; i >= 0; i--) {
-        if (list[i].offsetParent !== null && !list[i].closest('.hidden')) return list[i];
-      }
-      return list[0];
-    }
-
-    function getBrasaoHTML(sizePx) {
-      var src = localStorage.getItem(BRASAO_KEY) || '';
-      if (src) {
-        return '<img src="' + src + '" alt="Brasão" style="width:' + sizePx + 'px;height:' + sizePx + 'px;object-fit:contain;border-radius:4px;background:#fff;padding:2px;flex-shrink:0;" />';
-      }
-      return '<svg viewBox="0 0 64 64" style="width:' + sizePx + 'px;height:' + sizePx + 'px;flex-shrink:0;"><path d="M12 8h40v24c0 14-20 24-20 24S12 46 12 32V8z" fill="#1e293b" stroke="#facc15" stroke-width="3"/><path d="M16 16h32M16 24h32M16 32h32" stroke="#f8fafc" stroke-width="3"/><circle cx="32" cy="24" r="7" fill="#dc2626" stroke="#facc15" stroke-width="2"/></svg>';
-    }
-
-    function readStore() {
-      var classes = [];
-      var users = [];
-      var equips = [];
-
-      Object.keys(localStorage).forEach(function (key) {
-        if (key === BRASAO_KEY || key === REALTIME_BOOKINGS_KEY) return;
-        try {
-          var raw = localStorage.getItem(key);
-          if (!raw || (raw[0] !== '{' && raw[0] !== '[')) return;
-          var val = JSON.parse(raw);
-
-          function scanObj(obj) {
-            if (!obj || typeof obj !== 'object') return;
-            if (Array.isArray(obj.classes)) classes = classes.concat(obj.classes);
-            if (Array.isArray(obj.users)) users = users.concat(obj.users);
-            if (Array.isArray(obj.equipments)) equips = equips.concat(obj.equipments);
-            if (Array.isArray(obj.schools)) obj.schools.forEach(scanObj);
-          }
-
-          if (Array.isArray(val)) {
-            val.forEach(function (item) {
-              if (!item || typeof item !== 'object') return;
-              if (Array.isArray(item.students) && (item.name || item.turma)) classes.push(item);
-              else if (item.email && (item.role || item.perfil)) users.push(item);
-              else if (item.patrimony || item.patrimonio || item.serialNumber || item.serie || item.sn || item.imei1) equips.push(item);
-            });
-          } else {
-            scanObj(val);
-          }
-        } catch (e) {}
-      });
-
-      var clsMap = new Map();
-      classes.forEach(function (c) {
-        var name = String(c.name || c.turma || '').trim();
-        if (name && !clsMap.has(name.toUpperCase())) clsMap.set(name.toUpperCase(), c);
-      });
-
-      var usrMap = new Map();
-      users.forEach(function (u) {
-        var name = String(u.name || u.nome || '').trim();
-        if (name && name.toLowerCase() !== 'super admin') {
-          var k = String(u.email || name).toLowerCase();
-          if (!usrMap.has(k)) usrMap.set(k, u);
-        }
-      });
-
-      var eqMap = new Map();
-      equips.forEach(function (eq, idx) {
-        var id = String(eq.id || eq.patrimony || eq.patrimonio || eq.serialNumber || eq.serie || idx);
-        if (eqMap.has(id)) return;
-
-        var num = eq.num || eq.numero || eq.number || eq['Nº'] || eq['N°'] || (idx + 1);
-        var cat = String(eq.category || eq.categoria || eq.tipo || 'EQUIPAMENTO').toUpperCase();
-        var brand = String(eq.brand || eq.marca || '').trim();
-        var model = String(eq.model || eq.modelo || '').trim();
-        var sn = String(eq.serialNumber || eq.serial || eq.serie || eq.sn || eq['S/N'] || '').trim();
-        var pat = String(eq.patrimony || eq.patrimonio || sn || 'S/N').trim();
-        var imei1 = String(eq.imei1 || eq.IMEI1 || eq['IMEI 1'] || eq.imei || '').trim();
-        var imei2 = String(eq.imei2 || eq.IMEI2 || eq['IMEI 2'] || '').trim();
-        var status = String(eq.status || 'Funcionando');
-        var isPhone = /CELULAR|SMARTPHONE|TELEFONE|IPHONE|MOBILE|CHIP/.test(cat) || Boolean(imei1 || imei2);
-
-        eqMap.set(id, {
-          id: id,
-          num: num,
-          category: cat,
-          brand: brand,
-          model: model,
-          sn: sn,
-          patrimony: pat,
-          imei1: imei1,
-          imei2: imei2,
-          status: status,
-          isPhone: isPhone
-        });
-      });
-
-      return {
-        classes: Array.from(clsMap.values()),
-        users: Array.from(usrMap.values()),
-        equipments: Array.from(eqMap.values())
-      };
-    }
-
-    function getRealtimeBookings() {
-      try { return JSON.parse(localStorage.getItem(REALTIME_BOOKINGS_KEY) || '[]'); } catch (e) { return []; }
-    }
-    function saveRealtimeBookings(list) {
-      localStorage.setItem(REALTIME_BOOKINGS_KEY, JSON.stringify(list));
-    }
-
-    // ------------------------------------------------------------------
-    // A. BRASÃO NA ABA ADMINISTRAÇÃO
-    // ------------------------------------------------------------------
-    function bindBrasaoManagers() {
-      document.querySelectorAll('.sige-brasao-box').forEach(function (box) {
-        var preview = box.querySelector('.sige-brasao-preview');
-        if (preview) preview.innerHTML = getBrasaoHTML(56);
-        if (box.dataset.bound === '1') return;
-        box.dataset.bound = '1';
-
-        var fileInput = box.querySelector('.sige-brasao-file');
-        var addBtn = box.querySelector('.sige-brasao-add');
-        var delBtn = box.querySelector('.sige-brasao-del');
-
-        if (addBtn && fileInput) {
-          addBtn.onclick = function () { fileInput.click(); };
-          fileInput.onchange = function (e) {
-            var file = e.target.files[0];
-            if (!file) return;
-            var reader = new FileReader();
-            reader.onload = function (ev) {
-              localStorage.setItem(BRASAO_KEY, ev.target.result);
-              document.querySelectorAll('.sige-brasao-preview').forEach(function (p) {
-                p.innerHTML = getBrasaoHTML(56);
-              });
-              alert('Brasão salvo com sucesso!');
-            };
-            reader.readAsDataURL(file);
-          };
-        }
-        if (delBtn) {
-          delBtn.onclick = function () {
-            if (!confirm('Deseja excluir o brasão atual?')) return;
-            localStorage.removeItem(BRASAO_KEY);
-            document.querySelectorAll('.sige-brasao-preview').forEach(function (p) {
-              p.innerHTML = getBrasaoHTML(56);
-            });
-          };
-        }
-      });
-    }
-
-    // ------------------------------------------------------------------
-    // B. AGENDAMENTOS EM TEMPO REAL
-    // ------------------------------------------------------------------
-    function syncRealtimeBookingUI() {
-      var data = readStore();
-      var bookings = getRealtimeBookings();
-
-      var teacherSel = getVisible('#bookingTeacherInput');
-      if (teacherSel && teacherSel.tagName === 'SELECT') {
-        var curT = teacherSel.value;
-        teacherSel.innerHTML = '<option value="">Selecione o professor cadastrado...</option>' +
-          data.users.map(function (u) {
-            var n = u.name || u.nome || '';
-            return '<option value="' + n + '">' + n + (u.subject ? ' (' + u.subject + ')' : '') + '</option>';
-          }).join('');
-        if (curT) teacherSel.value = curT;
-      }
-
-      var classSel = getVisible('#bookingClassSelect');
-      if (classSel) {
-        var curC = classSel.value;
-        classSel.innerHTML = '<option value="">Selecione a turma...</option>' +
-          data.classes.map(function (c) {
-            return '<option value="' + String(c.id || c.name) + '">' + (c.name || c.turma) + '</option>';
-          }).join('');
-        if (curC) classSel.value = curC;
-      }
-
-      var busyMap = {};
-      bookings.forEach(function (bk) {
-        if (bk.status === 'active' && Array.isArray(bk.allocatedEquips)) {
-          bk.allocatedEquips.forEach(function (eqItem) {
-            if (!eqItem.released) {
-              busyMap[String(eqItem.id)] = { className: bk.className, teacher: bk.teacher, lessons: bk.lessons };
-            }
-          });
-        }
-      });
-
-      var grid = getVisible('#bookingRealtimeEquipGrid');
-      if (grid) {
-        var checkedIds = Array.from(grid.querySelectorAll('input[type="checkbox"]:checked')).map(function (c) { return c.value; });
-        if (!data.equipments.length) {
-          grid.innerHTML = '<p class="muted-hint" style="grid-column:1/-1;margin:0;">Nenhum equipamento cadastrado.</p>';
-        } else {
-          grid.innerHTML = data.equipments.map(function (eq) {
-            var label = '#' + String(eq.num).padStart(2, '0') + ' • ' + eq.patrimony;
-            var modelLabel = [eq.brand, eq.model].filter(Boolean).join(' ') || eq.category;
-            var stLower = eq.status.toLowerCase();
-            var isBroken = stLower.includes('manut') || stLower.includes('defeito') || stLower.includes('baix');
-            var busy = busyMap[eq.id];
-
-            if (busy) {
-              return '<div style="padding:8px;border:1px solid #fca5a5;background:#fef2f2;border-radius:6px;font-size:12px;">' +
-                '<div style="font-weight:700;color:#b91c1c;">🔴 ' + label + '</div>' +
-                '<div style="color:#7f1d1d;font-size:11px;">Em uso: <strong>' + busy.className + '</strong></div>' +
-                '<div style="color:#991b1b;font-size:10.5px;">Prof. ' + busy.teacher + ' (' + busy.lessons + ')</div>' +
-              '</div>';
-            }
-            if (isBroken) {
-              return '<div style="padding:8px;border:1px solid #cbd5e1;background:#e2e8f0;border-radius:6px;font-size:12px;color:#475569;">' +
-                '<div style="font-weight:700;">🛠️ ' + label + '</div>' +
-                '<div style="font-size:11px;">Indisponível (' + eq.status + ')</div>' +
-              '</div>';
-            }
-            return '<label style="display:flex;align-items:flex-start;gap:6px;padding:8px;border:1px solid #86efac;background:#f0fdf4;border-radius:6px;cursor:pointer;font-size:12px;">' +
-              '<input type="checkbox" class="sige-bk-equip-chk" value="' + eq.id + '" data-label="' + label + '" ' + (checkedIds.includes(eq.id) ? 'checked' : '') + ' style="margin-top:2px;">' +
-              '<div><div style="font-weight:700;color:#166534;">🟢 ' + label + '</div><div style="color:#15803d;font-size:11px;">' + modelLabel + '</div></div>' +
-            '</label>';
-          }).join('');
-        }
-      }
-
-      var listContainer = getVisible('#realtimeBookingsListContainer');
-      if (listContainer) {
-        var active = bookings.filter(function (b) { return b.status === 'active'; });
-        if (!active.length) {
-          listContainer.innerHTML = '<p class="muted-hint">Nenhuma turma utilizando equipamentos agendados neste momento.</p>';
-        } else {
-          listContainer.innerHTML = active.map(function (bk) {
-            var inUse = (bk.allocatedEquips || []).filter(function (e) { return !e.released; });
-            return '<div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;margin-bottom:12px;background:#fff;">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">' +
-                '<div><strong style="font-size:14px;color:#06223b;">🎓 ' + bk.className + '</strong> • Prof. <strong>' + bk.teacher + '</strong> • <span style="font-size:12px;background:#fef08a;color:#854d0e;padding:2px 8px;border-radius:12px;font-weight:600;">' + bk.lessons + ' (' + bk.date + ')</span></div>' +
-                '<button type="button" class="btn btn-warning btn-sm" onclick="sigeReleaseBookingBatch(\'' + bk.id + '\')">🔓 Liberar Todos (' + inUse.length + ')</button>' +
-              '</div>' +
-              '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
-                inUse.map(function (eq) {
-                  return '<div style="display:inline-flex;align-items:center;gap:8px;background:#fef2f2;border:1px solid #fecaca;padding:5px 10px;border-radius:6px;font-size:12px;">' +
-                    '<span style="color:#991b1b;font-weight:600;">💻 ' + eq.label + '</span>' +
-                    '<button type="button" onclick="sigeReleaseSingleBookingEquip(\'' + bk.id + '\', \'' + eq.id + '\')" style="background:#16a34a;color:#fff;border:none;border-radius:4px;padding:2px 7px;font-size:11px;cursor:pointer;">Liberar</button>' +
-                  '</div>';
-                }).join('') +
-              '</div>' +
-            '</div>';
-          }).join('');
-        }
-      }
-    }
-
-    window.sigeSelectAllAvailableBookingEquips = function (flag) {
-      var grid = getVisible('#bookingRealtimeEquipGrid');
-      if (grid) grid.querySelectorAll('.sige-bk-equip-chk').forEach(function (c) { c.checked = flag; });
-    };
-
-    window.sigeSubmitRealtimeBooking = function () {
-      var dateEl = getVisible('#bookingDateInput');
-      var slotEl = getVisible('#bookingSlotSelect');
-      var teacherEl = getVisible('#bookingTeacherInput');
-      var classEl = getVisible('#bookingClassSelect');
-      var notesEl = getVisible('#bookingNotesInput');
-      var grid = getVisible('#bookingRealtimeEquipGrid');
-
-      var teacher = teacherEl ? teacherEl.value.trim() : '';
-      var classVal = classEl ? classEl.value : '';
-      var className = (classEl && classEl.selectedIndex > 0) ? classEl.options[classEl.selectedIndex].textContent.trim() : '';
-      if (!teacher) return alert('Selecione o Professor(a).');
-      if (!classVal) return alert('Selecione a Turma.');
-
-      var lessons = slotEl ? Array.from(slotEl.querySelectorAll('input[name="bookingLessons"]:checked')).map(function (c) { return c.value; }) : ['1ª Aula'];
-      if (!lessons.length) return alert('Selecione ao menos uma aula.');
-
-      var equips = grid ? Array.from(grid.querySelectorAll('.sige-bk-equip-chk:checked')).map(function (c) {
-        return { id: c.value, label: c.getAttribute('data-label') || c.value, released: false };
-      }) : [];
-      if (!equips.length) return alert('Selecione ao menos 1 equipamento disponível.');
-
-      var list = getRealtimeBookings();
-      list.unshift({
-        id: 'bk_' + Date.now(),
-        date: dateEl ? dateEl.value : new Date().toISOString().slice(0, 10),
-        lessons: lessons.join(', '),
-        teacher: teacher,
-        classId: classVal,
-        className: className,
-        notes: notesEl ? notesEl.value.trim() : '',
-        status: 'active',
-        allocatedEquips: equips
-      });
-      saveRealtimeBookings(list);
-      syncRealtimeBookingUI();
-      alert('✅ Reserva confirmada! ' + equips.length + ' equipamento(s) alocado(s).');
-    };
-
-    window.sigeReleaseBookingBatch = function (bkId) {
-      if (!confirm('Liberar TODOS os equipamentos desta turma?')) return;
-      var list = getRealtimeBookings();
-      list.forEach(function (bk) {
-        if (bk.id === bkId) {
-          bk.status = 'released';
-          (bk.allocatedEquips || []).forEach(function (e) { e.released = true; });
-        }
-      });
-      saveRealtimeBookings(list);
-      syncRealtimeBookingUI();
-    };
-
-    window.sigeReleaseSingleBookingEquip = function (bkId, eqId) {
-      var list = getRealtimeBookings();
-      list.forEach(function (bk) {
-        if (bk.id === bkId) {
-          (bk.allocatedEquips || []).forEach(function (e) {
-            if (String(e.id) === String(eqId)) e.released = true;
-          });
-          if (!(bk.allocatedEquips || []).some(function (e) { return !e.released; })) bk.status = 'released';
-        }
-      });
-      saveRealtimeBookings(list);
-      syncRealtimeBookingUI();
-    };
-
-    // ------------------------------------------------------------------
-    // C. EXCLUIR TURMA & DEDUPLICAR CARTÕES
-    // ------------------------------------------------------------------
-    function deleteClassByIdOrName(classId, className) {
-      if (!confirm('Tem certeza que deseja EXCLUIR a turma "' + className + '" e todos os seus alunos?')) return;
-      Object.keys(localStorage).forEach(function (key) {
-        try {
-          var data = JSON.parse(localStorage.getItem(key));
-          if (!data) return;
-          var changed = false;
-          if (Array.isArray(data)) {
-            var f = data.filter(function (item) {
-              return String(item.id) !== String(classId) && String(item.name || item.turma).trim() !== className;
-            });
-            if (f.length !== data.length) localStorage.setItem(key, JSON.stringify(f));
-          } else if (typeof data === 'object') {
-            if (Array.isArray(data.classes)) {
-              var f1 = data.classes.filter(function (c) {
-                return String(c.id) !== String(classId) && String(c.name || c.turma).trim() !== className;
-              });
-              if (f1.length !== data.classes.length) { data.classes = f1; changed = true; }
-            }
-            if (Array.isArray(data.schools)) {
-              data.schools.forEach(function (sc) {
-                if (Array.isArray(sc.classes)) {
-                  var f2 = sc.classes.filter(function (c) {
-                    return String(c.id) !== String(classId) && String(c.name || c.turma).trim() !== className;
-                  });
-                  if (f2.length !== sc.classes.length) { sc.classes = f2; changed = true; }
-                }
-              });
-            }
-            if (changed) localStorage.setItem(key, JSON.stringify(data));
-          }
-        } catch (e) {}
-      });
-      if (typeof window.renderClassesView === 'function') window.renderClassesView();
-      updateHomeClassesCountKPI();
-      syncRealtimeBookingUI();
-      alert('Turma "' + className + '" excluída com sucesso!');
-    }
-
-    window.sigeDeleteSelectedClass = function () {
-      var sel = getVisible('#studentsClassSelect');
-      if (!sel || !sel.value) return alert('Selecione uma turma para excluir.');
-      var label = sel.options[sel.selectedIndex].textContent.replace(/\s*\(.*?\)/g, '').trim();
-      deleteClassByIdOrName(sel.value, label);
-    };
-
-    // ------------------------------------------------------------------
-    // D. CARTEIRINHAS CR80 (Alto contraste + QR Nome/RA + Foto 3x4 + Lote)
-    // ------------------------------------------------------------------
-    function buildCardPairHTML(st) {
-      var name = String(st.name || st.nome || 'ESTUDANTE').trim();
-      var ra = String(st.ra || st.RA || '---').trim();
-      var turma = String(st.className || st.turma || '---').trim();
-      var photo = st.photo || st.foto || '';
-      var schoolName = (document.getElementById('schoolIdentityName') && document.getElementById('schoolIdentityName').value) || 'SIGE-Tech • Unidade Escolar';
-      var schoolCie = (document.getElementById('schoolIdentityCie') && document.getElementById('schoolIdentityCie').value) || '';
-      var safeNameForJs = name.replace(/'/g, "\\'");
-
-      // QR Code contém APENAS os dados do aluno (Nome, RA e Turma) — sem link de site
-      var qrData = 'NOME: ' + name + ' | RA: ' + ra + ' | TURMA: ' + turma;
-      var qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=' + encodeURIComponent(qrData) + '&color=06223b&bgcolor=ffffff';
-
-      return (
-        '<div class="cr80-pair" style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center;page-break-inside:avoid;">' +
-          // FRENTE (Fundo azul-marinho #06223b + detalhes dourados #facc15)
-          '<div style="background:#06223b;color:#ffffff;border:2px solid #facc15;border-radius:10px;width:336px;height:212px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;box-shadow:0 3px 10px rgba(6,34,59,0.28);-webkit-print-color-adjust:exact;print-color-adjust:exact;">' +
-            '<div style="background:#04182b;color:#facc15;padding:7px 11px;display:flex;align-items:center;gap:9px;border-bottom:2px solid #facc15;">' +
-              getBrasaoHTML(32) +
-              '<div style="overflow:hidden;">' +
-                '<div style="font-size:8px;letter-spacing:0.5px;color:#fef08a;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + schoolName + (schoolCie ? ' • CIE ' + schoolCie : '') + '</div>' +
-                '<div style="font-size:11px;font-weight:800;color:#ffffff;">IDENTIFICAÇÃO ESTUDANTIL • 2026</div>' +
-              '</div>' +
-            '</div>' +
-            '<div style="display:flex;gap:11px;align-items:center;padding:8px 12px;flex:1;">' +
-              '<div onclick="openSigePhotoModal(\'' + ra + '\', \'' + safeNameForJs + '\')" title="Clique para inserir/alterar foto 3x4" style="width:68px;height:88px;border:1.5px solid #facc15;border-radius:5px;overflow:hidden;background:#0a3052;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;">' +
-                (photo ? '<img src="' + photo + '" style="width:100%;height:100%;object-fit:cover;" />' : '<span style="font-size:9.5px;color:#fef08a;text-align:center;font-weight:600;">FOTO<br/>3x4</span>') +
-              '</div>' +
-              '<div style="font-size:10.5px;line-height:1.45;overflow:hidden;flex:1;color:#e2e8f0;">' +
-                '<div style="font-size:8px;font-weight:700;color:#93c5fd;letter-spacing:0.4px;">ESTUDANTE</div>' +
-                '<div style="font-weight:800;font-size:11.5px;color:#facc15;margin-bottom:4px;word-break:break-word;">' + name + '</div>' +
-                '<div><span style="font-size:9px;color:#cbd5e1;font-weight:600;">RA:</span> <strong style="color:#ffffff;">' + ra + '</strong></div>' +
-                '<div><span style="font-size:9px;color:#cbd5e1;font-weight:600;">TURMA:</span> <strong style="color:#ffffff;">' + turma + '</strong></div>' +
-                '<div><span style="font-size:9px;color:#cbd5e1;font-weight:600;">VALIDADE:</span> <strong style="color:#ffffff;">Dez/2026</strong></div>' +
-              '</div>' +
-            '</div>' +
-            '<div style="background:#04182b;border-top:1px solid rgba(250,204,21,0.45);padding:3px 11px;font-size:7.5px;color:#cbd5e1;display:flex;justify-content:space-between;">' +
-              '<span>SIGE-Tech • Uso Escolar</span><span>Secretaria da Educação • SP</span>' +
-            '</div>' +
-          '</div>' +
-          // VERSO (Fundo azul-marinho #06223b + QR Code preto no quadro branco)
-          '<div style="background:#06223b;color:#ffffff;border:2px solid #facc15;border-radius:10px;width:336px;height:212px;overflow:hidden;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;font-family:Segoe UI,Arial,sans-serif;box-shadow:0 3px 10px rgba(6,34,59,0.28);-webkit-print-color-adjust:exact;print-color-adjust:exact;">' +
-            '<div style="background:#04182b;color:#facc15;padding:7px 11px;text-align:center;font-size:10.5px;font-weight:800;letter-spacing:0.6px;border-bottom:2px solid #facc15;">CONTROLE DE EQUIPAMENTOS • QR CODE</div>' +
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;flex:1;">' +
-              '<div style="background:#ffffff;border:2px solid #facc15;padding:4px;border-radius:6px;flex-shrink:0;">' +
-                '<img src="' + qrUrl + '" alt="QR Code ' + ra + '" style="width:94px;height:94px;display:block;" />' +
-              '</div>' +
-              '<div style="font-size:8.5px;color:#e2e8f0;line-height:1.35;flex:1;overflow:hidden;">' +
-                '<div style="font-weight:800;color:#facc15;font-size:9.5px;margin-bottom:4px;letter-spacing:0.3px;">REGRAS DE UTILIZAÇÃO</div>' +
-                '<ul style="margin:0;padding-left:13px;font-size:8px;color:#e2e8f0;line-height:1.4;">' +
-                  '<li>Uso pessoal e intransferível.</li>' +
-                  '<li>Obrigatória para retirada e devolução de equipamentos.</li>' +
-                  '<li>Zele pela conservação do aparelho recebido.</li>' +
-                  '<li>Comunique danos ou defeitos imediatamente ao professor.</li>' +
-                '</ul>' +
-              '</div>' +
-            '</div>' +
-            '<div style="background:#04182b;border-top:1px solid rgba(250,204,21,0.45);padding:3px 11px;text-align:center;font-size:7.5px;color:#cbd5e1;">Em caso de perda, comunicar imediatamente à Secretaria / PROATI.</div>' +
-          '</div>' +
-        '</div>'
-      );
-    }
-
-    function syncCardsSelectAndRender() {
-      var data = readStore();
-      var select = getVisible('#cardsClassSelect');
-      var container = getVisible('#cardsPreviewContainer');
-      if (!select || !container) return;
-
-      var prev = select.value;
-      select.innerHTML = '<option value="">Selecione a turma...</option>' +
-        data.classes.map(function (c) {
-          return '<option value="' + String(c.id || c.name) + '">' + (c.name || c.turma) + '</option>';
-        }).join('');
-
-      if (prev && Array.from(select.options).some(function (o) { return o.value === prev; })) select.value = prev;
-      else if (data.classes.length) select.value = String(data.classes[0].id || data.classes[0].name);
-
-      var target = data.classes.find(function (c) {
-        return String(c.id) === select.value || String(c.name) === select.value;
-      });
-
-      if (!target || !Array.isArray(target.students) || !target.students.length) {
-        container.innerHTML = '<p class="muted-hint">Nenhuma turma com alunos cadastrados encontrada.</p>';
-        return;
-      }
-
-      container.innerHTML = target.students.map(function (st) {
-        var ra = st.ra || st.RA || '';
-        var name = String(st.name || st.nome || 'Estudante').replace(/'/g, "\\'");
-        return '<div class="card-box" style="margin-bottom:16px;display:flex;flex-direction:column;align-items:center;gap:10px;background:#f8fafc;">' +
-          buildCardPairHTML(Object.assign({ className: target.name || target.turma }, st)) +
-          '<div style="display:flex;gap:10px;justify-content:center;">' +
-            '<button type="button" class="btn btn-secondary btn-sm" onclick="openSigePhotoModal(\'' + ra + '\', \'' + name + '\')">📷 Inserir / Alterar Foto 3x4</button>' +
-            '<button type="button" class="btn btn-primary btn-sm" onclick="printIndividualStudentCard(\'' + ra + '\')">🖨️ Imprimir Individual</button>' +
-          '</div>' +
-        '</div>';
-      }).join('');
-    }
-
-    window.renderCardsView = syncCardsSelectAndRender;
-
-    window.openSigePhotoModal = function (ra, name) {
-      var old = document.getElementById('sigeFloatingPhotoModal');
-      if (old) old.remove();
-      var modal = document.createElement('div');
-      modal.id = 'sigeFloatingPhotoModal';
-      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;z-index:99999;';
-      modal.innerHTML =
-        '<div style="background:#ffffff;color:#06223b;border:2px solid #06223b;border-radius:12px;padding:20px;width:340px;max-width:92%;box-shadow:0 12px 32px rgba(0,0,0,0.35);">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:8px;">' +
-            '<strong style="font-size:15px;">📷 Foto 3x4 — ' + name + '</strong>' +
-            '<button type="button" id="closeSigePhotoBtn" style="background:none;border:none;color:#06223b;font-size:18px;cursor:pointer;">✖</button>' +
-          '</div>' +
-          '<p style="font-size:12px;color:#475569;margin-bottom:14px;">Selecione uma foto do dispositivo para o estudante <strong>' + name + '</strong> (RA: ' + ra + ').</p>' +
-          '<input type="file" id="sigePhotoFilePicker" accept="image/*" style="display:none;" />' +
-          '<div style="display:flex;gap:8px;justify-content:center;">' +
-            '<button type="button" id="btnAddSigePhoto" class="btn btn-primary btn-sm">➕ Escolher Foto</button>' +
-            '<button type="button" id="btnDelSigePhoto" class="btn btn-danger btn-sm">🗑️ Remover Foto</button>' +
-          '</div>' +
-        '</div>';
-      document.body.appendChild(modal);
-
-      function updatePhoto(dataUrl) {
-        Object.keys(localStorage).forEach(function (key) {
-          try {
-            var raw = localStorage.getItem(key);
-            if (!raw || (raw[0] !== '{' && raw[0] !== '[')) return;
-            var parsed = JSON.parse(raw);
-            var changed = false;
-            function scan(list) {
-              list.forEach(function (cls) {
-                (cls.students || []).forEach(function (st) {
-                  if (String(st.ra || st.RA || '').trim() === String(ra).trim()) {
-                    if (dataUrl) { st.photo = dataUrl; st.foto = dataUrl; }
-                    else { delete st.photo; delete st.foto; }
-                    changed = true;
-                  }
-                });
-              });
-            }
-            if (Array.isArray(parsed)) scan(parsed);
-            else if (parsed && Array.isArray(parsed.classes)) scan(parsed.classes);
-            else if (parsed && Array.isArray(parsed.schools)) parsed.schools.forEach(function (s) { if (Array.isArray(s.classes)) scan(s.classes); });
-            if (changed) localStorage.setItem(key, JSON.stringify(parsed));
-          } catch (e) {}
-        });
-      }
-
-      var picker = modal.querySelector('#sigePhotoFilePicker');
-      modal.querySelector('#closeSigePhotoBtn').onclick = function () { modal.remove(); };
-      modal.querySelector('#btnAddSigePhoto').onclick = function () { picker.click(); };
-      picker.onchange = function (e) {
-        var file = e.target.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          updatePhoto(ev.target.result);
-          modal.remove();
-          syncCardsSelectAndRender();
-        };
-        reader.readAsDataURL(file);
-      };
-      modal.querySelector('#btnDelSigePhoto').onclick = function () {
-        updatePhoto(null);
-        modal.remove();
-        syncCardsSelectAndRender();
-      };
-    };
-
-    // Impressão Individual (idêntica ao preview)
-    window.printIndividualStudentCard = function (ra) {
-      var data = readStore();
-      var found = null;
-      data.classes.forEach(function (c) {
-        (c.students || []).forEach(function (st) {
-          if (String(st.ra || st.RA || '').trim() === String(ra).trim()) {
-            found = Object.assign({ className: c.name || c.turma }, st);
-          }
-        });
-      });
-      if (!found) return alert('Estudante não encontrado.');
-      var win = window.open('', '_blank', 'width=840,height=600');
-      if (!win) return alert('Permita pop-ups para imprimir.');
-      win.document.write(
-        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Carteirinha — ' + (found.name || found.nome) + '</title>' +
-        '<style>*{box-sizing:border-box;}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:10mm;}}body{font-family:Segoe UI,Arial,sans-serif;display:flex;justify-content:center;padding-top:20px;background:#fff;}</style></head><body>' +
-        buildCardPairHTML(found) +
-        '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script></body></html>'
-      );
-      win.document.close();
-    };
-
-    // Impressão em Lote da Turma Inteira (A4 / PDF)
-    window.printStudentCards = function () {
-      var data = readStore();
-      var select = getVisible('#cardsClassSelect');
-      var val = select ? select.value : '';
-      var target = data.classes.find(function (c) {
-        return String(c.id) === val || String(c.name) === val;
-      }) || data.classes[0];
-
-      if (!target || !Array.isArray(target.students) || !target.students.length) {
-        return alert('Nenhuma turma com alunos encontrada para impressão em lote.');
-      }
-
-      var win = window.open('', '_blank', 'width=980,height=740');
-      if (!win) return alert('Pop-up bloqueado pelo navegador. Permita pop-ups para imprimir em lote.');
-
-      var cardsHtml = target.students.map(function (st) {
-        return '<div style="margin-bottom:14px;page-break-inside:avoid;">' +
-          buildCardPairHTML(Object.assign({ className: target.name || target.turma }, st)) +
-        '</div>';
-      }).join('');
-
-      win.document.write(
-        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Carteirinhas em Lote — ' + (target.name || target.turma) + '</title>' +
-        '<style>*{box-sizing:border-box;}body{font-family:Segoe UI,Arial,sans-serif;margin:8mm;background:#fff;}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact;margin:6mm;}}</style></head><body>' +
-        cardsHtml +
-        '<script>window.onload=function(){setTimeout(function(){window.print();},500);};<\/script></body></html>'
-      );
-      win.document.close();
-    };
-
-    // ------------------------------------------------------------------
-    // E. ETIQUETAS (Nº CSV + Marca + Modelo + SN + IMEI 1/2 + Impressão Isolada)
-    // ------------------------------------------------------------------
-    function buildLabelCardHTML(eq) {
-      var schoolName = (document.getElementById('schoolIdentityName') && document.getElementById('schoolIdentityName').value) || 'SIGE-Tech';
-      var qrPayload = 'EQ#' + eq.num + '|PAT:' + eq.patrimony + '|SN:' + eq.sn + (eq.imei1 ? '|IMEI1:' + eq.imei1 : '') + (eq.imei2 ? '|IMEI2:' + eq.imei2 : '');
-      var qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=96x96&data=' + encodeURIComponent(qrPayload);
-      var brandModel = [eq.brand, eq.model].filter(Boolean).join(' ') || eq.category;
-      var imeiLines = '';
-      if (eq.isPhone) {
-        imeiLines =
-          (eq.imei1 ? '<div style="font-size:9px;color:#0f172a;"><strong>IMEI 1:</strong> ' + eq.imei1 + '</div>' : '') +
-          (eq.imei2 ? '<div style="font-size:9px;color:#0f172a;"><strong>IMEI 2:</strong> ' + eq.imei2 + '</div>' : '');
-      }
-
-      return '<div style="border:1.5px dashed #334155;border-radius:6px;padding:7px 9px;background:#fff;display:flex;align-items:center;gap:9px;font-family:Arial,sans-serif;box-sizing:border-box;page-break-inside:avoid;">' +
-        '<img src="' + qrUrl + '" style="width:62px;height:62px;flex-shrink:0;" />' +
-        '<div style="line-height:1.25;overflow:hidden;flex:1;">' +
-          '<div style="font-size:12.5px;font-weight:800;color:#06223b;">EQUIPAMENTO #' + String(eq.num).padStart(2, '0') + '</div>' +
-          '<div style="font-size:9.5px;font-weight:700;color:#1e293b;">' + brandModel + '</div>' +
-          '<div style="font-size:9px;color:#0f172a;"><strong>SN:</strong> ' + (eq.sn || '---') + '</div>' +
-          imeiLines +
-          '<div style="font-size:8.5px;color:#475569;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + schoolName + '</div>' +
-        '</div>' +
-      '</div>';
-    }
-
-    function renderLabelsEnhanced() {
-      var grid = getVisible('#qrLabelsPreviewGrid');
-      if (!grid) return;
-      var filterEl = getVisible('#labelFilterInput');
-      var q = filterEl ? filterEl.value.trim().toLowerCase() : '';
-      var list = readStore().equipments.filter(function (eq) {
-        if (!q) return true;
-        return [eq.num, eq.patrimony, eq.brand, eq.model, eq.sn, eq.imei1, eq.imei2, eq.category].join(' ').toLowerCase().includes(q);
-      });
-      if (!list.length) {
-        grid.innerHTML = '<p class="muted-hint">Nenhum equipamento encontrado para gerar etiquetas.</p>';
-        return;
-      }
-      grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:10px;';
-      grid.innerHTML = list.map(buildLabelCardHTML).join('');
-    }
-
-    window.renderLabelsView = renderLabelsEnhanced;
-
-    window.printLabelsSheet = function () {
-      var formatEl = getVisible('#labelFormatSelect');
-      var skipEl = getVisible('#labelSkipSlotsInput');
-      var filterEl = getVisible('#labelFilterInput');
-      var format = formatEl ? formatEl.value : 'pimaco_21';
-      var skip = skipEl ? Math.max(0, parseInt(skipEl.value || '0', 10)) : 0;
-      var q = filterEl ? filterEl.value.trim().toLowerCase() : '';
-
-      var list = readStore().equipments.filter(function (eq) {
-        if (!q) return true;
-        return [eq.num, eq.patrimony, eq.brand, eq.model, eq.sn, eq.imei1, eq.imei2].join(' ').toLowerCase().includes(q);
-      });
-      if (!list.length) return alert('Nenhum equipamento para imprimir.');
-
-      var cols = format === 'pimaco_14' ? 2 : (format.startsWith('thermal') ? 1 : 3);
-      var blanks = '';
-      if (!format.startsWith('thermal')) {
-        for (var i = 0; i < skip; i++) blanks += '<div></div>';
-      }
-
-      var win = window.open('', '_blank', 'width=960,height=700');
-      if (!win) return alert('Pop-up bloqueado pelo navegador. Permita pop-ups para imprimir as etiquetas.');
-      win.document.write(
-        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Impressão de Etiquetas — SIGE-Tech</title>' +
-        '<style>body{font-family:Arial,sans-serif;margin:8mm;}.sheet{display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:4mm;}@media print{body{margin:4mm;}}</style></head><body>' +
-        '<div class="sheet">' + blanks + list.map(buildLabelCardHTML).join('') + '</div>' +
-        '<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script></body></html>'
-      );
-      win.document.close();
-    };
-
-    // ------------------------------------------------------------------
-    // INICIALIZAÇÃO EVENT-DRIVEN (ZERO LOOPS / ZERO TRAVAMENTOS)
-    // ------------------------------------------------------------------
-    function updateHomeClassesCountKPI() {
-      var data = readStore();
-      var count = Array.isArray(data.classes) ? data.classes.length : 0;
-      document.querySelectorAll('#kpiTotalClasses').forEach(function (el) {
-        el.textContent = String(count);
-      });
-    }
-
-    function refreshActiveViews() {
-      bindBrasaoManagers();
-      updateHomeClassesCountKPI();
-      if (getVisible('#bookingRealtimeEquipGrid')) syncRealtimeBookingUI();
-      if (getVisible('#cardsPreviewContainer')) syncCardsSelectAndRender();
-      if (getVisible('#qrLabelsPreviewGrid')) renderLabelsEnhanced();
-    }
-
-    // ------------------------------------------------------------------
-    // F. VALIDAÇÃO DE E-MAIL E FILTRO SEDUC-SP (CSV DE PROFESSORES)
-    // ------------------------------------------------------------------
-    var EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i;
-    var SEDUC_CORP_REGEX = /^[a-z0-9._%+-]+@(prof\.)?educacao\.sp\.gov\.br$/i;
-
-    window.isValidEmailFormat = function (email) {
-      return EMAIL_REGEX.test(String(email || '').trim());
-    };
-
-    window.isSeducCorporateEmail = function (email) {
-      return SEDUC_CORP_REGEX.test(String(email || '').trim());
-    };
-
-    // Validação automática de formato em qualquer campo de e-mail ao sair do campo (blur)
-    function validateEmailOrLoginField(el) {
-      if (!el || el.tagName !== 'INPUT') return;
-      var isLoginField = el.id === 'loginEmail';
-      var isEmailField = el.type === 'email' || /email/i.test(el.id || '');
-      if (!isEmailField) return;
-      var val = String(el.value || '').trim();
-      if (!val) {
-        el.setCustomValidity('');
-        el.style.borderColor = '';
-        return;
-      }
-      var isAllowedAdmin = isLoginField && /^(admin|adm)$/i.test(val);
-      if (!isAllowedAdmin && !window.isValidEmailFormat(val)) {
-        el.setCustomValidity(isLoginField ? 'Informe um e-mail válido ou o usuário admin/adm.' : 'Formato de e-mail inválido.');
-        el.style.borderColor = '#dc2626';
-      } else {
-        el.setCustomValidity('');
-        el.style.borderColor = '';
-      }
-    }
-
-    document.addEventListener('blur', function (e) {
-      validateEmailOrLoginField(e.target);
-    }, true);
-
-    document.addEventListener('input', function (e) {
-      var el = e.target;
-      if (el && el.tagName === 'INPUT' && (el.type === 'email' || /email/i.test(el.id || ''))) {
-        el.setCustomValidity('');
-        el.style.borderColor = '';
-      }
-    }, true);
-
-    // Extrai apenas e-mails corporativos da SEDUC-SP (@educacao.sp.gov.br / @prof.educacao.sp.gov.br)
-    window.extractSeducEmailsFromCSVText = function (text) {
-      var lines = String(text || '').split(/\r?\n/);
-      var found = [];
-      var seen = {};
-      lines.forEach(function (line) {
-        var cols = line.split(/[;,]/);
-        cols.forEach(function (col) {
-          var clean = col.replace(/^"|"$/g, '').trim().toLowerCase();
-          if (window.isSeducCorporateEmail(clean) && !seen[clean]) {
-            seen[clean] = true;
-            found.push(clean);
-          }
-        });
-      });
-      return found;
-    };
-
-    window.addEventListener('DOMContentLoaded', function () {
-      bindBrasaoManagers();
-      document.addEventListener('click', function (e) {
-        if (e.target.closest('.nav-item, .quick-module-card, .floating-window-tab')) {
-          setTimeout(refreshActiveViews, 180);
-        }
-      });
-      document.addEventListener('change', function (e) {
-        if (e.target && e.target.id === 'cardsClassSelect') syncCardsSelectAndRender();
-      });
-      document.addEventListener('input', function (e) {
-        if (e.target && e.target.id === 'labelFilterInput') renderLabelsEnhanced();
-      });
-    });
-  })();
-  </script>
-
+  <script src="app.js"></script>
 </body>
 </html>
