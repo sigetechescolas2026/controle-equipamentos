@@ -1,4 +1,4 @@
-// sw.js — Limpeza definitiva de caches antigos e desregistro seguro
+// sw.js — Limpeza segura de caches antigos
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
