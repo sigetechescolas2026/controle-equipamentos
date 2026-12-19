@@ -1,3 +1,12 @@
+function esc(str) {
+  return String(str ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 function getUnifiedEquipments(school) {
     if (!school) return [];
     if (!Array.isArray(school.equipments)) school.equipments = [];
