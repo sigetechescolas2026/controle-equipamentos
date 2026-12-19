@@ -1,6 +1,6 @@
 // ==========================================================================
 // service-auth.js — SIGE-Tech v70 (Autenticação, Sessão e Perfis)
-// Compatível com index.html limpo (loginUsername / loginPassword) e IDs legados
+// Integrado exatamente com service-db.js (superAdmin, schools[].users, SHA-256)
 // ==========================================================================
 
 (function () {
@@ -15,7 +15,7 @@
   function showAuthFeedback(msg, type = 'error') {
     const box = getEl(['authFeedback', 'loginErrorBox']);
     if (!box) {
-      if (typeof notify === 'function') notify(msg, type);
+      if (typeof window.notify === 'function') window.notify(msg, type);
       else alert(msg);
       return;
     }
@@ -52,28 +52,19 @@
     }
   };
 
-  function getStoredUsers() {
-    const fromState =
-      (window.appState && Array.isArray(window.appState.users) && window.appState.users) ||
-      (window.SIGEDB && Array.isArray(window.SIGEDB.users) && window.SIGEDB.users) ||
-      [];
-    if (fromState.length) return fromState;
-
-    return [
-      {
-        id: 'usr_admin',
-        name: 'Administrador SIGE-Tech',
-        email: 'admin',
-        username: 'admin',
-        password: '123',
-        role: 'admin',
-        status: 'ativo',
-        schools: ['all']
-      }
-    ];
+  async function passwordMatches(stored, typed) {
+    if (!stored) return false;
+    const s = String(stored);
+    const t = String(typed);
+    if (s === t) return true;
+    if (typeof window.hashPasswordSha256 === 'function') {
+      const hashed = await window.hashPasswordSha256(t);
+      if (s === hashed) return true;
+    }
+    return false;
   }
 
-  function applyAuthenticatedUI(user) {
+  function applyAuthenticatedUI(sessionUser) {
     const overlay = document.getElementById('authOverlay');
     const appWrapper = document.getElementById('appWrapper');
     if (overlay) overlay.classList.add('hidden');
@@ -81,17 +72,19 @@
 
     const nameEl = document.getElementById('topbarUserName');
     const roleEl = document.getElementById('topbarUserRole');
-    if (nameEl) nameEl.textContent = user.name || user.username || user.email || 'Usuário';
-    if (roleEl) roleEl.textContent = String(user.role || 'professor').toUpperCase();
+    if (nameEl) nameEl.textContent = sessionUser.name || sessionUser.username || sessionUser.email || 'Usuário';
+    if (roleEl) roleEl.textContent = String(sessionUser.role || 'professor').toUpperCase();
 
     if (typeof window.initAppAfterLogin === 'function') {
-      window.initAppAfterLogin(user);
+      window.initAppAfterLogin(sessionUser);
+    } else if (typeof window.refreshAllTablesAndViews === 'function') {
+      window.refreshAllTablesAndViews();
     } else if (typeof window.renderDashboardAndLogs === 'function') {
       window.renderDashboardAndLogs();
     }
   }
 
-  window.handleLoginSubmit = function (event) {
+  window.handleLoginSubmit = async function (event) {
     if (event && typeof event.preventDefault === 'function') event.preventDefault();
     clearAuthFeedback();
 
@@ -106,36 +99,88 @@
       return false;
     }
 
-    const users = getStoredUsers();
-    const matched = users.find((u) => {
-      const uEmail = String(u.email || '').trim().toLowerCase();
-      const uName = String(u.username || '').trim().toLowerCase();
-      const uMatch = uEmail === identifier || uName === identifier || (identifier === 'admin' && (u.role === 'admin' || uName === 'admin'));
-      const pMatch = !u.password || String(u.password) === password || (identifier === 'admin' && password === '123');
-      return uMatch && pMatch;
-    });
-
-    if (!matched) {
-      showAuthFeedback('Usuário/e-mail ou senha inválidos.', 'error');
+    const state = window.appState;
+    if (!state) {
+      showAuthFeedback('Erro: banco de dados (service-db.js) não carregado.', 'error');
       return false;
     }
 
-    if (matched.status === 'pendente') {
-      showAuthFeedback('Seu cadastro ainda está aguardando aprovação da Gestão/PROATI.', 'error');
+    // 1. Verifica Super Admin (appState.superAdmin)
+    const sa = state.superAdmin || {};
+    const saUser = String(sa.username || 'admin').trim().toLowerCase();
+    const saEmail = String(sa.email || 'admin@sige-tech.educacao.local').trim().toLowerCase();
+    const saStoredPass = sa.passwordHash || sa.password || 'admin123';
+
+    if (identifier === saUser || identifier === saEmail) {
+      const ok = await passwordMatches(saStoredPass, password);
+      if (ok) {
+        const session = {
+          id: 'super_admin',
+          userId: 'super_admin',
+          name: 'Administrador Geral',
+          username: sa.username || 'admin',
+          email: sa.email || 'admin@sige-tech.educacao.local',
+          role: 'super_admin',
+          isSuperAdmin: true,
+          schoolId: state.activeSchoolId || state.schools?.[0]?.id || null
+        };
+        state.currentSession = session;
+        state.currentUser = session;
+        if (typeof window.saveStateLocalOnly === 'function') window.saveStateLocalOnly();
+
+        if (typeof window.notify === 'function') window.notify('Bem-vindo(a), Administrador!', 'success');
+        applyAuthenticatedUI(session);
+        return false;
+      }
+      showAuthFeedback('Senha do administrador incorreta.', 'error');
       return false;
     }
 
-    window.currentUser = matched;
-    try {
-      localStorage.setItem('sige_tech_session_user', JSON.stringify(matched));
-    } catch (e) {}
+    // 2. Verifica usuários dentro das escolas (appState.schools[].users)
+    const schools = Array.isArray(state.schools) ? state.schools : [];
+    for (const sc of schools) {
+      const users = Array.isArray(sc.users) ? sc.users : [];
+      for (const u of users) {
+        const uEmail = String(u.email || '').trim().toLowerCase();
+        const uUser = String(u.username || '').trim().toLowerCase();
+        if (uEmail === identifier || uUser === identifier) {
+          const storedPass = u.passwordHash || u.password || u.senha || '';
+          const ok = await passwordMatches(storedPass, password);
+          if (!ok) {
+            showAuthFeedback('Usuário/e-mail ou senha inválidos.', 'error');
+            return false;
+          }
+          if (u.status === 'pendente') {
+            showAuthFeedback('Seu cadastro ainda está aguardando aprovação da Gestão/PROATI.', 'error');
+            return false;
+          }
+          const session = {
+            id: u.id,
+            userId: u.id,
+            name: u.name || u.username || u.email,
+            username: u.username || u.email,
+            email: u.email,
+            role: u.role || 'professor',
+            isSuperAdmin: false,
+            schoolId: sc.id
+          };
+          state.activeSchoolId = sc.id;
+          state.currentSession = session;
+          state.currentUser = session;
+          if (typeof window.saveStateLocalOnly === 'function') window.saveStateLocalOnly();
 
-    if (typeof notify === 'function') notify(`Bem-vindo(a), ${matched.name || matched.username}!`, 'success');
-    applyAuthenticatedUI(matched);
+          if (typeof window.notify === 'function') window.notify(`Bem-vindo(a), ${session.name}!`, 'success');
+          applyAuthenticatedUI(session);
+          return false;
+        }
+      }
+    }
+
+    showAuthFeedback('Usuário/e-mail ou senha inválidos.', 'error');
     return false;
   };
 
-  window.handleRegisterSubmit = function (event) {
+  window.handleRegisterSubmit = async function (event) {
     if (event && typeof event.preventDefault === 'function') event.preventDefault();
     clearAuthFeedback();
 
@@ -150,23 +195,32 @@
       return false;
     }
 
-    const newUser = {
+    const state = window.appState;
+    const sc = (state?.schools || []).find(s => String(s.cie || '').trim() === schoolCie) || (typeof window.getSchool === 'function' ? window.getSchool() : null);
+
+    if (!sc) {
+      showAuthFeedback('Escola (CIE) não encontrada no sistema.', 'error');
+      return false;
+    }
+
+    const passwordHash = typeof window.hashPasswordSha256 === 'function'
+      ? await window.hashPasswordSha256(password)
+      : password;
+
+    if (!Array.isArray(sc.users)) sc.users = [];
+    sc.users.push({
       id: 'usr_' + Date.now(),
       name,
       email,
       username: email,
-      schoolCie,
       role,
-      password,
+      passwordHash,
       status: 'pendente',
+      allowedClassIds: [],
       createdAt: new Date().toISOString()
-    };
+    });
 
-    if (window.appState) {
-      if (!Array.isArray(window.appState.users)) window.appState.users = [];
-      window.appState.users.push(newUser);
-      if (typeof saveAppState === 'function') saveAppState();
-    }
+    if (typeof window.saveAppState === 'function') window.saveAppState();
 
     showAuthFeedback('Solicitação enviada! Aguarde a liberação pela Gestão ou PROATI.', 'success');
     const regForm = document.getElementById('registerForm');
@@ -175,10 +229,11 @@
   };
 
   window.logout = function () {
-    window.currentUser = null;
-    try {
-      localStorage.removeItem('sige_tech_session_user');
-    } catch (e) {}
+    if (window.appState) {
+      window.appState.currentSession = null;
+      window.appState.currentUser = null;
+      if (typeof window.saveStateLocalOnly === 'function') window.saveStateLocalOnly();
+    }
     const overlay = document.getElementById('authOverlay');
     const appWrapper = document.getElementById('appWrapper');
     if (appWrapper) appWrapper.classList.add('hidden');
@@ -198,21 +253,16 @@
       return;
     }
     alert(`Solicitação registrada para ${email}. Procure o PROATI ou a Gestão Escolar para redefinir sua senha.`);
-    if (typeof closeModal === 'function') closeModal('forgotPasswordModal');
+    if (typeof window.closeModal === 'function') window.closeModal('forgotPasswordModal');
     else document.getElementById('forgotPasswordModal')?.classList.add('hidden');
   };
 
   window.restoreSessionIfExists = function () {
-    try {
-      const raw = localStorage.getItem('sige_tech_session_user');
-      if (!raw) return false;
-      const user = JSON.parse(raw);
-      if (user && (user.id || user.email || user.username)) {
-        window.currentUser = user;
-        applyAuthenticatedUI(user);
-        return true;
-      }
-    } catch (e) {}
+    const sess = window.appState?.currentSession || window.appState?.currentUser;
+    if (sess && (sess.id || sess.userId || sess.email || sess.username)) {
+      applyAuthenticatedUI(sess);
+      return true;
+    }
     return false;
   };
 
