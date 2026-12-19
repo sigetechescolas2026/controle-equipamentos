@@ -1,7 +1,7 @@
 // ==========================================================================
-// service-cards.js — SIGE-Tech v69 (Carteirinhas Estudantis CR-80 Frente/Verso,
-//                    Fotos Individual e em Lote por RA, Impressão Unitária e
-//                    5 Pares por Folha A4)
+// service-cards.js — SIGE-Tech v70 (Carteirinhas CR-80 Frente/Verso Fiel ao
+//                    Modelo Oficial + Upload de Foto Blindado para Janelas
+//                    Flutuantes + Lote por RA + Impressão Unitária / A4)
 // ==========================================================================
 
 (function () {
@@ -20,6 +20,16 @@
 
   function getAllEls(id) {
     return Array.from(document.querySelectorAll('#' + id));
+  }
+
+  function safeEscape(str) {
+    if (typeof escapeHtml === 'function') return escapeHtml(str);
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function cleanRaOnly(raRaw) {
@@ -73,16 +83,6 @@
     return Array.isArray(school.classes) ? school.classes : [];
   }
 
-  function safeEscape(str) {
-    if (typeof escapeHtml === 'function') return escapeHtml(str);
-    return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
   function buildCardPairHtml(student, cls, school, isPrint, indexNumber) {
     const schoolName = safeEscape((school?.name || 'UNIDADE ESCOLAR ESTADUAL').toUpperCase());
     const schoolCie = safeEscape(school?.cie || '-');
@@ -91,7 +91,7 @@
 
     const stName = safeEscape((student.name || 'ESTUDANTE').toUpperCase());
     const stRa = safeEscape(cleanRaOnly(student.ra) || '-');
-    const stNumber = safeEscape(student.number || student.chamada || (indexNumber != null ? String(indexNumber) : '-'));
+    const stNumber = safeEscape(student.number || student.chamada || student.callNum || (indexNumber != null ? String(indexNumber) : '-'));
     const stEmailGoogle = safeEscape(student.emailGoogle || student.email || '-');
     const stEmailMicrosoft = safeEscape(student.emailMicrosoft || student.emailMs || '-');
     const clsName = safeEscape(cls?.name || 'Turma');
@@ -100,82 +100,76 @@
 
     const photoImg = student.photo
       ? `<img src="${student.photo}" alt="Foto 3x4" style="width:100%;height:100%;object-fit:cover;display:block;" />`
-      : `<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#e2e8f0;color:#475569;font-size:${isPrint ? '6pt' : '8.5px'};text-align:center;font-weight:800;line-height:1.15;"><span>FOTO</span><span>3×4</span></div>`;
+      : `<div style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#1e293b;color:#cbd5e1;font-size:${isPrint ? '5.6pt' : '8px'};text-align:center;font-weight:700;gap:2px;"><span style="font-size:${isPrint ? '9pt' : '14px'};">📷</span><span>Sem Foto</span></div>`;
 
     const alterPhotoBtn = isPrint
       ? ''
-      : `<button type="button" onclick="triggerStudentCardPhotoUpload('${safeEscape(cls.id)}', '${safeEscape(student.id)}')" title="Alterar foto 3x4" style="position:absolute;bottom:0;left:0;right:0;border:none;background:rgba(6,34,59,0.82);color:#facc15;font-size:8px;font-weight:800;padding:2px 0;cursor:pointer;letter-spacing:0.2px;">Alterar</button>`;
+      : `<button type="button" class="sige-card-photo-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(student.id)}" title="Alterar foto 3x4" style="position:absolute;bottom:0;left:0;right:0;border:none;background:rgba(4,26,46,0.9);color:#facc15;font-size:8px;font-weight:800;padding:3px 0;cursor:pointer;z-index:30;">📷 Alterar</button>`;
+
+    const actionBtnsHeader = isPrint
+      ? ''
+      : `<div style="display:flex;gap:4px;align-items:center;flex-shrink:0;z-index:30;">
+          <button type="button" class="sige-card-photo-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(student.id)}" style="background:#334155;color:#ffffff;border:1px solid #64748b;border-radius:4px;font-size:9px;font-weight:700;padding:3px 6px;cursor:pointer;">📷 Foto</button>
+          <button type="button" class="sige-card-print-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(student.id)}" style="background:#16a34a;color:#ffffff;border:none;border-radius:4px;font-size:9px;font-weight:700;padding:3px 6px;cursor:pointer;">🖨️ Unitário</button>
+        </div>`;
 
     const brasaoHtml = brasaoUrl
-      ? `<img src="${brasaoUrl}" alt="Brasão" style="width:${isPrint ? '7mm' : '26px'};height:${isPrint ? '7.5mm' : '28px'};object-fit:contain;flex-shrink:0;" />`
-      : `<div style="width:${isPrint ? '6.5mm' : '24px'};height:${isPrint ? '6.5mm' : '24px'};border-radius:5px;background:#facc15;color:#06223b;font-weight:900;font-size:${isPrint ? '6.5pt' : '10px'};display:flex;align-items:center;justify-content:center;flex-shrink:0;">SP</div>`;
+      ? `<img src="${brasaoUrl}" alt="Brasão" style="width:${isPrint ? '7.5mm' : '28px'};height:${isPrint ? '8mm' : '30px'};object-fit:contain;flex-shrink:0;" />`
+      : `<div style="width:${isPrint ? '7mm' : '26px'};height:${isPrint ? '7mm' : '26px'};border-radius:50%;background:#dc2626;border:1.5px solid #facc15;color:#facc15;font-weight:900;font-size:${isPrint ? '6pt' : '9px'};display:flex;align-items:center;justify-content:center;flex-shrink:0;">SP</div>`;
 
     const cardStyle = isPrint
-      ? 'width:85.6mm;height:54mm;border:0.25mm solid #94a3b8;border-radius:2.8mm;overflow:hidden;background:linear-gradient(135deg,#041a2e 0%,#0b3558 55%,#06223b 100%);color:#ffffff;display:flex;flex-direction:column;box-sizing:border-box;page-break-inside:avoid;'
-      : 'width:324px;height:204px;border:1px solid #0b3558;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,#041a2e 0%,#0b3558 55%,#06223b 100%);color:#ffffff;display:flex;flex-direction:column;box-shadow:0 4px 12px rgba(4,26,46,0.25);box-sizing:border-box;';
+      ? 'width:85.6mm;height:54mm;border:0.25mm solid #94a3b8;border-radius:2.8mm;overflow:hidden;background:linear-gradient(135deg,#041a2e 0%,#0b3b66 60%,#05223d 100%);color:#ffffff;display:flex;flex-direction:column;box-sizing:border-box;page-break-inside:avoid;'
+      : 'width:336px;height:212px;border:1px solid #0b3b66;border-radius:10px;overflow:hidden;background:linear-gradient(135deg,#041a2e 0%,#0b3b66 60%,#05223d 100%);color:#ffffff;display:flex;flex-direction:column;box-shadow:0 6px 16px rgba(4,26,46,0.28);box-sizing:border-box;';
 
     const footerHtml = `
-      <div style="background:rgba(2,12,24,0.85);padding:${isPrint ? '1.1mm 2.8mm' : '4px 10px'};font-size:${isPrint ? '4.8pt' : '6.8px'};color:#e2e8f0;display:flex;justify-content:space-between;align-items:center;border-top:${isPrint ? '0.35mm' : '1.5px'} solid #facc15;letter-spacing:0.2px;font-weight:700;">
-        <span>SECRETARIA DA EDUCAÇÃO | SÃO PAULO</span>
+      <div style="background:#020d1a;padding:${isPrint ? '1.2mm 2.8mm' : '4px 10px'};font-size:${isPrint ? '4.5pt' : '6.4px'};color:#e2e8f0;display:flex;justify-content:space-between;align-items:center;border-top:${isPrint ? '0.4mm' : '1.5px'} solid #facc15;letter-spacing:0.2px;font-weight:700;">
+        <span>SECRETARIA DA EDUCAÇÃO <strong style="color:#ef4444;">▶</strong> SÃO PAULO</span>
         <span style="color:#facc15;">SALA DO FUTURO</span>
-        <span>SIGE-TECH</span>
+        <span>| &nbsp;SIGE-TECH</span>
       </div>
     `;
 
     const frontHtml = `
       <div style="${cardStyle}">
         <!-- Cabeçalho Frente -->
-        <div style="padding:${isPrint ? '1.6mm 2.6mm' : '6px 10px'};display:flex;align-items:center;gap:${isPrint ? '2mm' : '8px'};border-bottom:${isPrint ? '0.6mm' : '2.5px'} solid #facc15;background:rgba(2,12,24,0.45);">
+        <div style="padding:${isPrint ? '1.6mm 2.6mm' : '6px 10px'};display:flex;align-items:center;gap:${isPrint ? '2mm' : '8px'};border-bottom:${isPrint ? '0.6mm' : '2px'} solid #facc15;background:rgba(2,12,24,0.6);">
           ${brasaoHtml}
           <div style="min-width:0;flex:1;line-height:1.15;">
-            <div style="font-size:${isPrint ? '5.4pt' : '7.5px'};color:#facc15;font-weight:800;letter-spacing:0.35px;">CARTEIRA DE IDENTIFICAÇÃO ESTUDANTIL • ${year}</div>
-            <div style="font-size:${isPrint ? '6.8pt' : '9.5px'};font-weight:900;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${schoolName}</div>
-            <div style="font-size:${isPrint ? '5.2pt' : '7.2px'};color:#cbd5e1;">CIE: ${schoolCie}</div>
+            <div style="font-size:${isPrint ? '6.6pt' : '9px'};font-weight:900;color:#facc15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${schoolName}</div>
+            <div style="font-size:${isPrint ? '4.8pt' : '6.8px'};color:#e2e8f0;font-weight:700;">IDENTIFICAÇÃO ESTUDANTIL • CIE: ${schoolCie} • ${year}</div>
           </div>
+          ${actionBtnsHeader}
         </div>
 
         <!-- Corpo Frente -->
         <div style="flex:1;display:flex;gap:${isPrint ? '2mm' : '8px'};padding:${isPrint ? '2mm 2.6mm' : '8px 10px'};align-items:center;min-height:0;">
           <!-- Foto 3x4 à esquerda -->
-          <div style="position:relative;width:${isPrint ? '17mm' : '62px'};height:${isPrint ? '22.5mm' : '82px'};border:${isPrint ? '0.4mm' : '1.5px'} solid #facc15;border-radius:${isPrint ? '1.2mm' : '5px'};overflow:hidden;flex-shrink:0;background:#e2e8f0;">
+          <div style="position:relative;width:${isPrint ? '17.5mm' : '64px'};height:${isPrint ? '23mm' : '84px'};border:${isPrint ? '0.4mm' : '1.5px'} solid #38bdf8;border-radius:${isPrint ? '1.2mm' : '5px'};overflow:hidden;flex-shrink:0;background:#1e293b;">
             ${photoImg}
             ${alterPhotoBtn}
           </div>
 
           <!-- Dados do Estudante -->
           <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:${isPrint ? '0.8mm' : '3px'};line-height:1.18;">
-            <div>
-              <div style="font-size:${isPrint ? '4.8pt' : '6.8px'};color:#facc15;font-weight:700;text-transform:uppercase;">Estudante</div>
-              <div style="font-size:${isPrint ? '6.8pt' : '9.5px'};font-weight:900;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${stName}</div>
+            <div style="font-size:${isPrint ? '6.8pt' : '9.5px'};font-weight:900;color:#ffffff;line-height:1.12;margin-bottom:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+              ${stName}
             </div>
-            <div style="display:flex;gap:${isPrint ? '2mm' : '8px'};flex-wrap:nowrap;">
-              <div>
-                <div style="font-size:${isPrint ? '4.5pt' : '6.5px'};color:#94a3b8;font-weight:700;">TURMA</div>
-                <div style="font-size:${isPrint ? '6pt' : '8.5px'};font-weight:800;color:#ffffff;">${clsName}</div>
-              </div>
-              <div>
-                <div style="font-size:${isPrint ? '4.5pt' : '6.5px'};color:#94a3b8;font-weight:700;">PERÍODO</div>
-                <div style="font-size:${isPrint ? '6pt' : '8.5px'};font-weight:700;color:#e2e8f0;">${clsPeriod}</div>
-              </div>
-              <div>
-                <div style="font-size:${isPrint ? '4.5pt' : '6.5px'};color:#94a3b8;font-weight:700;">Nº</div>
-                <div style="font-size:${isPrint ? '6pt' : '8.5px'};font-weight:800;color:#facc15;">${stNumber}</div>
-              </div>
+            <div style="font-size:${isPrint ? '5.4pt' : '7.6px'};color:#e2e8f0;font-weight:700;">
+              <strong style="color:#facc15;">Turma:</strong> ${clsName} • ${clsPeriod} • <strong style="color:#facc15;">Nº:</strong> ${stNumber}
             </div>
-            <div>
-              <div style="font-size:${isPrint ? '4.5pt' : '6.5px'};color:#94a3b8;font-weight:700;">RA / SP</div>
-              <div style="font-size:${isPrint ? '6.5pt' : '9px'};font-weight:900;font-family:monospace;color:#facc15;">${stRa}</div>
+            <div style="font-size:${isPrint ? '5.8pt' : '8px'};font-weight:800;color:#ffffff;">
+              <strong style="color:#facc15;">RA:</strong> <span style="font-family:monospace;">${stRa} / SP</span>
             </div>
-            <div style="font-size:${isPrint ? '4.6pt' : '6.4px'};color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-              <strong style="color:#facc15;">G:</strong> ${stEmailGoogle}
+            <div style="font-size:${isPrint ? '4.5pt' : '6.4px'};color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <strong style="color:#facc15;">Google:</strong> ${stEmailGoogle}
             </div>
-            <div style="font-size:${isPrint ? '4.6pt' : '6.4px'};color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-              <strong style="color:#38bdf8;">M:</strong> ${stEmailMicrosoft}
+            <div style="font-size:${isPrint ? '4.5pt' : '6.4px'};color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              <strong style="color:#facc15;">Microsoft:</strong> ${stEmailMicrosoft}
             </div>
           </div>
 
           <!-- QR Code à direita -->
-          <div style="width:${isPrint ? '17.5mm' : '64px'};height:${isPrint ? '17.5mm' : '64px'};padding:${isPrint ? '0.8mm' : '3px'};border-radius:${isPrint ? '1.2mm' : '5px'};background:#ffffff;flex-shrink:0;display:flex;align-items:center;justify-content:center;">
+          <div style="width:${isPrint ? '18.5mm' : '68px'};height:${isPrint ? '18.5mm' : '68px'};padding:${isPrint ? '0.8mm' : '3px'};border-radius:${isPrint ? '1.2mm' : '5px'};background:#ffffff;flex-shrink:0;display:flex;align-items:center;justify-content:center;">
             <img src="${qrSrc}" alt="QR ${stRa}" style="width:100%;height:100%;display:block;object-fit:contain;" />
           </div>
         </div>
@@ -184,27 +178,28 @@
       </div>
     `;
 
+    // VERSO EXATAMENTE COM A ESCRITA DO SEU MODELO
     const backHtml = `
       <div style="${cardStyle}">
         <!-- Cabeçalho Verso -->
-        <div style="background:rgba(2,12,24,0.65);color:#facc15;padding:${isPrint ? '1.8mm 2.8mm' : '6px 10px'};font-size:${isPrint ? '6.2pt' : '8.5px'};font-weight:900;display:flex;justify-content:space-between;align-items:center;border-bottom:${isPrint ? '0.6mm' : '2.5px'} solid #facc15;letter-spacing:0.35px;">
+        <div style="background:rgba(2,12,24,0.7);color:#ffffff;padding:${isPrint ? '2mm 3mm' : '7px 12px'};font-size:${isPrint ? '6.6pt' : '9.5px'};font-weight:900;display:flex;justify-content:space-between;align-items:center;border-bottom:${isPrint ? '0.6mm' : '2px'} solid #facc15;letter-spacing:0.3px;">
           <span>REGRAS DE USO DO EQUIPAMENTO</span>
-          <span style="background:#facc15;color:#06223b;padding:${isPrint ? '0.3mm 1.5mm' : '1px 6px'};border-radius:3px;font-size:${isPrint ? '5.6pt' : '7.5px'};">${year}</span>
+          <span style="color:#facc15;font-size:${isPrint ? '6.6pt' : '9.5px'};">${year}</span>
         </div>
 
-        <!-- Corpo Verso -->
-        <div style="flex:1;padding:${isPrint ? '2.2mm 3mm' : '8px 12px'};display:flex;flex-direction:column;justify-content:center;gap:${isPrint ? '1.6mm' : '6px'};font-size:${isPrint ? '5.5pt' : '7.8px'};line-height:1.25;color:#e2e8f0;">
+        <!-- Corpo Verso (texto idêntico ao modelo enviado) -->
+        <div style="flex:1;padding:${isPrint ? '2.4mm 3.2mm' : '10px 14px'};display:flex;flex-direction:column;justify-content:center;gap:${isPrint ? '1.8mm' : '7px'};font-size:${isPrint ? '5.4pt' : '7.9px'};line-height:1.28;color:#f1f5f9;">
           <div>
-            <strong style="color:#facc15;">1. Uso pedagógico:</strong> O equipamento destina-se exclusivamente às atividades escolares e educacionais orientadas pelo professor.
+            <strong style="color:#facc15;">• Uso pedagógico:</strong> utilizar o equipamento exclusivamente para atividades escolares orientadas pelo professor.
           </div>
           <div>
-            <strong style="color:#facc15;">2. Cuidado e conservação:</strong> Mantenha o dispositivo limpo, longe de líquidos, quedas e não altere configurações ou etiquetas patrimoniais.
+            <strong style="color:#facc15;">• Cuidado e conservação:</strong> não remover etiquetas patrimoniais, não apoiar objetos pesados e manter as mãos limpas.
           </div>
           <div>
-            <strong style="color:#facc15;">3. Devolução obrigatória:</strong> Ao término da aula ou atividade, o equipamento deve ser devolvido nas mesmas condições ao professor ou responsável.
+            <strong style="color:#facc15;">• Devolução obrigatória:</strong> devolver o aparelho ao final da aula no estado em que recebeu.
           </div>
           <div>
-            <strong style="color:#facc15;">4. Avaria ou extravio:</strong> Qualquer defeito, dano ou perda deve ser comunicado imediatamente à Equipe Gestora / PROATI.
+            <strong style="color:#facc15;">• Avaria ou extravio:</strong> comunicar imediatamente o professor, a Gestão ou o PROATI.
           </div>
         </div>
 
@@ -234,6 +229,9 @@
         ctx.drawImage(img, 0, 0, w, h);
         callback(canvas.toDataURL('image/jpeg', 0.82));
       };
+      img.onerror = function () {
+        alert('Não foi possível carregar esta imagem. Tente um arquivo JPG ou PNG.');
+      };
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
@@ -246,7 +244,7 @@
       input.type = 'file';
       input.id = 'sigeGlobalStudentPhotoInput';
       input.accept = 'image/*';
-      input.style.display = 'none';
+      input.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
       document.body.appendChild(input);
     }
     if (!input.dataset.cardsPhotoBound) {
@@ -280,7 +278,7 @@
       input.id = 'sigeBatchStudentPhotoInput';
       input.accept = 'image/*';
       input.multiple = true;
-      input.style.display = 'none';
+      input.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;';
       document.body.appendChild(input);
     }
     if (!input.dataset.cardsBatchBound) {
@@ -387,52 +385,14 @@
         <style>
           @page { size: A4 portrait; margin: 8mm; }
           * { box-sizing: border-box; }
-          body {
-            margin: 0;
-            padding: 0;
-            font-family: Arial, Helvetica, sans-serif;
-            background: #e2e8f0;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-          .toolbar {
-            position: sticky;
-            top: 0;
-            z-index: 99;
-            background: #06223b;
-            color: #facc15;
-            padding: 12px 18px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-          }
-          .a4-page {
-            width: 210mm;
-            margin: 10px auto;
-            padding: 8mm;
-            background: #ffffff;
-            display: grid;
-            grid-template-columns: 85.6mm 85.6mm;
-            gap: 6mm;
-            justify-content: center;
-            align-content: start;
-            page-break-after: always;
-          }
-          .a4-page:last-child {
-            page-break-after: auto;
-          }
+          body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; background: #e2e8f0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          .toolbar { position: sticky; top: 0; z-index: 99; background: #06223b; color: #facc15; padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; }
+          .a4-page { width: 210mm; margin: 10px auto; padding: 8mm; background: #ffffff; display: grid; grid-template-columns: 85.6mm 85.6mm; gap: 6mm; justify-content: center; align-content: start; page-break-after: always; }
+          .a4-page:last-child { page-break-after: auto; }
           @media print {
             body { background: #ffffff; }
             .toolbar { display: none !important; }
-            .a4-page {
-              margin: 0;
-              padding: 0;
-              width: auto;
-              page-break-after: always;
-            }
-            .a4-page:last-child {
-              page-break-after: auto;
-            }
+            .a4-page { margin: 0; padding: 0; width: auto; }
           }
         </style>
       </head>
@@ -440,7 +400,7 @@
         <div class="toolbar">
           <div>
             <strong>🪪 ${safeEscape(title)} (${students.length} aluno(s))</strong>
-            <div style="font-size:12px;color:#e2e8f0;">Escala: 100% • Margem: Padrão ou Mínima • Ative "Gráficos de segundo plano" ao salvar em PDF.</div>
+            <div style="font-size:12px;color:#e2e8f0;">Escala: 100% • Ative "Gráficos de segundo plano" ao salvar em PDF.</div>
           </div>
           <button onclick="window.print()" style="padding:8px 16px;background:#facc15;color:#06223b;border:none;border-radius:6px;font-weight:900;cursor:pointer;">🖨️ Imprimir / Salvar PDF</button>
         </div>
@@ -456,28 +416,22 @@
     if (!s) return;
     const cls = (s.classes || []).find(c => String(c.id) === String(classId));
     const stu = (cls?.students || []).find(st => String(st.id) === String(studentId));
-    if (!cls || !stu) {
-      alert('Estudante não encontrado.');
-      return;
-    }
+    if (!cls || !stu) return;
     openPrintWindow(`Carteirinha CR-80 — ${stu.name}`, [stu], cls, s);
   };
 
   window.printStudentCards = function () {
     const s = typeof getSchool === 'function' ? getSchool() : null;
     if (!s) return;
-
     const classes = getAvailableClasses(s);
     const activeSel = getActiveEl('cardsClassSelect');
     const classId = activeSel?.value || window._cardsSelectedClassId || classes[0]?.id || '';
     const cls = classes.find(c => String(c.id) === String(classId));
     const students = cls?.students || [];
-
     if (!cls || !students.length) {
       alert('Selecione uma turma com alunos matriculados para imprimir as carteirinhas.');
       return;
     }
-
     openPrintWindow(`Carteirinhas CR-80 — ${cls.name}`, students, cls, s);
   };
 
@@ -517,8 +471,9 @@
     });
 
     if (!classes.length) {
-      const emptyMsg = '<div class="card-box"><p class="muted-hint">Nenhuma turma cadastrada ainda. Cadastre turmas e alunos no módulo <strong>Turmas &amp; Alunos</strong> para emitir carteirinhas.</p></div>';
-      containers.forEach(c => { c.innerHTML = emptyMsg; });
+      containers.forEach(c => {
+        c.innerHTML = '<div class="card-box"><p class="muted-hint">Nenhuma turma cadastrada ainda.</p></div>';
+      });
       return;
     }
 
@@ -526,44 +481,89 @@
     const students = cls?.students || [];
 
     if (!cls || !students.length) {
-      const noStuMsg = '<div class="card-box"><p class="muted-hint">Nenhum aluno matriculado nesta turma. Adicione ou importe alunos em <strong>Turmas &amp; Alunos</strong>.</p></div>';
-      containers.forEach(c => { c.innerHTML = noStuMsg; });
+      containers.forEach(c => {
+        c.innerHTML = '<div class="card-box"><p class="muted-hint">Nenhum aluno matriculado nesta turma.</p></div>';
+      });
       return;
     }
 
     const batchBarHtml = `
-      <div class="card-box" style="margin-bottom:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:#f8fafc;">
-        <div style="font-size:13px;color:#334155;">
+      <div class="card-box" style="margin-bottom:14px;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;background:#f8fafc;">
+        <div style="font-size:12.5px;color:#334155;">
           <strong>${safeEscape(cls.name)}</strong> • ${students.length} estudante(s)
-          <div style="font-size:11px;color:#64748b;">Dica: nomeie as imagens com o número do RA (ex.: <code>1148168771.jpg</code> ou <code>000114816877-1.png</code>).</div>
+          <div style="font-size:11px;color:#64748b;">Para lote, nomeie as fotos com o RA (ex.: <code>1148168771.jpg</code>).</div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="triggerBatchCardPhotoUpload('${safeEscape(cls.id)}')">📂 Importar Fotos em Lote (por RA)</button>
+        <button type="button" class="btn btn-secondary btn-sm sige-card-batch-btn" data-class-id="${safeEscape(cls.id)}">📂 Importar Fotos em Lote (por RA)</button>
       </div>
     `;
 
     const cardsHtml = students.map((st, idx) => {
       const pair = buildCardPairHtml(st, cls, s, false, idx + 1);
       return `
-        <div class="card-box" style="margin-bottom:14px;padding:14px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-            <div>
-              <strong>${safeEscape(st.name)}</strong>
-              <span class="muted-hint" style="margin-left:8px;">RA: <code>${safeEscape(cleanRaOnly(st.ra))}</code></span>
+        <div style="margin-bottom:18px;display:flex;flex-direction:column;align-items:center;">
+          <div style="display:flex;gap:18px;flex-wrap:wrap;justify-content:center;align-items:flex-start;">
+            <div style="text-align:center;">
+              <div style="font-size:11px;font-weight:900;color:#0f172a;letter-spacing:0.5px;">FRENTE</div>
+              <div style="font-size:10px;color:#64748b;margin-bottom:6px;">Frente da Carteirinha</div>
+              ${pair.frontHtml}
             </div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-secondary btn-sm" onclick="triggerStudentCardPhotoUpload('${safeEscape(cls.id)}', '${safeEscape(st.id)}')">📷 Foto</button>
-              <button type="button" class="btn btn-sm" style="background:#16a34a;color:#ffffff;border:none;font-weight:700;" onclick="printSingleStudentCard('${safeEscape(cls.id)}', '${safeEscape(st.id)}')">🖨️ Unitário</button>
+            <div style="text-align:center;">
+              <div style="font-size:11px;font-weight:900;color:#0f172a;letter-spacing:0.5px;">VERSO</div>
+              <div style="font-size:10px;color:#64748b;margin-bottom:6px;">Verso da Carteirinha</div>
+              ${pair.backHtml}
             </div>
           </div>
-          <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
-            ${pair.frontHtml}
-            ${pair.backHtml}
-          </div>
-          ${st.photo ? `<div style="margin-top:8px;"><button type="button" class="btn btn-outline btn-sm" onclick="removeStudentCardPhoto('${safeEscape(cls.id)}', '${safeEscape(st.id)}')">🗑️ Remover Foto</button></div>` : ''}
+          ${st.photo ? `<div style="margin-top:6px;"><button type="button" class="btn btn-outline btn-sm sige-card-remove-photo-btn" data-class-id="${safeEscape(cls.id)}" data-student-id="${safeEscape(st.id)}" style="color:#dc2626;border-color:#fca5a5;">🗑️ Remover Foto</button></div>` : ''}
         </div>
       `;
     }).join('');
 
     containers.forEach(c => { c.innerHTML = batchBarHtml + cardsHtml; });
   };
+
+  // Delegação global em fase de captura (garante clique dentro de Janelas Flutuantes)
+  document.addEventListener('click', function (e) {
+    const target = e.target;
+    if (!target || !target.closest) return;
+
+    const photoBtn = target.closest('.sige-card-photo-btn');
+    if (photoBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.triggerStudentCardPhotoUpload(
+        photoBtn.getAttribute('data-class-id'),
+        photoBtn.getAttribute('data-student-id')
+      );
+      return;
+    }
+
+    const printBtn = target.closest('.sige-card-print-btn');
+    if (printBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.printSingleStudentCard(
+        printBtn.getAttribute('data-class-id'),
+        printBtn.getAttribute('data-student-id')
+      );
+      return;
+    }
+
+    const batchBtn = target.closest('.sige-card-batch-btn');
+    if (batchBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.triggerBatchCardPhotoUpload(batchBtn.getAttribute('data-class-id'));
+      return;
+    }
+
+    const removeBtn = target.closest('.sige-card-remove-photo-btn');
+    if (removeBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.removeStudentCardPhoto(
+        removeBtn.getAttribute('data-class-id'),
+        removeBtn.getAttribute('data-student-id')
+      );
+    }
+  }, true);
 })();
