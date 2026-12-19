@@ -64,7 +64,7 @@ window.saveSchoolIdentity = function () {
   if (typeof window.saveAppState === 'function') window.saveAppState();
   if (typeof window.populateSchoolSwitcher === 'function') window.populateSchoolSwitcher();
   if (typeof window.renderAdminSchoolsTable === 'function') window.renderAdminSchoolsTable();
-  window.renderSchoolCrestManagerUI();
+  if (typeof window.renderSchoolCrestManagerUI === "function") window.renderSchoolCrestManagerUI();
   if (typeof window.renderCardsView === 'function') window.renderCardsView();
   if (typeof window.notify === 'function') window.notify('Dados institucionais e brasão atualizados!', 'success');
 };
@@ -111,6 +111,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.populateLoginSchoolSelector();
   }
 
-  window.renderSchoolCrestManagerUI();
-  window.renderCardLogoManagerUI();
+  if (typeof window.renderSchoolCrestManagerUI === "function") window.renderSchoolCrestManagerUI();
+  if (typeof window.renderCardLogoManagerUI === "function") window.renderCardLogoManagerUI();
 });
