@@ -107,15 +107,15 @@
       <!-- Sidebar -->
       <aside class="sidebar">
         <nav class="sidebar-nav">
-          <button type="button" class="nav-item active" data-view="dashboard" onclick="navigateToView('dashboard')">🏠 Painel Geral</button>
-          <button type="button" class="nav-item" data-view="inventory" onclick="navigateToView('inventory')">💻 Inventário</button>
-          <button type="button" class="nav-item" data-view="classes" onclick="navigateToView('classes')">🎓 Turmas &amp; Alunos</button>
-          <button type="button" class="nav-item" data-view="loans" onclick="navigateToView('loans')">🏫 Controle em Sala</button>
-          <button type="button" class="nav-item" data-view="custody" onclick="navigateToView('custody')">📋 Termos de Posse</button>
-          <button type="button" class="nav-item" data-view="labels" onclick="navigateToView('labels')">🏷️ Etiquetas QR</button>
-          <button type="button" class="nav-item" data-view="cards" onclick="navigateToView('cards')">🪪 Carteirinhas CR80</button>
+          <button type="button" class="nav-item active" data-view="dashboard" onclick="navigateTo('dashboard')">🏠 Painel Geral</button>
+          <button type="button" class="nav-item" data-view="inventory" onclick="navigateTo('inventory')">💻 Inventário</button>
+          <button type="button" class="nav-item" data-view="classes" onclick="navigateTo('classes')">🎓 Turmas &amp; Alunos</button>
+          <button type="button" class="nav-item" data-view="loans" onclick="navigateTo('loans')">🏫 Controle em Sala</button>
+          <button type="button" class="nav-item" data-view="custody" onclick="navigateTo('custody')">📋 Termos de Posse</button>
+          <button type="button" class="nav-item" data-view="labels" onclick="navigateTo('labels')">🏷️ Etiquetas QR</button>
+          <button type="button" class="nav-item" data-view="cards" onclick="navigateTo('cards')">🪪 Carteirinhas CR80</button>
           <hr class="nav-divider" />
-          <button type="button" class="nav-item" data-view="reports" onclick="navigateToView('reports')">📑 Relatórios &amp; Logs</button>
+          <button type="button" class="nav-item" data-view="reports" onclick="navigateTo('reports')">📑 Relatórios &amp; Logs</button>
         </nav>
       </aside>
 
@@ -158,22 +158,22 @@
           </div>
 
           <div class="quick-modules-grid">
-            <div class="quick-module-card" onclick="navigateToView('inventory')">
+            <div class="quick-module-card" onclick="navigateTo('inventory')">
               <span class="qm-icon">💻</span>
               <strong>Inventário</strong>
               <small>Cadastro, status e importação CSV/XLSX</small>
             </div>
-            <div class="quick-module-card" onclick="navigateToView('loans')">
+            <div class="quick-module-card" onclick="navigateTo('loans')">
               <span class="qm-icon">🏫</span>
               <strong>Controle em Sala</strong>
               <small>Retirada, devolução rápida e ocorrências</small>
             </div>
-            <div class="quick-module-card" onclick="navigateToView('custody')">
+            <div class="quick-module-card" onclick="navigateTo('custody')">
               <span class="qm-icon">📋</span>
               <strong>Termos de Posse</strong>
               <small>Emissão de termo para servidores</small>
             </div>
-            <div class="quick-module-card" onclick="navigateToView('cards')">
+            <div class="quick-module-card" onclick="navigateTo('cards')">
               <span class="qm-icon">🪪</span>
               <strong>Carteirinhas CR80</strong>
               <small>Fotos 3x4, QR Code e impressão</small>
@@ -697,7 +697,7 @@
   <script src="floating-windows.js"></script>
   <script src="app.js"></script>
 
-  <!-- Navegação mínima de fallback caso app.js não defina navigateToView -->
+  <!-- Navegação unificada (suporta tanto navigateTo quanto navigateToView) -->
   <script>
     window.navigateToView = window.navigateToView || function (viewName) {
       document.querySelectorAll('.app-view').forEach(sec => {
@@ -714,6 +714,12 @@
       if (viewName === 'labels' && typeof window.renderLabelsView === 'function') window.renderLabelsView();
       if (viewName === 'cards' && typeof window.renderCardsView === 'function') window.renderCardsView();
       if (viewName === 'reports' && typeof window.renderDashboardAndLogs === 'function') window.renderDashboardAndLogs();
+    };
+
+    window.navigateTo = function (viewName) {
+      if (typeof window.navigateToView === 'function') {
+        window.navigateToView(viewName);
+      }
     };
   </script>
 </body>
