@@ -721,6 +721,13 @@
         window.navigateToView(viewName);
       }
     };
+    <script>
+  window.navigateTo = function (viewName) {
+    if (typeof window.navigateToView === 'function') {
+      window.navigateToView(viewName);
+    }
+  };
+</script>
   </script>
 </body>
 </html>
