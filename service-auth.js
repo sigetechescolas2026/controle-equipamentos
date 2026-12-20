@@ -1,6 +1,7 @@
 // ==========================================================================
-// service-auth.js — SIGE-Tech v70 (Autenticação, Sessão e Perfis)
+// service-auth.js — SIGE-Tech v71 (Autenticação, Sessão e Perfis)
 // Integrado exatamente com service-db.js (superAdmin, schools[].users, SHA-256)
+// Corrigido: IDs de login/cadastro (loginUsernameInput, reg*Input) e alias handleLogout
 // ==========================================================================
 
 (function () {
@@ -88,8 +89,8 @@
     if (event && typeof event.preventDefault === 'function') event.preventDefault();
     clearAuthFeedback();
 
-    const userInput = getEl(['loginUsername', 'loginEmailInput', 'loginEmail', 'loginUser']);
-    const passInput = getEl(['loginPassword', 'loginPasswordInput', 'loginPass']);
+    const userInput = getEl(['loginUsernameInput', 'loginUsername', 'loginEmailInput', 'loginEmail', 'loginUser']);
+    const passInput = getEl(['loginPasswordInput', 'loginPassword', 'loginPass']);
 
     const identifier = (userInput?.value || '').trim().toLowerCase();
     const password = (passInput?.value || '').trim();
@@ -184,11 +185,11 @@
     if (event && typeof event.preventDefault === 'function') event.preventDefault();
     clearAuthFeedback();
 
-    const name = (getEl(['regName'])?.value || '').trim();
-    const email = (getEl(['regEmail'])?.value || '').trim().toLowerCase();
-    const schoolCie = (getEl(['regSchoolCie'])?.value || '').trim();
-    const role = getEl(['regRole'])?.value || 'professor';
-    const password = (getEl(['regPassword'])?.value || '').trim();
+    const name = (getEl(['regNameInput', 'regName'])?.value || '').trim();
+    const email = (getEl(['regEmailInput', 'regEmail'])?.value || '').trim().toLowerCase();
+    const schoolCie = (getEl(['regSchoolCieInput', 'regSchoolCie'])?.value || '').trim();
+    const role = getEl(['regRoleSelect', 'regRole'])?.value || 'professor';
+    const password = (getEl(['regPasswordInput', 'regPassword'])?.value || '').trim();
 
     if (!name || !email || !password) {
       showAuthFeedback('Preencha nome, e-mail e senha para solicitar acesso.', 'error');
@@ -240,6 +241,9 @@
     if (overlay) overlay.classList.remove('hidden');
     clearAuthFeedback();
   };
+
+  // Alias para compatibilidade com o botão Sair do index.html
+  window.handleLogout = window.logout;
 
   window.openForgotPasswordModal = function () {
     const modal = document.getElementById('forgotPasswordModal');
