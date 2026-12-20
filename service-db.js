@@ -1,5 +1,6 @@
 // ==========================================================================
-// service-db.js — SIGE-Tech v71 (Estado Global, Helpers Unificados & Supabase)
+// service-db.js — SIGE-Tech v72 (Estado Global, Helpers Unificados & Supabase)
+// Preservado 100% do original + senha inicial Admin@2026 + createSchoolRecord
 // ==========================================================================
 
 window.STORAGE_KEY_SIGE = 'sigetech_state_v71';
@@ -52,14 +53,14 @@ window.getEquipStatusLabel = function (internalStatus) {
 
 function getDefaultAppState() {
   return {
-    version: 'v71',
+    version: 'v72',
     activeSchoolId: null,
     currentSession: null,
     currentUser: null,
     superAdmin: {
       username: 'admin',
       email: 'admin@sige-tech.educacao.local',
-      passwordHash: 'admin123',
+      passwordHash: 'Admin@2026',
       mustChangePassword: true,
       recoveryKey: 'SIGE-2026-MASTER-9901'
     },
@@ -86,7 +87,7 @@ function loadInitialAppState() {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           return Object.assign(base, parsed, {
-            version: 'v71',
+            version: 'v72',
             superAdmin: Object.assign(base.superAdmin, parsed.superAdmin || {}),
             supabase: Object.assign(base.supabase, parsed.supabase || {}),
             schools: Array.isArray(parsed.schools) ? parsed.schools : []
@@ -99,6 +100,7 @@ function loadInitialAppState() {
 }
 
 window.appState = window.appState || loadInitialAppState();
+window.loadAppState = function () { return window.appState; };
 
 window.saveStateLocalOnly = function () {
   try {
@@ -115,8 +117,43 @@ window.saveAppState = function () {
 
 window.getSchool = function () {
   const s = window.appState || loadInitialAppState();
-  const id = s.currentSession?.schoolId || s.activeSchoolId || s.schools?.[0]?.id;
-  return (s.schools || []).find(sc => String(sc.id) === String(id)) || s.schools?.[0] || null;
+  if (!Array.isArray(s.schools) || s.schools.length === 0) return null;
+  const id = s.currentSession?.schoolId || s.activeSchoolId || s.schools[0].id;
+  return s.schools.find(sc => String(sc.id) === String(id)) || s.schools[0] || null;
+};
+
+// Compatível com o formulário de cadastro de escola da aba Administração Geral
+window.createSchoolRecord = function (data) {
+  const state = window.appState || loadInitialAppState();
+  const name = String(data?.name || '').trim();
+  const cie = String(data?.cie || '').trim();
+  const city = String(data?.city || '').trim();
+  const year = Number(data?.year) || 2026;
+  if (!name || !cie) throw new Error('Informe o Nome da Escola e o código CIE.');
+
+  const newSchool = {
+    id: 'sch_' + cie.replace(/\D/g, '') + '_' + Date.now(),
+    name,
+    cie,
+    city,
+    year,
+    equipments: [],
+    classes: [],
+    loans: [],
+    bookings: [],
+    custodies: [],
+    users: [],
+    logs: []
+  };
+
+  if (!Array.isArray(state.schools)) state.schools = [];
+  state.schools.push(newSchool);
+  state.activeSchoolId = newSchool.id;
+  window.saveAppState();
+  if (typeof window.appendAuditLog === 'function') {
+    window.appendAuditLog('CADASTRO_ESCOLA', '-', state.currentSession?.name || 'Administrador Geral', name, `Unidade Escolar cadastrada: ${name} (CIE: ${cie}).`);
+  }
+  return newSchool;
 };
 
 window.getUnifiedEquipments = function (school) {
